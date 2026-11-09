@@ -12,7 +12,7 @@ import { can, type Capability } from "./authorization-policy";
  */
 export async function requireUser() {
   const session = await auth();
-  if (!session?.user?.id || !session.user.role) {
+  if (!session?.user?.id || !session.user.role || !session.user.email) {
     throw new Error("UNAUTHORIZED");
   }
   return session.user;
