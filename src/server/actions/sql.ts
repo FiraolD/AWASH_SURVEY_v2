@@ -222,13 +222,8 @@ export async function listMigrationStatus(): Promise<MigrationFile[]> {
   }));
 }
 
-export type MigrationFile = {
-  name: string;
-  applied: boolean;
-  appliedAt: string | null;
-};
-
 export async function listMigrations(): Promise<MigrationFile[]> {
+  await requireRole("admin");
   try {
     const dir = join(process.cwd(), "db/migrations");
     const files = await readdir(dir);
