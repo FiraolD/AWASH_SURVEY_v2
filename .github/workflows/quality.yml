@@ -1,6 +1,8 @@
 name: Quality checks
 
 on:
+  push:
+    branches: [main, "security/server-action-authorization"]
   pull_request:
     types: [opened, synchronize, reopened, edited, ready_for_review]
     branches: [main, "security/**"]
