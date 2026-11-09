@@ -1,6 +1,5 @@
 import "server-only";
 import { auth } from "./auth";
-import { cookies } from "next/headers";
 
 export type Role = "admin" | "supervisor" | "surveyor";
 
@@ -35,45 +34,36 @@ export function can(role: Role | string | undefined, cap: Capability): boolean {
   return MATRIX[role as Role]?.includes(cap) ?? false;
 }
 
+/**
+ * Resolve the authenticated application user.
+ * Privileged access must always originate from a verified Auth.js session;
+ * request cookies or client-provided identity values are never trusted.
+ */
 export async function requireUser() {
   const session = await auth();
-  
-  if (!session?.user) {
-    const cookieStore = await cookies();
-    const isConsoleAuth = cookieStore.get("console_auth")?.value === "true";
-    
-    if (isConsoleAuth) {
-      return { 
-        id: "00000000-0000-0000-0000-000000000000", 
-        role: "admin", 
-        name: "Console Admin" 
-      } as any; 
-    }
-    
+  if (!session?.user?.id || !session.user.role) {
     throw new Error("UNAUTHORIZED");
   }
-  
   return session.user;
 }
 
 export async function requireRole(roles: string | string[]) {
   const user = await requireUser();
   const allowed = Array.isArray(roles) ? roles : [roles];
-  
+
   if (!allowed.includes(user.role)) {
     throw new Error("FORBIDDEN");
   }
-  
+
   return user;
 }
 
-// FIX: Added the missing requireCapability function
 export async function requireCapability(cap: Capability) {
   const user = await requireUser();
-  
+
   if (!can(user.role, cap)) {
     throw new Error("FORBIDDEN");
   }
-  
+
   return user;
 }
