@@ -73,7 +73,7 @@ export default async function AppLayout({
 
             <div className="hidden items-center gap-2.5 rounded-full border border-[color:var(--line)] bg-[color:var(--bg)] py-1 pl-1 pr-3 sm:flex">
               <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[color:var(--acc)] text-xs font-semibold text-white">
-                {session.user.name
+                {(session.user.name ?? session.user.email ?? "U")
                   .split(" ")
                   .map((p) => p[0])
                   .slice(0, 2)
