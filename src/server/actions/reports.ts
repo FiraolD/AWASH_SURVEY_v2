@@ -66,7 +66,7 @@ export async function saveReportHeader(reportId: string, input: unknown) {
         .set({
           coverage:        parsed.coverage ?? null,
           reportDate:      parsed.reportDate,
-          branchId:        parsed.branchId,
+          branchId:        user.role === "admin" ? parsed.branchId : existing.branchId,
           vehicleType:     parsed.vehicleType || null,
           plateNo:         parsed.plateNo || null,
           manufactureYear: parsed.manufactureYear ?? null,
