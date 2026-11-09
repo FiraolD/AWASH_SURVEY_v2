@@ -51,7 +51,7 @@ export async function addItem(input: unknown) {
   const row = await withActor(
     { id: user.id, email: user.email },
     async (tx) => {
-      const r = await ensureEditable(tx, data.reportId, user);
+      await ensureEditable(tx, data.reportId, user);
       const [{ nextPos }] = await tx
         .select({
           nextPos: sql<number>`coalesce(max(${reportItems.position}), 0) + 1`,
