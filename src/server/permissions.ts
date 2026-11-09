@@ -1,38 +1,9 @@
 import "server-only";
 import { auth } from "./auth";
 
-export type Role = "admin" | "supervisor" | "surveyor";
-
-export type Capability =
-  | "reports.view"
-  | "reports.edit"
-  | "reports.finalize"
-  | "reports.reopen"
-  | "reports.void"
-  | "parts.view"
-  | "parts.edit"
-  | "users.manage"
-  | "audit.view"
-  | "sql.run";
-
-const MATRIX: Record<Role, Capability[]> = {
-  admin: [
-    "reports.view", "reports.edit", "reports.finalize", "reports.reopen", "reports.void",
-    "parts.view", "parts.edit", "users.manage", "audit.view", "sql.run"
-  ],
-  supervisor: [
-    "reports.view", "reports.edit", "reports.finalize", "reports.reopen", "reports.void",
-    "parts.view", "parts.edit"
-  ],
-  surveyor: [
-    "reports.view", "reports.edit", "reports.finalize", "reports.reopen"
-  ],
-};
-
-export function can(role: Role | string | undefined, cap: Capability): boolean {
-  if (!role) return false;
-  return MATRIX[role as Role]?.includes(cap) ?? false;
-}
+export { can } from "./authorization-policy";
+export type { Role, Capability } from "./authorization-policy";
+import { can, type Capability } from "./authorization-policy";
 
 /**
  * Resolve the authenticated application user.
