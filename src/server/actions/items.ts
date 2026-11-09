@@ -285,12 +285,11 @@ export async function bulkMoveItems(
   const result = await withActor(
     { id: user.id, email: user.email },
     async (tx) => {
-      const [first] = await tx
-        .select()
-        .from(reportItems)
-        .where(eq(reportItems.id, ids[0]))
-        .limit(1);
+      const rows = await tx.select().from(reportItems).where(inArray(reportItems.id, ids));
+      if (rows.length !== new Set(ids).size) throw new Error("One or more items were not found");
+      const first = rows[0];
       if (!first) return { ok: true as const, reportId: null as string | null };
+      if (rows.some((row) => row.reportId !== first.reportId)) throw new Error("Bulk operations must target a single report");
       await ensureEditable(tx, first.reportId, user);
 
       const [{ nextPos }] = await tx
@@ -304,11 +303,6 @@ export async function bulkMoveItems(
             eq(reportItems.action, to),
           ),
         );
-
-      const rows = await tx
-        .select()
-        .from(reportItems)
-        .where(inArray(reportItems.id, ids));
 
       let pos = nextPos;
       for (const r of rows) {
@@ -347,12 +341,13 @@ export async function bulkSetRecovery(ids: string[], value: boolean) {
   const result = await withActor(
     { id: user.id, email: user.email },
     async (tx) => {
-      const [first] = await tx
-        .select()
-        .from(reportItems)
-        .where(eq(reportItems.id, ids[0]))
-        .limit(1);
+      const rows = await tx.select().from(reportItems).where(inArray(reportItems.id, ids));
+      if (rows.length !== new Set(ids).size) throw new Error("One or more items were not found");
+      const first = rows[0];
       if (!first) return { ok: true as const, reportId: null as string | null };
+      if (rows.some((row) => row.reportId !== first.reportId || row.action !== "replace")) {
+        throw new Error("Recovery updates require replacement items from one report");
+      }
       await ensureEditable(tx, first.reportId, user);
 
       await tx
