@@ -379,6 +379,20 @@ export async function reorderItems(
     { id: user.id, email: user.email },
     async (tx) => {
       await ensureEditable(tx, reportId, user);
+      if (new Set(orderedIds).size !== orderedIds.length) {
+        throw new Error("Duplicate item IDs are not allowed");
+      }
+      const matchingItems = await tx
+        .select({ id: reportItems.id })
+        .from(reportItems)
+        .where(and(
+          eq(reportItems.reportId, reportId),
+          eq(reportItems.action, action),
+          inArray(reportItems.id, orderedIds),
+        ));
+      if (matchingItems.length !== orderedIds.length) {
+        throw new Error("Reorder items must belong to the selected report and action");
+      }
       for (let i = 0; i < orderedIds.length; i++) {
         await tx
           .update(reportItems)
