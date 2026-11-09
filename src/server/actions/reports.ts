@@ -24,6 +24,9 @@ export async function createDraftReport(_userId: string, _branchId: number) {
           "Your session is out of date. Please sign out and sign in again.",
         );
       }
+      if (u.branchId == null) {
+        throw new Error("Your account is not assigned to a branch. Contact an administrator.");
+      }
 
       const [row] = await tx
         .insert(surveyReports)
