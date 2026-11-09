@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/server/auth";
 import { SqlConsole } from "@/components/SqlConsole";
+import { SignOutButton } from "@/components/SignOutButton";
 import { listMigrationStatus } from "@/server/actions/sql";
 
 export const metadata = {
@@ -32,14 +33,7 @@ export default async function ConsolePage() {
               Administrator access · Direct database operations are audited.
             </p>
           </div>
-          <form action="/api/auth/signout" method="post">
-            <button
-              type="submit"
-              className="rounded-md border border-slate-600 bg-slate-800 px-4 py-2 text-sm font-medium text-slate-300 hover:bg-slate-700 hover:text-white"
-            >
-              Sign out
-            </button>
-          </form>
+          <SignOutButton label="Sign out" locale="am" />
         </header>
 
         <section className="rounded-xl border border-slate-700 bg-slate-800/50 p-4">
