@@ -5,10 +5,12 @@ import { eq } from "drizzle-orm";
 import { db } from "~db/index";
 import { users } from "~db/schema";
 import { revalidatePath } from "next/cache";
+import { requireRole } from "@/server/permissions";
 
 const DEFAULT_PASSWORD = "Insurance123";
 
 export async function createUser(data: {
+  await requireRole("admin");
   username: string;
   email: string;
   fullName: string;
@@ -36,6 +38,7 @@ export async function createUser(data: {
 }
 
 export async function updateUser(data: {
+  await requireRole("admin");
   id: string;
   username: string;
   email: string;
@@ -62,11 +65,13 @@ export async function updateUser(data: {
 }
 
 export async function setUserActive(id: string, isActive: boolean) {
+  await requireRole("admin");
   await db.update(users).set({ isActive }).where(eq(users.id, id));
   revalidatePath("/admin/users");
 }
 
 export async function resetUserPassword(id: string) {
+  await requireRole("admin");
   const passwordHash = await bcrypt.hash(DEFAULT_PASSWORD, 10);
 
   await db
