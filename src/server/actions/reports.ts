@@ -7,7 +7,7 @@ import { requireUser } from "@/server/permissions";
 import { withActor } from "@/server/audit";
 import { reportHeaderSchema } from "@/lib/zod";
 
-export async function createDraftReport(userId: string, branchId: number) {
+export async function createDraftReport(_userId: string, _branchId: number) {
   const user = await requireUser();
 
   const id = await withActor(
@@ -16,7 +16,7 @@ export async function createDraftReport(userId: string, branchId: number) {
       const [u] = await tx
         .select({ id: users.id, branchId: users.branchId })
         .from(users)
-        .where(eq(users.id, userId))
+        .where(eq(users.id, user.id))
         .limit(1);
 
       if (!u) {
@@ -29,7 +29,7 @@ export async function createDraftReport(userId: string, branchId: number) {
         .insert(surveyReports)
         .values({
           surveyorId: u.id,
-          branchId: u.branchId ?? branchId,
+          branchId: u.branchId,
           status: "draft",
           reportDate: new Date().toISOString().slice(0, 10),
         })
@@ -101,6 +101,9 @@ export async function finalizeReport(reportId: string) {
 
       if (!r) throw new Error("Not found");
       if (r.status !== "draft") throw new Error("Report is not draft");
+      if (user.role === "surveyor" && r.surveyorId !== user.id) {
+        throw new Error("Forbidden");
+      }
 
       // The PL/pgSQL function inherits app.user_id from this transaction,
       // so every write it performs (report status, parts.usage_count)
@@ -125,6 +128,12 @@ export async function voidReport(reportId: string, reason: string) {
   const result = await withActor(
     { id: user.id, email: user.email },
     async (tx) => {
+      const [report] = await tx
+        .select({ id: surveyReports.id })
+        .from(surveyReports)
+        .where(eq(surveyReports.id, reportId))
+        .limit(1);
+      if (!report) throw new Error("Report not found");
       await tx
         .update(surveyReports)
         .set({ status: "void", voidReason: reason })
