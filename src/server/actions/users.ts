@@ -10,7 +10,6 @@ import { requireRole } from "@/server/permissions";
 const DEFAULT_PASSWORD = "Insurance123";
 
 export async function createUser(data: {
-  await requireRole("admin");
   username: string;
   email: string;
   fullName: string;
@@ -19,6 +18,7 @@ export async function createUser(data: {
   branchId: number;
   preferredLang: string;
 }) {
+  await requireRole("admin");
   const passwordHash = await bcrypt.hash(DEFAULT_PASSWORD, 10);
 
   await db.insert(users).values({
@@ -38,7 +38,6 @@ export async function createUser(data: {
 }
 
 export async function updateUser(data: {
-  await requireRole("admin");
   id: string;
   username: string;
   email: string;
@@ -48,6 +47,7 @@ export async function updateUser(data: {
   branchId: number;
   preferredLang: string;
 }) {
+  await requireRole("admin");
   await db
     .update(users)
     .set({
