@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { reportItems, surveyReports } from "~db/schema";
 import { requireUser } from "@/server/permissions";
+import { canAccessReport, isSingleReportSelection } from "@/server/authorization-policy";
 import { withActor, type Tx } from "@/server/audit";
 import { newItemSchema } from "@/lib/zod";
 
@@ -18,7 +19,7 @@ async function ensureEditable(tx: Tx, reportId: string, user: Awaited<ReturnType
     .limit(1);
   if (!r) throw new Error("Report not found");
   if (r.status !== "draft") throw new Error("Report is not editable");
-  if (user.role === "surveyor" && r.surveyorId !== user.id) throw new Error("Forbidden");
+  if (!canAccessReport(user.role, user.id, r.surveyorId)) throw new Error("Forbidden");
   return r;
 }
 
@@ -255,7 +256,7 @@ export async function bulkDeleteItems(ids: string[]) {
       const rows = await tx.select().from(reportItems).where(inArray(reportItems.id, ids));
       if (rows.length !== new Set(ids).size) throw new Error("One or more items were not found");
       const reportId = rows[0]?.reportId ?? null;
-      if (rows.some((row) => row.reportId !== reportId)) throw new Error("Bulk operations must target a single report");
+      if (!isSingleReportSelection(rows.map((row) => row.reportId))) throw new Error("Bulk operations must target a single report");
       if (reportId) await ensureEditable(tx, reportId, user);
       await tx.delete(reportItems).where(inArray(reportItems.id, ids));
       if (reportId) {
@@ -289,7 +290,7 @@ export async function bulkMoveItems(
       if (rows.length !== new Set(ids).size) throw new Error("One or more items were not found");
       const first = rows[0];
       if (!first) return { ok: true as const, reportId: null as string | null };
-      if (rows.some((row) => row.reportId !== first.reportId)) throw new Error("Bulk operations must target a single report");
+      if (!isSingleReportSelection(rows.map((row) => row.reportId))) throw new Error("Bulk operations must target a single report");
       await ensureEditable(tx, first.reportId, user);
 
       const [{ nextPos }] = await tx
@@ -345,7 +346,7 @@ export async function bulkSetRecovery(ids: string[], value: boolean) {
       if (rows.length !== new Set(ids).size) throw new Error("One or more items were not found");
       const first = rows[0];
       if (!first) return { ok: true as const, reportId: null as string | null };
-      if (rows.some((row) => row.reportId !== first.reportId || row.action !== "replace")) {
+      if (!isSingleReportSelection(rows.map((row) => row.reportId)) || rows.some((row) => row.action !== "replace")) {
         throw new Error("Recovery updates require replacement items from one report");
       }
       await ensureEditable(tx, first.reportId, user);
