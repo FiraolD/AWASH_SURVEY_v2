@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 import { getReport } from "@/server/queries/reports";
 import { SurveyReportPdf } from "@/pdf/SurveyReportPdf";
 import { auth } from "@/server/auth";
+import { canAccessReport } from "@/server/authorization-policy";
 import { getMessages } from "@/lib/i18n";
 import type { Locale } from "@/lib/zod";
 
@@ -19,6 +20,9 @@ export async function GET(
   const data = await getReport(id);
   if (!data) {
     return new Response("Not found", { status: 404 });
+  }
+  if (!canAccessReport(session.user.role, session.user.id, data.report.surveyorId)) {
+    return new Response("Forbidden", { status: 403 });
   }
 
   const lang = (data.report.printLang ?? "am") as Locale;
