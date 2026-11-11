@@ -3,11 +3,14 @@
 import bcrypt from "bcryptjs";
 import { eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+<<<<<<< HEAD
 import { z } from "zod";
 import { users } from "~db/schema";
 import { UserError, type ActionResult } from "@/lib/action-result";
 import { safe } from "@/server/action-utils";
 import { withActor, type Tx } from "@/server/audit";
+=======
+>>>>>>> 665c98611bd30556420ccdb5f5a3e61f135ad83f
 import { requireRole } from "@/server/permissions";
 
 const DEFAULT_PASSWORD = "Insurance123";
@@ -20,7 +23,13 @@ type UserPayload = {
   role: string;
   branchId: number;
   preferredLang: string;
+<<<<<<< HEAD
 };
+=======
+}) {
+  await requireRole("admin");
+  const passwordHash = await bcrypt.hash(DEFAULT_PASSWORD, 10);
+>>>>>>> 665c98611bd30556420ccdb5f5a3e61f135ad83f
 
 const userInput = z.object({
   username: z
@@ -66,11 +75,37 @@ export async function createUser(data: UserPayload): Promise<ActionResult> {
   });
 }
 
+<<<<<<< HEAD
 export async function updateUser(data: UserPayload & { id: string }): Promise<ActionResult> {
   return safe(async () => {
     const actor = await requireRole("admin");
     const id = z.string().uuid().parse(data.id);
     const v = userInput.parse(data);
+=======
+export async function updateUser(data: {
+  id: string;
+  username: string;
+  email: string;
+  fullName: string;
+  phone: string;
+  role: string;
+  branchId: number;
+  preferredLang: string;
+}) {
+  await requireRole("admin");
+  await db
+    .update(users)
+    .set({
+      username: data.username,
+      email: data.email,
+      fullName: data.fullName,
+      phone: data.phone,
+      role: data.role,
+      branchId: data.branchId,
+      preferredLang: data.preferredLang,
+    })
+    .where(eq(users.id, data.id));
+>>>>>>> 665c98611bd30556420ccdb5f5a3e61f135ad83f
 
     await withActor({ id: actor.id, email: actor.email ?? "" }, async (tx) => {
       const [target] = await tx.select().from(users).where(eq(users.id, id)).limit(1);
@@ -91,6 +126,7 @@ export async function updateUser(data: UserPayload & { id: string }): Promise<Ac
   });
 }
 
+<<<<<<< HEAD
 export async function setUserActive(id: string, isActive: boolean): Promise<ActionResult> {
   return safe(async () => {
     const actor = await requireRole("admin");
@@ -114,6 +150,17 @@ export async function resetUserPassword(id: string): Promise<ActionResult> {
     const actor = await requireRole("admin");
     z.string().uuid().parse(id);
     const passwordHash = await bcrypt.hash(DEFAULT_PASSWORD, 10);
+=======
+export async function setUserActive(id: string, isActive: boolean) {
+  await requireRole("admin");
+  await db.update(users).set({ isActive }).where(eq(users.id, id));
+  revalidatePath("/admin/users");
+}
+
+export async function resetUserPassword(id: string) {
+  await requireRole("admin");
+  const passwordHash = await bcrypt.hash(DEFAULT_PASSWORD, 10);
+>>>>>>> 665c98611bd30556420ccdb5f5a3e61f135ad83f
 
     await withActor({ id: actor.id, email: actor.email ?? "" }, async (tx) => {
       await tx.update(users).set({ passwordHash, mustChangePassword: true }).where(eq(users.id, id));

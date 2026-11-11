@@ -9,6 +9,7 @@ import { newItemSchema } from "@/lib/zod";
 import { UserError } from "@/lib/action-result";
 import { safe } from "@/server/action-utils";
 
+<<<<<<< HEAD
 /** Trim names and drop empty languages (a custom part may be typed in only one language). */
 function cleanNames(n: Record<string, string>): Record<string, string> {
   const out: Record<string, string> = {};
@@ -27,6 +28,9 @@ async function ensureEditable(
   reportId: string,
   user: { id: string; role: string },
 ) {
+=======
+async function ensureEditable(tx: Tx, reportId: string, user: Awaited<ReturnType<typeof requireUser>>) {
+>>>>>>> 665c98611bd30556420ccdb5f5a3e61f135ad83f
   const [r] = await tx
     .select({
       status: surveyReports.status,
@@ -35,10 +39,16 @@ async function ensureEditable(
     .from(surveyReports)
     .where(eq(surveyReports.id, reportId))
     .limit(1);
+<<<<<<< HEAD
   if (!r) throw new UserError("Report not found");
   // surveyors may only touch their own reports
   if (user.role === "surveyor" && r.surveyorId !== user.id) throw new UserError("You don't have permission to change this report.");
   if (r.status !== "draft") throw new UserError("Report is not editable");
+=======
+  if (!r) throw new Error("Report not found");
+  if (r.status !== "draft") throw new Error("Report is not editable");
+  if (user.role === "surveyor" && r.surveyorId !== user.id) throw new Error("Forbidden");
+>>>>>>> 665c98611bd30556420ccdb5f5a3e61f135ad83f
   return r;
 }
 
@@ -71,10 +81,13 @@ async function addItemImpl(input: unknown) {
     { id: user.id, email: user.email },
     async (tx) => {
       const r = await ensureEditable(tx, data.reportId, user);
+<<<<<<< HEAD
       if (r.surveyorId !== user.id && user.role === "surveyor") {
         throw new UserError("You don't have permission to change this report.");
       }
 
+=======
+>>>>>>> 665c98611bd30556420ccdb5f5a3e61f135ad83f
       const [{ nextPos }] = await tx
         .select({
           nextPos: sql<number>`coalesce(max(${reportItems.position}), 0) + 1`,
@@ -146,7 +159,11 @@ async function toggleRecoveryImpl(itemId: string, value: boolean) {
         .from(reportItems)
         .where(eq(reportItems.id, itemId))
         .limit(1);
+<<<<<<< HEAD
       if (!row) throw new UserError("Not found");
+=======
+      if (!row) throw new Error("Not found");
+>>>>>>> 665c98611bd30556420ccdb5f5a3e61f135ad83f
       await ensureEditable(tx, row.reportId, user);
       if (row.action !== "replace") {
         throw new UserError("Recovery only applies to replaced items");
@@ -182,7 +199,11 @@ async function updateItemDetailsImpl(
         .from(reportItems)
         .where(eq(reportItems.id, itemId))
         .limit(1);
+<<<<<<< HEAD
       if (!row) throw new UserError("Item not found");
+=======
+      if (!row) throw new Error("Item not found");
+>>>>>>> 665c98611bd30556420ccdb5f5a3e61f135ad83f
       await ensureEditable(tx, row.reportId, user);
 
       if (row.action === "replace" && !values.condition) {
@@ -276,6 +297,7 @@ async function bulkDeleteItemsImpl(ids: string[]) {
   const result = await withActor(
     { id: user.id, email: user.email },
     async (tx) => {
+<<<<<<< HEAD
       const [first] = await tx
         .select()
         .from(reportItems)
@@ -291,8 +313,19 @@ async function bulkDeleteItemsImpl(ids: string[]) {
       if (first) {
         await renumber(tx, first.reportId, "replace");
         await renumber(tx, first.reportId, "repair");
+=======
+      const rows = await tx.select().from(reportItems).where(inArray(reportItems.id, ids));
+      if (rows.length !== new Set(ids).size) throw new Error("One or more items were not found");
+      const reportId = rows[0]?.reportId ?? null;
+      if (rows.some((row) => row.reportId !== reportId)) throw new Error("Bulk operations must target a single report");
+      if (reportId) await ensureEditable(tx, reportId, user);
+      await tx.delete(reportItems).where(inArray(reportItems.id, ids));
+      if (reportId) {
+        await renumber(tx, reportId, "replace");
+        await renumber(tx, reportId, "repair");
+>>>>>>> 665c98611bd30556420ccdb5f5a3e61f135ad83f
       }
-      return { ok: true as const, reportId: first?.reportId ?? null };
+      return { ok: true as const, reportId };
     },
   );
 
@@ -315,12 +348,14 @@ async function bulkMoveItemsImpl(
   const result = await withActor(
     { id: user.id, email: user.email },
     async (tx) => {
-      const [first] = await tx
-        .select()
-        .from(reportItems)
-        .where(eq(reportItems.id, ids[0]))
-        .limit(1);
+      const rows = await tx.select().from(reportItems).where(inArray(reportItems.id, ids));
+      if (rows.length !== new Set(ids).size) throw new Error("One or more items were not found");
+      const first = rows[0];
       if (!first) return { ok: true as const, reportId: null as string | null };
+<<<<<<< HEAD
+=======
+      if (rows.some((row) => row.reportId !== first.reportId)) throw new Error("Bulk operations must target a single report");
+>>>>>>> 665c98611bd30556420ccdb5f5a3e61f135ad83f
       await ensureEditable(tx, first.reportId, user);
 
       const [{ nextPos }] = await tx
@@ -335,11 +370,14 @@ async function bulkMoveItemsImpl(
           ),
         );
 
+<<<<<<< HEAD
       const rows = await tx
         .select()
         .from(reportItems)
         .where(and(inArray(reportItems.id, ids), eq(reportItems.reportId, first.reportId)));
 
+=======
+>>>>>>> 665c98611bd30556420ccdb5f5a3e61f135ad83f
       let pos = nextPos;
       for (const r of rows) {
         pos += 1;
@@ -377,12 +415,16 @@ async function bulkSetRecoveryImpl(ids: string[], value: boolean) {
   const result = await withActor(
     { id: user.id, email: user.email },
     async (tx) => {
-      const [first] = await tx
-        .select()
-        .from(reportItems)
-        .where(eq(reportItems.id, ids[0]))
-        .limit(1);
+      const rows = await tx.select().from(reportItems).where(inArray(reportItems.id, ids));
+      if (rows.length !== new Set(ids).size) throw new Error("One or more items were not found");
+      const first = rows[0];
       if (!first) return { ok: true as const, reportId: null as string | null };
+<<<<<<< HEAD
+=======
+      if (rows.some((row) => row.reportId !== first.reportId || row.action !== "replace")) {
+        throw new Error("Recovery updates require replacement items from one report");
+      }
+>>>>>>> 665c98611bd30556420ccdb5f5a3e61f135ad83f
       await ensureEditable(tx, first.reportId, user);
 
       await tx
@@ -415,6 +457,23 @@ async function reorderItemsImpl(
     { id: user.id, email: user.email },
     async (tx) => {
       await ensureEditable(tx, reportId, user);
+<<<<<<< HEAD
+=======
+      if (new Set(orderedIds).size !== orderedIds.length) {
+        throw new Error("Duplicate item IDs are not allowed");
+      }
+      const matchingItems = await tx
+        .select({ id: reportItems.id })
+        .from(reportItems)
+        .where(and(
+          eq(reportItems.reportId, reportId),
+          eq(reportItems.action, action),
+          inArray(reportItems.id, orderedIds),
+        ));
+      if (matchingItems.length !== orderedIds.length) {
+        throw new Error("Reorder items must belong to the selected report and action");
+      }
+>>>>>>> 665c98611bd30556420ccdb5f5a3e61f135ad83f
       for (let i = 0; i < orderedIds.length; i++) {
         await tx
           .update(reportItems)

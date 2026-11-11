@@ -226,7 +226,26 @@ async function readMigrationStatus(): Promise<MigrationFile[]> {
 
 export async function listMigrations(): Promise<MigrationFile[]> {
   await requireRole("admin");
+<<<<<<< HEAD
   return readMigrationStatus();
+=======
+  try {
+    const dir = join(process.cwd(), "db/migrations");
+    const files = await readdir(dir);
+    
+    // Filter and sort .sql files
+    const sqlFiles = files.filter((f) => f.endsWith(".sql")).sort();
+    
+    return sqlFiles.map((name) => ({
+      name,
+      applied: false, // Since we don't track applied status here, we default to false
+      appliedAt: null,
+    }));
+  } catch (error) {
+    console.error("Failed to read migrations folder", error);
+    return [];
+  }
+>>>>>>> 665c98611bd30556420ccdb5f5a3e61f135ad83f
 }
 
 export async function runPendingMigration(name: string) {
