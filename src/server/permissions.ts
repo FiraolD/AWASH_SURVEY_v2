@@ -1,9 +1,5 @@
 import "server-only";
 import { auth } from "./auth";
-<<<<<<< HEAD
-import { isConsoleAuthed } from "./console-auth";
-=======
->>>>>>> 665c98611bd30556420ccdb5f5a3e61f135ad83f
 
 export type Role = "admin" | "supervisor" | "surveyor";
 
@@ -45,26 +41,9 @@ export function can(role: Role | string | undefined, cap: Capability): boolean {
  */
 export async function requireUser() {
   const session = await auth();
-<<<<<<< HEAD
-
-  if (!session?.user) {
-    // The /console page has its own password and a SIGNED cookie (see console-auth.ts).
-    if (await isConsoleAuthed()) {
-      return {
-        id: "00000000-0000-0000-0000-000000000000",
-        email: "console@system.local",
-        role: "admin",
-        name: "Console Admin",
-      } as any;
-    }
-    throw new Error("UNAUTHORIZED");
-  }
-
-=======
   if (!session?.user?.id || !session.user.role) {
     throw new Error("UNAUTHORIZED");
   }
->>>>>>> 665c98611bd30556420ccdb5f5a3e61f135ad83f
   return session.user;
 }
 

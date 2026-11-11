@@ -1,10 +1,5 @@
-<<<<<<< HEAD
-import { isConsoleAuthed } from "@/server/console-auth";
-import { ConsoleLogin } from "./ConsoleLogin";
-=======
 import { redirect } from "next/navigation";
 import { auth } from "@/server/auth";
->>>>>>> 665c98611bd30556420ccdb5f5a3e61f135ad83f
 import { SqlConsole } from "@/components/SqlConsole";
 import { SignOutButton } from "@/components/SignOutButton";
 import { listMigrationStatus } from "@/server/actions/sql";
@@ -15,11 +10,7 @@ export const metadata = {
 };
 
 export default async function ConsolePage() {
-<<<<<<< HEAD
-  const isAuth = await isConsoleAuthed();
-=======
   const session = await auth();
->>>>>>> 665c98611bd30556420ccdb5f5a3e61f135ad83f
 
   if (!session?.user?.id) {
     redirect("/am/login");

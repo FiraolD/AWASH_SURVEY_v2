@@ -6,31 +6,8 @@ import { reportItems, surveyReports } from "~db/schema";
 import { requireUser } from "@/server/permissions";
 import { withActor, type Tx } from "@/server/audit";
 import { newItemSchema } from "@/lib/zod";
-import { UserError } from "@/lib/action-result";
-import { safe } from "@/server/action-utils";
 
-<<<<<<< HEAD
-/** Trim names and drop empty languages (a custom part may be typed in only one language). */
-function cleanNames(n: Record<string, string>): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const [k, v] of Object.entries(n ?? {})) {
-    const t = String(v ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
-    if (t) out[k] = t;
-  }
-  if (Object.keys(out).length === 0) throw new UserError("Enter a name for the part.");
-  return out;
-}
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-async function ensureEditable(
-  tx: Tx,
-  reportId: string,
-  user: { id: string; role: string },
-) {
-=======
 async function ensureEditable(tx: Tx, reportId: string, user: Awaited<ReturnType<typeof requireUser>>) {
->>>>>>> 665c98611bd30556420ccdb5f5a3e61f135ad83f
   const [r] = await tx
     .select({
       status: surveyReports.status,
@@ -39,16 +16,9 @@ async function ensureEditable(tx: Tx, reportId: string, user: Awaited<ReturnType
     .from(surveyReports)
     .where(eq(surveyReports.id, reportId))
     .limit(1);
-<<<<<<< HEAD
-  if (!r) throw new UserError("Report not found");
-  // surveyors may only touch their own reports
-  if (user.role === "surveyor" && r.surveyorId !== user.id) throw new UserError("You don't have permission to change this report.");
-  if (r.status !== "draft") throw new UserError("Report is not editable");
-=======
   if (!r) throw new Error("Report not found");
   if (r.status !== "draft") throw new Error("Report is not editable");
   if (user.role === "surveyor" && r.surveyorId !== user.id) throw new Error("Forbidden");
->>>>>>> 665c98611bd30556420ccdb5f5a3e61f135ad83f
   return r;
 }
 
@@ -73,7 +43,7 @@ async function renumber(
   }
 }
 
-async function addItemImpl(input: unknown) {
+export async function addItem(input: unknown) {
   const user = await requireUser();
   const data = newItemSchema.parse(input);
 
@@ -81,13 +51,6 @@ async function addItemImpl(input: unknown) {
     { id: user.id, email: user.email },
     async (tx) => {
       const r = await ensureEditable(tx, data.reportId, user);
-<<<<<<< HEAD
-      if (r.surveyorId !== user.id && user.role === "surveyor") {
-        throw new UserError("You don't have permission to change this report.");
-      }
-
-=======
->>>>>>> 665c98611bd30556420ccdb5f5a3e61f135ad83f
       const [{ nextPos }] = await tx
         .select({
           nextPos: sql<number>`coalesce(max(${reportItems.position}), 0) + 1`,
@@ -107,7 +70,7 @@ async function addItemImpl(input: unknown) {
           action: data.action,
           position: nextPos,
           partId: data.partId,
-          names: cleanNames(data.names),
+          names: data.names,
           isRecovery: data.action === "replace" ? data.isRecovery : false,
           quantity: data.quantity,
           remark: data.remark ?? null,
@@ -124,7 +87,7 @@ async function addItemImpl(input: unknown) {
   return row;
 }
 
-async function removeItemImpl(itemId: string) {
+export async function removeItem(itemId: string) {
   const user = await requireUser();
 
   const result = await withActor(
@@ -148,7 +111,7 @@ async function removeItemImpl(itemId: string) {
   return result;
 }
 
-async function toggleRecoveryImpl(itemId: string, value: boolean) {
+export async function toggleRecovery(itemId: string, value: boolean) {
   const user = await requireUser();
 
   const result = await withActor(
@@ -159,14 +122,10 @@ async function toggleRecoveryImpl(itemId: string, value: boolean) {
         .from(reportItems)
         .where(eq(reportItems.id, itemId))
         .limit(1);
-<<<<<<< HEAD
-      if (!row) throw new UserError("Not found");
-=======
       if (!row) throw new Error("Not found");
->>>>>>> 665c98611bd30556420ccdb5f5a3e61f135ad83f
       await ensureEditable(tx, row.reportId, user);
       if (row.action !== "replace") {
-        throw new UserError("Recovery only applies to replaced items");
+        throw new Error("Recovery only applies to replaced items");
       }
       await tx
         .update(reportItems)
@@ -180,7 +139,7 @@ async function toggleRecoveryImpl(itemId: string, value: boolean) {
   return result;
 }
 
-async function updateItemDetailsImpl(
+export async function updateItemDetails(
   itemId: string,
   values: {
     condition?: "new" | "used" | null;
@@ -199,15 +158,11 @@ async function updateItemDetailsImpl(
         .from(reportItems)
         .where(eq(reportItems.id, itemId))
         .limit(1);
-<<<<<<< HEAD
-      if (!row) throw new UserError("Item not found");
-=======
       if (!row) throw new Error("Item not found");
->>>>>>> 665c98611bd30556420ccdb5f5a3e61f135ad83f
       await ensureEditable(tx, row.reportId, user);
 
       if (row.action === "replace" && !values.condition) {
-        throw new UserError("Condition is required for replacement items");
+        throw new Error("Condition is required for replacement items");
       }
 
       await tx
@@ -228,7 +183,7 @@ async function updateItemDetailsImpl(
   return result;
 }
 
-async function moveItemImpl(
+export async function moveItem(
   itemId: string,
   to: "replace" | "repair",
   options?: {
@@ -247,7 +202,7 @@ async function moveItemImpl(
         .from(reportItems)
         .where(eq(reportItems.id, itemId))
         .limit(1);
-      if (!row) throw new UserError("Not found");
+      if (!row) throw new Error("Not found");
       if (row.action === to)
         return { ok: true as const, reportId: row.reportId };
       await ensureEditable(tx, row.reportId, user);
@@ -290,30 +245,13 @@ async function moveItemImpl(
   return result;
 }
 
-async function bulkDeleteItemsImpl(ids: string[]) {
+export async function bulkDeleteItems(ids: string[]) {
   const user = await requireUser();
   if (ids.length === 0) return { ok: true as const };
 
   const result = await withActor(
     { id: user.id, email: user.email },
     async (tx) => {
-<<<<<<< HEAD
-      const [first] = await tx
-        .select()
-        .from(reportItems)
-        .where(eq(reportItems.id, ids[0]))
-        .limit(1);
-      if (!first) return { ok: true as const, reportId: null as string | null };
-      await ensureEditable(tx, first.reportId, user);
-
-      await tx
-        .delete(reportItems)
-        .where(and(inArray(reportItems.id, ids), eq(reportItems.reportId, first.reportId)));
-
-      if (first) {
-        await renumber(tx, first.reportId, "replace");
-        await renumber(tx, first.reportId, "repair");
-=======
       const rows = await tx.select().from(reportItems).where(inArray(reportItems.id, ids));
       if (rows.length !== new Set(ids).size) throw new Error("One or more items were not found");
       const reportId = rows[0]?.reportId ?? null;
@@ -323,7 +261,6 @@ async function bulkDeleteItemsImpl(ids: string[]) {
       if (reportId) {
         await renumber(tx, reportId, "replace");
         await renumber(tx, reportId, "repair");
->>>>>>> 665c98611bd30556420ccdb5f5a3e61f135ad83f
       }
       return { ok: true as const, reportId };
     },
@@ -333,7 +270,7 @@ async function bulkDeleteItemsImpl(ids: string[]) {
   return result;
 }
 
-async function bulkMoveItemsImpl(
+export async function bulkMoveItems(
   ids: string[],
   to: "replace" | "repair",
   options?: {
@@ -352,10 +289,7 @@ async function bulkMoveItemsImpl(
       if (rows.length !== new Set(ids).size) throw new Error("One or more items were not found");
       const first = rows[0];
       if (!first) return { ok: true as const, reportId: null as string | null };
-<<<<<<< HEAD
-=======
       if (rows.some((row) => row.reportId !== first.reportId)) throw new Error("Bulk operations must target a single report");
->>>>>>> 665c98611bd30556420ccdb5f5a3e61f135ad83f
       await ensureEditable(tx, first.reportId, user);
 
       const [{ nextPos }] = await tx
@@ -370,14 +304,6 @@ async function bulkMoveItemsImpl(
           ),
         );
 
-<<<<<<< HEAD
-      const rows = await tx
-        .select()
-        .from(reportItems)
-        .where(and(inArray(reportItems.id, ids), eq(reportItems.reportId, first.reportId)));
-
-=======
->>>>>>> 665c98611bd30556420ccdb5f5a3e61f135ad83f
       let pos = nextPos;
       for (const r of rows) {
         pos += 1;
@@ -408,7 +334,7 @@ async function bulkMoveItemsImpl(
   return result;
 }
 
-async function bulkSetRecoveryImpl(ids: string[], value: boolean) {
+export async function bulkSetRecovery(ids: string[], value: boolean) {
   const user = await requireUser();
   if (ids.length === 0) return { ok: true as const };
 
@@ -419,12 +345,9 @@ async function bulkSetRecoveryImpl(ids: string[], value: boolean) {
       if (rows.length !== new Set(ids).size) throw new Error("One or more items were not found");
       const first = rows[0];
       if (!first) return { ok: true as const, reportId: null as string | null };
-<<<<<<< HEAD
-=======
       if (rows.some((row) => row.reportId !== first.reportId || row.action !== "replace")) {
         throw new Error("Recovery updates require replacement items from one report");
       }
->>>>>>> 665c98611bd30556420ccdb5f5a3e61f135ad83f
       await ensureEditable(tx, first.reportId, user);
 
       await tx
@@ -433,7 +356,6 @@ async function bulkSetRecoveryImpl(ids: string[], value: boolean) {
         .where(
           and(
             inArray(reportItems.id, ids),
-            eq(reportItems.reportId, first.reportId),
             eq(reportItems.action, "replace"),
           ),
         );
@@ -446,7 +368,7 @@ async function bulkSetRecoveryImpl(ids: string[], value: boolean) {
   return result;
 }
 
-async function reorderItemsImpl(
+export async function reorderItems(
   reportId: string,
   action: "replace" | "repair",
   orderedIds: string[],
@@ -457,8 +379,6 @@ async function reorderItemsImpl(
     { id: user.id, email: user.email },
     async (tx) => {
       await ensureEditable(tx, reportId, user);
-<<<<<<< HEAD
-=======
       if (new Set(orderedIds).size !== orderedIds.length) {
         throw new Error("Duplicate item IDs are not allowed");
       }
@@ -473,18 +393,17 @@ async function reorderItemsImpl(
       if (matchingItems.length !== orderedIds.length) {
         throw new Error("Reorder items must belong to the selected report and action");
       }
->>>>>>> 665c98611bd30556420ccdb5f5a3e61f135ad83f
       for (let i = 0; i < orderedIds.length; i++) {
         await tx
           .update(reportItems)
           .set({ position: 10000 + i })
-          .where(and(eq(reportItems.id, orderedIds[i]), eq(reportItems.reportId, reportId)));
+          .where(eq(reportItems.id, orderedIds[i]));
       }
       for (let i = 0; i < orderedIds.length; i++) {
         await tx
           .update(reportItems)
           .set({ position: i + 1 })
-          .where(and(eq(reportItems.id, orderedIds[i]), eq(reportItems.reportId, reportId)));
+          .where(eq(reportItems.id, orderedIds[i]));
       }
       return { ok: true as const };
     },
@@ -494,7 +413,7 @@ async function reorderItemsImpl(
   return result;
 }
 
-async function restoreItemsImpl(
+export async function restoreItems(
   reportId: string,
   snapshot: Array<{
     id: string;
@@ -520,7 +439,6 @@ async function restoreItemsImpl(
       if (snapshot.length > 0) {
         await tx.insert(reportItems).values(
           snapshot.map((s) => ({
-            ...(UUID_RE.test(s.id) ? { id: s.id } : {}),
             reportId,
             action: s.action,
             position: s.position,
@@ -541,45 +459,3 @@ async function restoreItemsImpl(
   revalidatePath(`/reports/${reportId}`);
   return result;
 }
-
-// ---- public server actions: expected failures come back as { ok:false, error } ----
-export async function addItem(...args: Parameters<typeof addItemImpl>) {
-  return safe(() => addItemImpl(...args));
-}
-
-export async function removeItem(...args: Parameters<typeof removeItemImpl>) {
-  return safe(() => removeItemImpl(...args));
-}
-
-export async function toggleRecovery(...args: Parameters<typeof toggleRecoveryImpl>) {
-  return safe(() => toggleRecoveryImpl(...args));
-}
-
-export async function updateItemDetails(...args: Parameters<typeof updateItemDetailsImpl>) {
-  return safe(() => updateItemDetailsImpl(...args));
-}
-
-export async function moveItem(...args: Parameters<typeof moveItemImpl>) {
-  return safe(() => moveItemImpl(...args));
-}
-
-export async function bulkDeleteItems(...args: Parameters<typeof bulkDeleteItemsImpl>) {
-  return safe(() => bulkDeleteItemsImpl(...args));
-}
-
-export async function bulkMoveItems(...args: Parameters<typeof bulkMoveItemsImpl>) {
-  return safe(() => bulkMoveItemsImpl(...args));
-}
-
-export async function bulkSetRecovery(...args: Parameters<typeof bulkSetRecoveryImpl>) {
-  return safe(() => bulkSetRecoveryImpl(...args));
-}
-
-export async function reorderItems(...args: Parameters<typeof reorderItemsImpl>) {
-  return safe(() => reorderItemsImpl(...args));
-}
-
-export async function restoreItems(...args: Parameters<typeof restoreItemsImpl>) {
-  return safe(() => restoreItemsImpl(...args));
-}
-

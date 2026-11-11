@@ -5,9 +5,7 @@ import { eq, sql } from "drizzle-orm";
 import { surveyReports, users } from "~db/schema";
 import { requireUser } from "@/server/permissions";
 import { withActor } from "@/server/audit";
-import { draftHeaderSchema, missingHeaderFields, HEADER_LABELS } from "@/lib/zod";
-import { UserError } from "@/lib/action-result";
-import { safe } from "@/server/action-utils";
+import { reportHeaderSchema } from "@/lib/zod";
 
 export async function createDraftReport(_userId: string, _branchId: number) {
   const user = await requireUser();
@@ -18,15 +16,11 @@ export async function createDraftReport(_userId: string, _branchId: number) {
       const [u] = await tx
         .select({ id: users.id, branchId: users.branchId })
         .from(users)
-<<<<<<< HEAD
-        .where(eq(users.id, user.id)) // always the signed-in user, never a client-supplied id
-=======
         .where(eq(users.id, user.id))
->>>>>>> 665c98611bd30556420ccdb5f5a3e61f135ad83f
         .limit(1);
 
       if (!u) {
-        throw new UserError(
+        throw new Error(
           "Your session is out of date. Please sign out and sign in again.",
         );
       }
@@ -52,43 +46,24 @@ export async function createDraftReport(_userId: string, _branchId: number) {
 }
 
 export async function saveReportHeader(reportId: string, input: unknown) {
-  return safe(async () => {
-    const user = await requireUser();
-    const parsed = draftHeaderSchema.parse(input); // lenient: a draft may be half-filled
+  const user = await requireUser();
+  const parsed = reportHeaderSchema.parse(input);
 
-    await withActor({ id: user.id, email: user.email }, async (tx) => {
+  const result = await withActor(
+    { id: user.id, email: user.email },
+    async (tx) => {
       const [existing] = await tx
         .select()
         .from(surveyReports)
         .where(eq(surveyReports.id, reportId))
         .limit(1);
 
-      if (!existing) throw new UserError("Report not found");
-      if (existing.status !== "draft")
-        throw new UserError("This report is finalized and can no longer be edited.");
-      if (existing.surveyorId !== user.id && user.role === "surveyor")
-        throw new UserError("You don't have permission to change this report.");
+      if (!existing) throw new Error("Not found");
+      if (existing.status !== "draft") throw new Error("Report is not editable");
+      if (existing.surveyorId !== user.id && user.role === "surveyor") {
+        throw new Error("Forbidden");
+      }
 
-<<<<<<< HEAD
-      const t = (v: string | undefined) => (v === undefined ? undefined : v || null);
-      const patch = {
-        coverage: parsed.coverage,
-        reportDate: parsed.reportDate,
-        branchId: parsed.branchId ?? undefined, // NOT NULL column: never cleared
-        vehicleType: t(parsed.vehicleType),
-        plateNo: t(parsed.plateNo),
-        manufactureYear: parsed.manufactureYear,
-        engineNo: t(parsed.engineNo),
-        chassisNo: t(parsed.chassisNo),
-        model: t(parsed.model),
-        printLang: parsed.printLang,
-        remarks: t(parsed.remarks),
-        claimRef: t(parsed.claimRef),
-      };
-      // drop keys that were not sent so we never overwrite data with "undefined"
-      const set = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined));
-      if (Object.keys(set).length === 0) return;
-=======
       await tx
         .update(surveyReports)
         .set({
@@ -106,60 +81,52 @@ export async function saveReportHeader(reportId: string, input: unknown) {
           claimRef:        parsed.claimRef || null,
         })
         .where(eq(surveyReports.id, reportId));
->>>>>>> 665c98611bd30556420ccdb5f5a3e61f135ad83f
 
-      await tx.update(surveyReports).set(set).where(eq(surveyReports.id, reportId));
-    });
+      return { ok: true as const };
+    },
+  );
 
-    return { ok: true as const }; // no revalidatePath: this runs on every autosave
-  });
+  revalidatePath(`/reports/${reportId}`);
+  return result;
 }
 
 export async function finalizeReport(reportId: string) {
-  return safe(async () => {
-    const user = await requireUser();
+  const user = await requireUser();
 
-    await withActor({ id: user.id, email: user.email }, async (tx) => {
+  const result = await withActor(
+    { id: user.id, email: user.email },
+    async (tx) => {
       const [r] = await tx
         .select()
         .from(surveyReports)
         .where(eq(surveyReports.id, reportId))
         .limit(1);
 
-<<<<<<< HEAD
-      if (!r) throw new UserError("Report not found");
-      if (r.status !== "draft") throw new UserError("This report is not a draft.");
-      if (user.role === "surveyor" && r.surveyorId !== user.id)
-        throw new UserError("You don't have permission to change this report.");
-
-      const missing = missingHeaderFields(r);
-      if (missing.length) {
-        throw new UserError(
-          "Complete the vehicle details first: " + missing.map((k) => HEADER_LABELS[k]).join(", "),
-        );
-=======
       if (!r) throw new Error("Not found");
       if (r.status !== "draft") throw new Error("Report is not draft");
       if (user.role === "surveyor" && r.surveyorId !== user.id) {
         throw new Error("Forbidden");
->>>>>>> 665c98611bd30556420ccdb5f5a3e61f135ad83f
       }
 
       // The PL/pgSQL function inherits app.user_id from this transaction,
-      // so every write it performs is attributed to the current user.
-      await tx.execute(sql`SELECT finalize_report(${reportId}::uuid, ${user.id}::uuid)`);
-    });
+      // so every write it performs (report status, parts.usage_count)
+      // is attributed to the current user.
+      await tx.execute(
+        sql`SELECT finalize_report(${reportId}::uuid, ${user.id}::uuid)`,
+      );
+      return { ok: true as const };
+    },
+  );
 
-    revalidatePath(`/reports/${reportId}`);
-    revalidatePath("/reports");
-    return { ok: true as const };
-  });
+  revalidatePath(`/reports/${reportId}`);
+  revalidatePath("/reports");
+  return result;
 }
 
 export async function voidReport(reportId: string, reason: string) {
   const user = await requireUser();
-  if (user.role === "surveyor") throw new UserError("You don't have permission to do this.");
-  if (!reason.trim()) throw new UserError("Reason required");
+  if (user.role === "surveyor") throw new Error("Forbidden");
+  if (!reason.trim()) throw new Error("Reason required");
 
   const result = await withActor(
     { id: user.id, email: user.email },
@@ -183,7 +150,7 @@ export async function voidReport(reportId: string, reason: string) {
   return result;
 }
 
-async function reopenReportImpl(reportId: string) {
+export async function reopenReport(reportId: string) {
   const user = await requireUser();
 
   const result = await withActor(
@@ -195,12 +162,12 @@ async function reopenReportImpl(reportId: string) {
         .where(eq(surveyReports.id, reportId))
         .limit(1);
 
-      if (!r) throw new UserError("Report not found");
+      if (!r) throw new Error("Report not found");
       if (r.status !== "finalized") {
-        throw new UserError("Only finalized reports can be reopened");
+        throw new Error("Only finalized reports can be reopened");
       }
       if (user.role === "surveyor" && r.surveyorId !== user.id) {
-        throw new UserError("You can only reopen your own reports");
+        throw new Error("You can only reopen your own reports");
       }
 
       await tx
@@ -219,8 +186,4 @@ async function reopenReportImpl(reportId: string) {
   revalidatePath(`/reports/${reportId}`);
   revalidatePath("/reports");
   return result;
-}
-
-export async function reopenReport(reportId: string) {
-  return safe(() => reopenReportImpl(reportId));
 }

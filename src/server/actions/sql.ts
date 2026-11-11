@@ -10,6 +10,7 @@ import { db } from "~db/index";
 import { auditLog } from "~db/schema";
 import { requireRole } from "@/server/permissions";
 import { env } from "@/lib/env";
+import { readdir } from "fs/promises";
 //import { join } from "path";
 
 /* ------------------------------------------------------------------ */
@@ -198,10 +199,7 @@ export type MigrationFile = {
 export async function listMigrationStatus(): Promise<MigrationFile[]> {
   if (!env.ALLOW_SQL_CONSOLE) throw new Error("SQL console is disabled");
   await requireRole("admin");
-  return readMigrationStatus();
-}
 
-async function readMigrationStatus(): Promise<MigrationFile[]> {
   const dir = join(process.cwd(), "db", "migrations");
   const files = existsSync(dir)
     ? readdirSync(dir).filter((f) => f.endsWith(".sql")).sort()
@@ -226,9 +224,6 @@ async function readMigrationStatus(): Promise<MigrationFile[]> {
 
 export async function listMigrations(): Promise<MigrationFile[]> {
   await requireRole("admin");
-<<<<<<< HEAD
-  return readMigrationStatus();
-=======
   try {
     const dir = join(process.cwd(), "db/migrations");
     const files = await readdir(dir);
@@ -245,7 +240,6 @@ export async function listMigrations(): Promise<MigrationFile[]> {
     console.error("Failed to read migrations folder", error);
     return [];
   }
->>>>>>> 665c98611bd30556420ccdb5f5a3e61f135ad83f
 }
 
 export async function runPendingMigration(name: string) {
