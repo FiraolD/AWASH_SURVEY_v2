@@ -1,0 +1,1628 @@
+--- a/src/app/api/parts/search/route.ts
++++ b/src/app/api/parts/search/route.ts
+@@ -1,5 +1,5 @@
+ import { NextRequest, NextResponse } from "next/server";
+-import { searchParts } from "@/server/queries/parts";
++import { searchParts, listTopParts } from "@/server/queries/parts";
+ import { auth } from "@/server/auth";
+ 
+ export async function GET(req: NextRequest) {
+@@ -7,6 +7,10 @@
+   if (!session?.user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+   const q = req.nextUrl.searchParams.get("q") ?? "";
+   const limit = Math.min(100, Number(req.nextUrl.searchParams.get("limit") ?? 40));
++  if (req.nextUrl.searchParams.get("top") === "1") {
++    const items = await listTopParts(Math.min(limit, 24));
++    return NextResponse.json({ items }, { headers: { "Cache-Control": "private, max-age=60" } });
++  }
+   if (!q.trim()) return NextResponse.json({ items: [] });
+   const items = await searchParts(q, limit);
+   return NextResponse.json({ items });
+
+--- a/src/components/PartConditionModal.tsx
++++ b/src/components/PartConditionModal.tsx
+@@ -199,8 +199,7 @@
+             ({tr("አማራጭ", "optional")})
+           </span>
+         </div>
+-      // Inside PartConditionModal.tsx
+-<textarea
++        <textarea
+   value={remark}
+   onChange={(e) => setRemark(e.target.value)}
+   rows={2}
+
+--- a/src/components/ReportForm.tsx
++++ b/src/components/ReportForm.tsx
+@@ -10,10 +10,12 @@
+ } from "react";
+ import { useRouter } from "next/navigation";
+ import type { Messages } from "@/lib/i18n";
++import { unwrap } from "@/lib/action-result";
++import { missingHeaderFields } from "@/lib/zod";
+ import type { ReportItem, SurveyReport } from "~db/schema";
+ import { Button } from "@/components/ui/Button";
+ import { Field, Input, Select } from "@/components/ui/Input";
+-import { ConfirmDialog } from "@/components/ui/Modal";
++import { ConfirmDialog, Modal } from "@/components/ui/Modal";
+ import { toast } from "@/components/ui/Toast";
+ import {
+   PartConditionModal,
+@@ -42,6 +44,14 @@
+ 
+ const MAX_HISTORY = 25;
+ 
++/** Trim names and drop empty languages (a custom part may be typed in only one language). */
++const cleanNames = (n: Record<string, string>) =>
++  Object.fromEntries(
++    Object.entries(n)
++      .map(([k, v]) => [k, v.trim()] as const)
++      .filter(([, v]) => v),
++  ) as Record<string, string>;
++
+ export function ReportForm({
+   locale,
+   messages,
+@@ -81,7 +91,7 @@
+   });
+   const [headerErrors, setHeaderErrors] = useState<Record<string, string>>({});
+   const [headerDirty, setHeaderDirty] = useState(false);
+-  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">("idle");
++  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+ 
+   const [items, setItems] = useState<LocalItem[]>(initialItems);
+   const [selection, setSelection] = useState<Set<string>>(new Set());
+@@ -95,17 +105,40 @@
+   const [hits, setHits] = useState<PartHit[]>([]);
+   const [active, setActive] = useState(0);
+   const [custom, setCustom] = useState({ en: "", am: "" });
+-
++  const [topHits, setTopHits] = useState<PartHit[]>([]);
++  const [searching, setSearching] = useState(false);
++  const [askDetails, setAskDetails] = useState(false);
++  const listRef = useRef<HTMLDivElement>(null);
++  const [headerOpen, setHeaderOpen] = useState(
++    () =>
++      readonly ||
++      missingHeaderFields({
++        coverage: report.coverage,
++        reportDate: report.reportDate,
++        branchId: report.branchId,
++        vehicleType: report.vehicleType,
++        plateNo: report.plateNo,
++        manufactureYear: report.manufactureYear,
++        chassisNo: report.chassisNo,
++        model: report.model,
++      }).length > 0,
++  );
++  const [finalizeOpen, setFinalizeOpen] = useState(false);
++  const [finalizing, setFinalizing] = useState(false);
++
++  // Live search (a newer request aborts the previous one)
+   useEffect(() => {
+-    if (!q.trim()) {
++    const term = q.trim();
++    if (!term) {
+       setHits([]);
++      setSearching(false);
+       return;
+     }
+-    // Abort the previous request so a slow, older response can never overwrite a newer one.
+     const ctl = new AbortController();
++    setSearching(true);
+     const t = setTimeout(async () => {
+       try {
+-        const res = await fetch(`/api/parts/search?q=${encodeURIComponent(q.trim())}&limit=40`, {
++        const res = await fetch(`/api/parts/search?q=${encodeURIComponent(term)}&limit=40`, {
+           signal: ctl.signal,
+         });
+         if (!res.ok) return;
+@@ -114,6 +147,8 @@
+         setActive(0);
+       } catch {
+         /* aborted or offline – ignore */
++      } finally {
++        if (!ctl.signal.aborted) setSearching(false);
+       }
+     }, 140);
+     return () => {
+@@ -122,8 +157,55 @@
+     };
+   }, [q]);
+ 
++  // "Frequently used" parts, shown while the search box is empty
++  useEffect(() => {
++    if (readonly) return;
++    const ctl = new AbortController();
++    fetch("/api/parts/search?top=1&limit=12", { signal: ctl.signal })
++      .then((r) => (r.ok ? r.json() : { items: [] }))
++      .then((j) => setTopHits(j.items ?? []))
++      .catch(() => {});
++    return () => ctl.abort();
++  }, [readonly]);
++
++  useEffect(() => {
++    try {
++      setAskDetails(localStorage.getItem("awash.askDetails") === "1");
++    } catch {
++      /* storage unavailable */
++    }
++  }, []);
++
++  const updateAskDetails = (v: boolean) => {
++    setAskDetails(v);
++    try {
++      localStorage.setItem("awash.askDetails", v ? "1" : "0");
++    } catch {
++      /* ignore */
++    }
++  };
++
++  const showingTop = !q.trim();
++  const shown = showingTop ? topHits : hits;
++
++  useEffect(() => {
++    listRef.current?.querySelector('[data-active="true"]')?.scrollIntoView({ block: "nearest" });
++  }, [active, hits]);
++
++  // which catalogue parts are already in this report (soft duplicate hint)
++  const inList = useMemo(() => {
++    const m = new Map<string, { replace: number; repair: number }>();
++    for (const it of items) {
++      if (!it.partId) continue;
++      const e = m.get(it.partId) ?? { replace: 0, repair: 0 };
++      e[it.action] += 1;
++      m.set(it.partId, e);
++    }
++    return m;
++  }, [items]);
++
+   const [conditionFor, setConditionFor] = useState<
+-    | { kind: "search"; hit: PartHit; action: "replace" | "repair" }
++    | { kind: "search"; hit: PartHit; action: "replace" | "repair"; preset?: ItemCondition }
+     | { kind: "custom"; action: "replace" | "repair" }
+     | {
+         kind: "edit";
+@@ -151,7 +233,8 @@
+     setSelection(new Set());
+     start(async () => {
+       try {
+-        await restoreItems(
++        unwrap(
++          await restoreItems(
+           report.id,
+           prev.map((p) => ({
+             id: p.id,
+@@ -165,7 +248,7 @@
+             condition: (p.condition ?? null) as ItemCondition | null,
+             origin: (p.origin ?? null) as ItemOrigin | null,
+           })),
+-        );
++        ));
+         toast.success(tr("ተመልሷል", "Undone"));
+       } catch (err) {
+         toast.error(err instanceof Error ? err.message : "Undo failed");
+@@ -177,6 +260,14 @@
+     if (readonly) return;
+     const onKey = (e: KeyboardEvent) => {
+       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
++        // keep normal text-undo inside fields (except the part-search box)
++        const el = e.target as HTMLElement | null;
++        const typing =
++          !!el &&
++          (el.tagName === "TEXTAREA" ||
++            el.isContentEditable ||
++            (el.tagName === "INPUT" && !el.hasAttribute("data-part-search")));
++        if (typing) return;
+         e.preventDefault();
+         undo();
+       }
+@@ -221,7 +312,7 @@
+ 
+       start(async () => {
+         try {
+-          const saved = await addItem({
++          const saved = unwrap(await addItem({
+             reportId: report.id,
+             action,
+             partId: "id" in hit ? hit.id : null,
+@@ -231,14 +322,14 @@
+             remark: optimistic.remark ?? undefined,
+             condition: optimistic.condition as ItemCondition | null,
+             origin: optimistic.origin as ItemOrigin | null,
+-          });
++          }));
+           setItems((prev) =>
+             prev.map((it) => (it.id === optimistic.id ? { ...it, id: saved.id } : it)),
+           );
+           toast.success(
+             tr(
+-              `"${hit.names.am ?? hit.names.en}" ተጨምሯል`,
+-              `"${hit.names.en ?? hit.names.am}" added`,
++              `"${hit.names.am || hit.names.en}" ተጨምሯል`,
++              `"${hit.names.en || hit.names.am}" added`,
+             ),
+           );
+         } catch (err) {
+@@ -250,11 +341,33 @@
+     [items, report.id, readonly, snapshot, tr],
+   );
+ 
+-  const askReplace = (hit: PartHit) => setConditionFor({ kind: "search", hit, action: "replace" });
+-  const askRepair = (hit: PartHit) => setConditionFor({ kind: "search", hit, action: "repair" });
+-  
+-  const askCustomReplace = () => setConditionFor({ kind: "custom", action: "replace" });
+-  const askCustomRepair = () => setConditionFor({ kind: "custom", action: "repair" });
++  // One click adds the part. Replace needs an explicit New/Used choice (one of two buttons);
++  // origin / salvage / remark can be edited on the row afterwards (or asked up-front via the checkbox).
++  const quickAdd = (hit: PartHit, action: "replace" | "repair", condition: ItemCondition | null = null) => {
++    if (askDetails) {
++      setConditionFor({ kind: "search", hit, action, preset: condition ?? undefined });
++      return;
++    }
++    if (action === "repair") addPart(hit, "repair");
++    else addPart(hit, "replace", { condition: condition ?? "new" });
++  };
++
++  const quickAddCustom = (action: "replace" | "repair", condition: ItemCondition | null = null) => {
++    if (!custom.en.trim() && !custom.am.trim()) {
++      toast.error(tr("ስም ያስገቡ", "Enter a name first"));
++      return;
++    }
++    if (askDetails) {
++      setConditionFor({ kind: "custom", action });
++      return;
++    }
++    addPart(
++      { names: cleanNames(custom), partId: null },
++      action,
++      action === "replace" ? { condition: condition ?? "new" } : undefined,
++    );
++    setCustom({ en: "", am: "" });
++  };
+ 
+   const handleToggleSelect = (id: string, e: React.MouseEvent) => {
+     const next = new Set(selection);
+@@ -309,7 +422,7 @@
+ 
+       start(async () => {
+         try {
+-          await bulkMoveItems(ids, to, values);
++          unwrap(await bulkMoveItems(ids, to, values));
+           toast.success(
+             tr(
+               `${ids.length} እቃዎች ተዛውረዋል`,
+@@ -349,7 +462,7 @@
+     setSelection(new Set());
+     start(async () => {
+       try {
+-        await bulkDeleteItems(ids);
++        unwrap(await bulkDeleteItems(ids));
+         toast.success(
+           tr(
+             `${ids.length} እቃዎች ተሰርዘዋል`,
+@@ -374,7 +487,7 @@
+     setSelection(new Set());
+     start(async () => {
+       try {
+-        await bulkSetRecovery(ids, v);
++        unwrap(await bulkSetRecovery(ids, v));
+       } catch (err) {
+         toast.error(err instanceof Error ? err.message : "Update failed");
+       }
+@@ -406,7 +519,7 @@
+ 
+     start(async () => {
+       try {
+-        await reorderItems(report.id, action, reordered.map((i) => i.id));
++        unwrap(await reorderItems(report.id, action, reordered.map((i) => i.id)));
+       } catch (err) {
+         toast.error(err instanceof Error ? err.message : "Reorder failed");
+       }
+@@ -432,7 +545,7 @@
+         remark: values.remark,
+       });
+     } else if (conditionFor.kind === "custom") {
+-      addPart({ names: custom, partId: null }, conditionFor.action, {
++      addPart({ names: cleanNames(custom), partId: null }, conditionFor.action, {
+         condition: values.condition,
+         origin: values.origin,
+         isRecovery: values.isSalvage,
+@@ -457,12 +570,12 @@
+       );
+       start(async () => {
+         try {
+-          await updateItemDetails(id, {
++          unwrap(await updateItemDetails(id, {
+             condition: values.condition,
+             origin: values.origin,
+             isRecovery: values.isSalvage,
+             remark: values.remark,
+-          });
++          }));
+         } catch (err) {
+           toast.error(err instanceof Error ? err.message : "Update failed");
+         }
+@@ -476,70 +589,166 @@
+     }
+   };
+ 
++  /* ---------- header: autosaves as a draft; completeness is checked when finalizing ---------- */
++  const headerRef = useRef(header);
++  headerRef.current = header;
++  const editVersion = useRef(0);
++  const saveSeq = useRef(0);
++
++  const missing = useMemo(
++    () =>
++      missingHeaderFields({
++        coverage: header.coverage,
++        reportDate: header.reportDate,
++        branchId: header.branchId,
++        vehicleType: header.vehicleType,
++        plateNo: header.plateNo,
++        manufactureYear: header.manufactureYear,
++        chassisNo: header.chassisNo,
++        model: header.model,
++      }),
++    [header],
++  );
++
++  const fieldLabel: Record<string, string> = {
++    coverage: messages.form.coverage,
++    reportDate: messages.form.reportDate,
++    branchId: messages.form.branch,
++    vehicleType: messages.form.vehicleType,
++    plateNo: messages.form.plateNo,
++    manufactureYear: messages.form.manufactureYear,
++    chassisNo: messages.form.chassisNo,
++    model: messages.form.model,
++  };
++
+   const updateHeader = (patch: Partial<typeof header>) => {
++    editVersion.current += 1;
+     setHeader((h) => ({ ...h, ...patch }));
+     setHeaderDirty(true);
+-  };
+-
+-  const validateHeader = () => {
+-    const e: Record<string, string> = {};
+-    const req = messages.form.required ?? "Required";
+-    if (!header.coverage) e.coverage = req;
+-    if (!header.reportDate) e.reportDate = req;
+-    if (!header.branchId) e.branchId = req;
+-    if (!header.vehicleType.trim()) e.vehicleType = req;
+-    if (!header.plateNo.trim()) e.plateNo = req;
+-    if (!header.manufactureYear.trim()) {
+-      e.manufactureYear = req;
+-    } else if (!/^\d+$/.test(header.manufactureYear)) {
+-      e.manufactureYear = messages.form.invalidYear ?? "Must be a whole number";
+-    } else {
+-      const y = Number(header.manufactureYear);
+-      if (y < 1950 || y > 2100) e.manufactureYear = "1950 – 2100";
+-    }
+-    if (!header.chassisNo.trim()) e.chassisNo = req;
+-    if (!header.model.trim()) e.model = req;
+-    setHeaderErrors(e);
+-    return Object.keys(e).length === 0;
+-  };
+-
+-  const doSaveHeader = () => {
+-    if (!validateHeader()) {
+-      toast.error(
+-        tr("እባክዎ ሁሉንም አስፈላጊ መስኮች ይሙሉ", "Please fill in all required fields"),
+-      );
+-      return;
+-    }
+-    setSaveState("saving");
+-    start(async () => {
+-      try {
+-        await saveReportHeader(report.id, {
+-          ...header,
+-          manufactureYear: Number(header.manufactureYear),
+-          branchId: Number(header.branchId),
+-        });
+-        setSaveState("saved");
+-        setHeaderDirty(false);
+-        toast.success(tr("ተቀምጧል", "Saved"));
+-        setTimeout(() => setSaveState("idle"), 1200);
+-      } catch (err) {
+-        setSaveState("idle");
+-        toast.error(err instanceof Error ? err.message : "Save failed");
+-      }
++    setHeaderErrors((e) => {
++      const n = { ...e };
++      for (const k of Object.keys(patch)) delete n[k];
++      return n;
+     });
+   };
+ 
+-  const doFinalize = () => {
+-    start(async () => {
+-      try {
+-        await finalizeReport(report.id);
+-        toast.success(tr("ሪፖርቱ ተጠናቅቋል", "Report finalized"));
+-        router.push(`/${locale}/reports/${report.id}/preview`);
+-      } catch (err) {
+-        toast.error(err instanceof Error ? err.message : "Could not finalize");
++  const saveHeaderNow = useCallback(async (): Promise<boolean> => {
++    if (readonly) return true;
++    const version = editVersion.current;
++    const seq = ++saveSeq.current;
++    setSaveState("saving");
++    try {
++      const h = headerRef.current;
++      unwrap(
++        await saveReportHeader(report.id, {
++          coverage: (h.coverage || null) as "comprehensive" | "third_party" | null,
++          reportDate: h.reportDate || undefined,
++          branchId: h.branchId ? Number(h.branchId) : null,
++          vehicleType: h.vehicleType,
++          plateNo: h.plateNo,
++          engineNo: h.engineNo,
++          chassisNo: h.chassisNo,
++          model: h.model,
++          // only send a year once it is complete (4 digits) or deliberately cleared
++          manufactureYear:
++            h.manufactureYear === "" ? null : h.manufactureYear.length === 4 ? Number(h.manufactureYear) : undefined,
++          printLang: h.printLang as "en" | "am" | "om",
++          remarks: h.remarks,
++          claimRef: h.claimRef,
++        }),
++      );
++      if (seq === saveSeq.current) {
++        setSaveState("saved");
++        // keep "dirty" if the user typed again while this save was in flight
++        if (editVersion.current === version) setHeaderDirty(false);
+       }
+-    });
++      return true;
++    } catch (err) {
++      if (seq === saveSeq.current) setSaveState("error");
++      toast.error(err instanceof Error ? err.message : "Save failed");
++      return false;
++    }
++  }, [report.id, readonly]);
++
++  // autosave ~1.2 s after the last keystroke
++  useEffect(() => {
++    if (!headerDirty || readonly) return;
++    const t = setTimeout(() => {
++      void saveHeaderNow();
++    }, 1200);
++    return () => clearTimeout(t);
++  }, [header, headerDirty, readonly, saveHeaderNow]);
++
++  // Ctrl+S saves now; warn before leaving with unsaved edits
++  useEffect(() => {
++    if (readonly) return;
++    const onKey = (e: KeyboardEvent) => {
++      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
++        e.preventDefault();
++        void saveHeaderNow();
++      }
++    };
++    const onUnload = (e: BeforeUnloadEvent) => {
++      if (headerDirty) e.preventDefault();
++    };
++    document.addEventListener("keydown", onKey);
++    window.addEventListener("beforeunload", onUnload);
++    return () => {
++      document.removeEventListener("keydown", onKey);
++      window.removeEventListener("beforeunload", onUnload);
++    };
++  }, [readonly, headerDirty, saveHeaderNow]);
++
++  const saveBadge = readonly ? null : saveState === "saving" ? (
++    <span className="text-xs text-[color:var(--mut)]">{messages.form.saving}</span>
++  ) : saveState === "error" ? (
++    <button type="button" onClick={() => void saveHeaderNow()} className="text-xs font-medium text-[color:var(--rep)] underline">
++      {tr("አልተቀመጠም — እንደገና ሞክር", "Couldn't save — retry")}
++    </button>
++  ) : headerDirty ? (
++    <span className="text-xs text-[color:var(--warn)]">{tr("ያልተቀመጡ ለውጦች", "Unsaved changes")}</span>
++  ) : saveState === "saved" ? (
++    <span className="text-xs text-[color:var(--success)]">{messages.form.saved} ✓</span>
++  ) : null;
++
++  const openFinalize = () => {
++    const req = messages.form.required ?? "Required";
++    const e: Record<string, string> = {};
++    for (const k of missing) e[k] = req;
++    setHeaderErrors(e);
++    setFinalizeOpen(true);
+   };
++
++  const fixDetails = () => {
++    setFinalizeOpen(false);
++    setHeaderOpen(true);
++  };
++
++  const goPreview = async () => {
++    if (headerDirty && !(await saveHeaderNow())) return;
++    router.push(`/${locale}/reports/${report.id}/preview`);
++  };
++
++  const doFinalize = async () => {
++    setFinalizing(true);
++    try {
++      if (headerDirty && !(await saveHeaderNow())) return;
++      unwrap(await finalizeReport(report.id));
++      toast.success(tr("ሪፖርቱ ተጠናቅቋል", "Report finalized"));
++      router.push(`/${locale}/reports/${report.id}/preview`);
++    } catch (err) {
++      toast.error(err instanceof Error ? err.message : "Could not finalize");
++    } finally {
++      setFinalizing(false);
++    }
++  };
++
++  const salvageCount = replaces.filter((i) => i.isRecovery).length;
++  const steps = [
++    { label: tr("መረጃ", "Details"), done: missing.length === 0, current: missing.length > 0 },
++    { label: tr("እቃዎች", "Parts"), done: missing.length === 0 && items.length > 0, current: missing.length === 0 && items.length === 0 },
++    { label: tr("ማጠናቀቅ", "Finalize"), done: false, current: missing.length === 0 && items.length > 0 },
++  ];
+ 
+   const openReopenDialog = () => setConfirmReopen(true);
+ 
+@@ -547,7 +756,7 @@
+     setReopening(true);
+     start(async () => {
+       try {
+-        await reopenReport(report.id);
++        unwrap(await reopenReport(report.id));
+         toast.success(
+           tr(
+             "ሪፖርቱ እንደገና ተከፍቷል — ሁሉም መስኮች ሊስተካከሉ ይችላሉ",
+@@ -564,7 +773,9 @@
+   };
+ 
+   return (
+-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
++    <div className="space-y-4">
++      {!readonly && <Steps steps={steps} />}
++      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+       <section className="space-y-4">
+         {readonly && (
+           <div
+@@ -615,6 +826,38 @@
+         )}
+ 
+         <div className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white p-5 shadow-[var(--shadow-sm)]">
++          {!readonly && !headerOpen ? (
++            <div className="flex flex-wrap items-center gap-3">
++              <div className="min-w-0 flex-1">
++                <div className="flex flex-wrap items-center gap-2">
++                  <span className="text-lg font-semibold">{report.reportNo ?? tr("ረቂቅ", "Draft")}</span>
++                  {header.coverage && (
++                    <span
++                      className={
++                        "rounded-full border px-2 py-0.5 text-xs font-medium " +
++                        (header.coverage === "comprehensive"
++                          ? "border-[#b3d4f0] bg-[color:var(--acc-2)] text-[color:var(--acc)]"
++                          : "border-[#fde68a] bg-[color:var(--warn-2)] text-[color:var(--warn)]")
++                      }
++                    >
++                      {header.coverage === "comprehensive" ? tr("ሙሉ", "Comprehensive") : tr("ሦስተኛ ወገን", "Third party")}
++                    </span>
++                  )}
++                  {saveBadge}
++                </div>
++                <p className="mt-0.5 truncate text-sm text-[color:var(--ink-2)]">
++                  <span className="font-mono font-medium">{header.plateNo || "—"}</span>
++                  {" · "}
++                  {[header.vehicleType, header.model, header.manufactureYear].filter(Boolean).join(" ") || "—"}
++                </p>
++                <p className="truncate font-mono text-xs text-[color:var(--mut)]">{header.chassisNo}</p>
++              </div>
++              <Button variant="secondary" size="sm" onClick={() => setHeaderOpen(true)}>
++                {tr("መረጃውን አርትዕ", "Edit details")}
++              </Button>
++            </div>
++          ) : (
++            <>
+           <div className="mb-4 flex items-center justify-between">
+             <div>
+               <h2 className="text-xs font-medium uppercase tracking-wider text-[color:var(--mut)]">
+@@ -638,8 +881,7 @@
+                 )}
+               </div>
+             </div>
+-            {saveState === "saving" && <span className="text-xs text-[color:var(--mut)]">{messages.form.saving}</span>}
+-            {saveState === "saved" && <span className="text-xs text-[color:var(--success)]">{messages.form.saved}</span>}
++            {saveBadge}
+           </div>
+ 
+           <div className="mb-4">
+@@ -729,7 +971,7 @@
+                 }}
+               />
+             </Field>
+-            <Field label={messages.form.engineNo} hint="Optional">
++            <Field label={messages.form.engineNo} hint={tr("አማራጭ", "Optional")}>
+               <Input value={header.engineNo} disabled={readonly} onChange={(e) => updateHeader({ engineNo: e.target.value })} />
+             </Field>
+             <Field label={messages.form.model} required error={headerErrors.model}>
+@@ -738,107 +980,166 @@
+           </div>
+ 
+           {!readonly && (
+-            <div className="mt-4 flex items-center justify-end gap-2">
+-              {headerDirty && <span className="text-xs text-[color:var(--warn)]">{tr("ያልተቀመጡ ለውጦች", "Unsaved changes")}</span>}
+-              <Button variant="primary" onClick={doSaveHeader}>
+-                {tr("ራስጌውን አስቀምጥ", "Save header")}
+-              </Button>
++            <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
++              <span className="text-xs text-[color:var(--mut)]">
++                {missing.length > 0
++                  ? tr(`${missing.length} አስፈላጊ መስኮች ይቀራሉ`, `${missing.length} required field${missing.length === 1 ? "" : "s"} left`)
++                  : tr("ሁሉም አስፈላጊ መስኮች ተሞልተዋል", "All required details filled in")}
++                {" · "}
++                {tr("ለውጦች በራስ-ሰር ይቀመጣሉ (Ctrl+S)", "changes save automatically (Ctrl+S)")}
++              </span>
++              <div className="flex gap-2">
++                <Button variant="secondary" size="sm" onClick={() => void saveHeaderNow()}>
++                  {tr("አሁን አስቀምጥ", "Save now")}
++                </Button>
++                <Button
++                  variant="primary"
++                  size="sm"
++                  disabled={missing.length > 0}
++                  title={missing.length > 0 ? missing.map((k) => fieldLabel[k]).join(", ") : ""}
++                  onClick={async () => {
++                    if (headerDirty && !(await saveHeaderNow())) return;
++                    setHeaderOpen(false);
++                  }}
++                >
++                  {tr("ጨርሻለሁ", "Done")}
++                </Button>
++              </div>
+             </div>
+           )}
++            </>
++          )}
+         </div>
+ 
+         {!readonly && (
+           <div className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white p-5 shadow-[var(--shadow-sm)]">
+-            <h3 className="mb-3 text-xs font-medium uppercase tracking-wider text-[color:var(--mut)]">
+-              {messages.form.searchParts}
+-            </h3>
++            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
++              <h3 className="text-xs font-medium uppercase tracking-wider text-[color:var(--mut)]">
++                {messages.form.searchParts}
++              </h3>
++              <label className="flex cursor-pointer items-center gap-1.5 text-xs text-[color:var(--mut)]">
++                <input
++                  type="checkbox"
++                  checked={askDetails}
++                  onChange={(e) => updateAskDetails(e.target.checked)}
++                  className="h-3.5 w-3.5"
++                />
++                {tr("ሲጨመር ዝርዝር ጠይቅ", "Ask for details when adding")}
++              </label>
++            </div>
+             <Input
+               autoFocus
++              data-part-search
+               value={q}
+               onChange={(e) => setQ(e.target.value)}
+               onKeyDown={(e) => {
+                 if (e.key === "ArrowDown") {
+                   e.preventDefault();
+-                  setActive((a) => Math.min(hits.length - 1, a + 1));
++                  setActive((a) => Math.min(shown.length - 1, a + 1));
+                 } else if (e.key === "ArrowUp") {
+                   e.preventDefault();
+                   setActive((a) => Math.max(0, a - 1));
+-                } else if (e.key === "Enter" && hits[active]) {
++                } else if (e.key === "Enter" && shown[active]) {
+                   e.preventDefault();
+-                  if (e.shiftKey) askRepair(hits[active]);
+-                  else askReplace(hits[active]);
++                  if (e.shiftKey) quickAdd(shown[active], "repair");
++                  else if (e.ctrlKey || e.metaKey) quickAdd(shown[active], "replace", "used");
++                  else quickAdd(shown[active], "replace", "new");
+                 }
+               }}
+               placeholder={messages.form.searchPh}
+               className="!border-2 !border-[color:var(--acc)] !py-2.5 !text-base"
+             />
+-
+-            {hits.length > 0 && (
+-              <div className="mt-3 max-h-[42vh] overflow-auto rounded-[var(--r)] border border-[color:var(--line)]">
+-                {hits.map((h, i) => (
+-                  <div
+-                    key={h.id}
+-                    className={
+-                      "flex items-center gap-2 border-b border-[color:var(--line)] px-3 py-2 last:border-b-0 " +
+-                      (i === active ? "bg-[color:var(--acc-2)]" : "hover:bg-[color:var(--bg)]")
+-                    }
+-                  >
+-                    <div className="min-w-0 flex-1">
+-                      <div className="truncate text-sm font-semibold flex items-baseline gap-1.5">
+-                        <span>{h.names.am ?? h.names.en}</span>
+-                        {h.names.en && h.names.am && (
+-                          <span className="text-xs text-[color:var(--mut)]">/ {h.names.en}</span>
+-                        )}
++            <p className="mt-1.5 text-[11px] text-[color:var(--mut)]">
++              {tr(
++                "Enter = መተኪያ (አዲስ) · Ctrl+Enter = መተኪያ (ያገለገለ) · Shift+Enter = ጥገና",
++                "Enter = Replace (new) · Ctrl+Enter = Replace (used) · Shift+Enter = Repair",
++              )}
++            </p>
++
++            {shown.length > 0 && (
++              <div className="mt-3 overflow-hidden rounded-[var(--r)] border border-[color:var(--line)]">
++                {showingTop && (
++                  <div className="bg-[color:var(--bg)] px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-[color:var(--mut)]">
++                    {tr("በብዛት የሚጠቀሙባቸው", "Frequently used")}
++                  </div>
++                )}
++                <div ref={listRef} className="max-h-[42vh] overflow-auto">
++                  {shown.map((h, i) => {
++                    const inl = inList.get(h.id);
++                    return (
++                      <div
++                        key={h.id}
++                        data-active={i === active}
++                        onClick={() => setActive(i)}
++                        className={
++                          "flex flex-wrap items-center gap-2 border-b border-[color:var(--line)] px-3 py-2 last:border-b-0 " +
++                          (i === active ? "bg-[color:var(--acc-2)]" : "hover:bg-[color:var(--bg)]")
++                        }
++                      >
++                        <div className="min-w-[10rem] flex-1">
++                          <div className="flex flex-wrap items-baseline gap-x-1.5 text-sm font-semibold">
++                            <span>{h.names.am || h.names.en}</span>
++                            {h.names.en && h.names.am && (
++                              <span className="text-xs font-normal text-[color:var(--mut)]">/ {h.names.en}</span>
++                            )}
++                          </div>
++                          {inl && (
++                            <div className="text-[10px] font-medium text-[color:var(--warn)]">
++                              {tr("በዝርዝሩ አለ", "Already in list")}:{" "}
++                              {[
++                                inl.replace ? `${tr("መተኪያ", "Replace")} ×${inl.replace}` : "",
++                                inl.repair ? `${tr("ጥገና", "Repair")} ×${inl.repair}` : "",
++                              ]
++                                .filter(Boolean)
++                                .join(", ")}
++                            </div>
++                          )}
++                        </div>
++                        <AddButtons
++                          tr={tr}
++                          messages={messages}
++                          onReplace={(c) => quickAdd(h, "replace", c)}
++                          onRepair={() => quickAdd(h, "repair")}
++                        />
+                       </div>
+-                    </div>
+-                    <Button variant="outline-danger" size="xs" onClick={() => askReplace(h)}>
+-                      + {tr("መተኪያ", "Replace")}
+-                    </Button>
+-                    <Button
+-                      variant="secondary"
+-                      size="xs"
+-                      className="!border-[color:var(--fix)] !text-[color:var(--fix)]"
+-                      onClick={() => askRepair(h)}
+-                    >
+-                      + {tr("ጥገና", "Repair")}
+-                    </Button>
+-                  </div>
+-                ))}
++                    );
++                  })}
++                </div>
+               </div>
++            )}
++            {!showingTop && !searching && hits.length === 0 && (
++              <p className="mt-3 rounded-[var(--r)] bg-[color:var(--bg)] px-3 py-3 text-center text-sm text-[color:var(--mut)]">
++                {tr(
++                  "ምንም አልተገኘም። ፊደላትን ይቀንሱ ወይም በእጅ ይጨምሩ።",
++                  "No parts found. Try fewer letters, or add it manually below.",
++                )}
++              </p>
+             )}
+ 
+             <details className="mt-4">
+               <summary className="cursor-pointer text-sm font-semibold text-[color:var(--acc)] hover:underline">
+                 {messages.form.addManual}
+               </summary>
+-              // Inside ReportForm.tsx, find the manual part addition section:
+-
+-<div className="mt-3 grid grid-cols-2 gap-2">
+-  <Input
+-    value={custom.en}
+-    onChange={(e) => setCustom({ ...custom, en: e.target.value })}
+-    placeholder={messages.form.enName}
+-    className="font-sans" // English input can use the default sans font
+-  />
+-  <Input
+-    value={custom.am}
+-    onChange={(e) => setCustom({ ...custom, am: e.target.value })}
+-    placeholder={messages.form.amName}
+-    className="font-ethiopic" // Explicitly use Ethiopic font for Amharic
+-  />
+-</div>
+-              <div className="mt-2 flex gap-2">
+-                <Button variant="outline-danger" size="sm" onClick={askCustomReplace}>
+-                  + {tr("መተኪያ", "Replace")}
+-                </Button>
+-                <Button
+-                  variant="secondary"
+-                  size="sm"
+-                  className="!border-[color:var(--fix)] !text-[color:var(--fix)]"
+-                  onClick={askCustomRepair}
+-                >
+-                  + {tr("ጥገና", "Repair")}
+-                </Button>
++              <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
++                <Input
++                  value={custom.en}
++                  onChange={(e) => setCustom({ ...custom, en: e.target.value })}
++                  placeholder={messages.form.enName}
++                />
++                <Input
++                  value={custom.am}
++                  onChange={(e) => setCustom({ ...custom, am: e.target.value })}
++                  placeholder={messages.form.amName}
++                  className="font-ethiopic"
++                />
++              </div>
++              <div className="mt-2">
++                <AddButtons
++                  tr={tr}
++                  messages={messages}
++                  onReplace={(c) => quickAddCustom("replace", c)}
++                  onRepair={() => quickAddCustom("repair")}
++                />
+               </div>
+             </details>
+           </div>
+@@ -899,7 +1200,7 @@
+             setItems((p) => p.filter((x) => x.id !== id));
+             start(async () => {
+               try {
+-                await removeItem(id);
++                unwrap(await removeItem(id));
+               } catch (err) {
+                 toast.error(err instanceof Error ? err.message : "Remove failed");
+               }
+@@ -910,7 +1211,7 @@
+             setItems((p) => p.map((x) => (x.id === id ? { ...x, isRecovery: v } : x)));
+             start(async () => {
+               try {
+-                await toggleRecovery(id, v);
++                unwrap(await toggleRecovery(id, v));
+               } catch (err) {
+                 toast.error(err instanceof Error ? err.message : "Update failed");
+               }
+@@ -947,7 +1248,7 @@
+             setItems((p) => p.filter((x) => x.id !== id));
+             start(async () => {
+               try {
+-                await removeItem(id);
++                unwrap(await removeItem(id));
+               } catch (err) {
+                 toast.error(err instanceof Error ? err.message : "Remove failed");
+               }
+@@ -995,15 +1296,10 @@
+             </>
+           ) : (
+             <>
+-              <Button
+-                variant="secondary"
+-                disabled={headerDirty}
+-                title={headerDirty ? tr("ከቅድመ እይታ በፊት ራስጌውን ያስቀምጡ", "Save the header before previewing") : ""}
+-                onClick={() => router.push(`/${locale}/reports/${report.id}/preview`)}
+-              >
++              <Button variant="secondary" onClick={goPreview}>
+                 {tr("ቅድመ እይታ", "Preview")}
+               </Button>
+-              <Button variant="primary" disabled={replaces.length === 0 && repairs.length === 0} onClick={doFinalize}>
++              <Button variant="primary" disabled={replaces.length === 0 && repairs.length === 0} onClick={openFinalize}>
+                 {messages.app.finalize} →
+               </Button>
+             </>
+@@ -1034,7 +1330,9 @@
+                 isSalvage: conditionFor.item.isRecovery,
+                 remark: conditionFor.item.remark,
+               }
+-            : undefined
++            : conditionFor?.kind === "search" && conditionFor.preset
++              ? { condition: conditionFor.preset, origin: null, isSalvage: false, remark: "" }
++              : undefined
+         }
+         partName={(() => {
+           if (!conditionFor) return "";
+@@ -1083,6 +1381,70 @@
+           `Report ${report.reportNo ?? ""} will return to "draft" and every field becomes editable again. The report number is preserved. This action is recorded in the audit log.`,
+         )}
+       />
++
++      <Modal
++        open={finalizeOpen}
++        onClose={() => {
++          if (!finalizing) setFinalizeOpen(false);
++        }}
++        title={tr("ሪፖርቱን ማጠናቀቅ", "Finalize report")}
++        width="max-w-md"
++        footer={
++          <>
++            <Button variant="secondary" onClick={() => setFinalizeOpen(false)} disabled={finalizing}>
++              {tr("ተወው", "Cancel")}
++            </Button>
++            {missing.length > 0 ? (
++              <Button variant="primary" onClick={fixDetails}>
++                {tr("መረጃውን ሙላ", "Fix details")}
++              </Button>
++            ) : (
++              <Button variant="primary" onClick={doFinalize} loading={finalizing}>
++                {tr("አጠናቅ", "Finalize")}
++              </Button>
++            )}
++          </>
++        }
++      >
++        <div className="space-y-3 text-sm">
++          {missing.length > 0 && (
++            <div className="rounded-[var(--r)] border border-[#fecaca] bg-[color:var(--rep-2)] p-3 text-[color:var(--rep)]">
++              <p className="font-semibold">{tr("እነዚህ አስፈላጊ መስኮች ይጎድላሉ፦", "These required details are missing:")}</p>
++              <ul className="mt-1 list-disc pl-5">
++                {missing.map((k) => (
++                  <li key={k}>{fieldLabel[k] ?? k}</li>
++                ))}
++              </ul>
++            </div>
++          )}
++          <div className="grid grid-cols-3 gap-2 text-center">
++            <div className="rounded-[var(--r)] bg-[color:var(--rep-2)] p-2">
++              <div className="text-[11px] font-medium uppercase text-[color:var(--rep)]">{tr("መተኪያ", "Replace")}</div>
++              <div className="text-xl font-semibold text-[color:var(--rep)]">{replaces.length}</div>
++            </div>
++            <div className="rounded-[var(--r)] bg-[color:var(--fix-2)] p-2">
++              <div className="text-[11px] font-medium uppercase text-[color:var(--fix)]">{tr("ጥገና", "Repair")}</div>
++              <div className="text-xl font-semibold text-[color:var(--fix)]">{repairs.length}</div>
++            </div>
++            <div className="rounded-[var(--r)] bg-[color:var(--warn-2)] p-2">
++              <div className="text-[11px] font-medium uppercase text-[color:var(--warn)]">{tr("ቅሪት", "Salvage")}</div>
++              <div className="text-xl font-semibold text-[color:var(--warn)]">{salvageCount}</div>
++            </div>
++          </div>
++          <p className="text-[color:var(--ink-2)]">
++            <span className="font-mono font-medium">{header.plateNo || "—"}</span>
++            {" · "}
++            {[header.vehicleType, header.model, header.manufactureYear].filter(Boolean).join(" ") || "—"}
++          </p>
++          <p className="text-xs text-[color:var(--mut)]">
++            {tr(
++              "ከማጠናቀቅ በኋላ ሪፖርቱ ይቆለፋል እና የሪፖርት ቁጥር ያገኛል። ሲያስፈልግ እንደገና መክፈት ይችላሉ።",
++              "After finalizing, the report is locked and gets its report number. You can reopen it later if needed.",
++            )}
++          </p>
++        </div>
++      </Modal>
++      </div>
+     </div>
+   );
+ }
+@@ -1201,7 +1563,7 @@
+                 }
+               >
+                 {!readonly && (
+-                  <span className="cursor-grab text-[color:var(--line-2)] opacity-0 transition-opacity group-hover:opacity-100">
++                  <span className="cursor-grab text-[color:var(--line-2)] opacity-0 transition-opacity group-hover:opacity-100 [@media(hover:none)]:hidden">
+                     <svg width="12" height="16" viewBox="0 0 12 16" fill="currentColor">
+                       <circle cx="3" cy="3" r="1.4" />
+                       <circle cx="9" cy="3" r="1.4" />
+@@ -1232,7 +1594,7 @@
+ 
+                 <div className="min-w-0 flex-1">
+                   <div className="truncate text-sm font-semibold flex items-baseline gap-1.5">
+-                    <span>{it.names.am ?? it.names.en}</span>
++                    <span>{it.names.am || it.names.en}</span>
+                     {it.names.en && it.names.am && (
+                       <span className="text-xs text-[color:var(--mut)]">/ {it.names.en}</span>
+                     )}
+@@ -1296,7 +1658,7 @@
+                   <button
+                     onClick={() => onRemove(it.id)}
+                     title={locale === "am" ? "አስወግድ" : "Remove"}
+-                    className="rounded-md p-1.5 text-[color:var(--mut)] opacity-0 transition-opacity hover:bg-[color:var(--rep-2)] hover:text-[color:var(--rep)] group-hover:opacity-100"
++                    className="rounded-md p-1.5 text-[color:var(--mut)] opacity-0 transition-opacity hover:bg-[color:var(--rep-2)] hover:text-[color:var(--rep)] group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 max-md:p-2.5"
+                   >
+                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                       <path d="M18 6 6 18M6 6l12 12" />
+@@ -1310,4 +1672,65 @@
+       )}
+     </div>
+   );
+-}+}
++
++/** Replace (New | Used) + Repair – one click each, no dialog. */
++function AddButtons({
++  tr,
++  messages,
++  onReplace,
++  onRepair,
++}: {
++  tr: (am: string, en: string) => string;
++  messages: Messages;
++  onReplace: (c: ItemCondition) => void;
++  onRepair: () => void;
++}) {
++  const seg =
++    "px-2 py-1 text-xs font-medium text-[color:var(--rep)] hover:bg-[color:var(--rep-2)] max-md:px-3 max-md:py-2";
++  return (
++    <div className="flex flex-none flex-wrap items-center justify-end gap-1.5">
++      <div className="inline-flex overflow-hidden rounded-[var(--r)] border border-[#fecaca]">
++        <button type="button" className={seg} onClick={() => onReplace("new")}>
++          + {tr("መተኪያ", "Replace")} · {messages.form.conditionNew}
++        </button>
++        <button type="button" className={seg + " border-l border-[#fecaca]"} onClick={() => onReplace("used")}>
++          {messages.form.conditionUsed}
++        </button>
++      </div>
++      <Button
++        variant="secondary"
++        size="xs"
++        className="!border-[color:var(--fix)] !text-[color:var(--fix)]"
++        onClick={onRepair}
++      >
++        + {tr("ጥገና", "Repair")}
++      </Button>
++    </div>
++  );
++}
++
++function Steps({ steps }: { steps: { label: string; done: boolean; current: boolean }[] }) {
++  return (
++    <ol className="flex flex-wrap items-center gap-2 text-xs sm:text-sm">
++      {steps.map((st, i) => (
++        <li key={i} className="flex items-center gap-2">
++          <span
++            className={
++              "flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold " +
++              (st.done
++                ? "bg-[color:var(--success)] text-white"
++                : st.current
++                  ? "bg-[color:var(--acc)] text-white"
++                  : "bg-[color:var(--bg)] text-[color:var(--mut)] ring-1 ring-[color:var(--line-2)]")
++            }
++          >
++            {st.done ? "✓" : i + 1}
++          </span>
++          <span className={st.current ? "font-semibold" : "text-[color:var(--mut)]"}>{st.label}</span>
++          {i < steps.length - 1 && <span className="mx-1 h-px w-6 bg-[color:var(--line-2)] sm:w-10" />}
++        </li>
++      ))}
++    </ol>
++  );
++}
+
+--- a/src/lib/zod.ts
++++ b/src/lib/zod.ts
+@@ -53,4 +53,67 @@
+     (d) => d.action !== "repair" || (!d.condition && !d.origin),
+     { message: "Repair items cannot carry condition or origin", path: ["condition"] },
+   );
+-export type NewItem = z.infer<typeof newItemSchema>;+export type NewItem = z.infer<typeof newItemSchema>;
++
++/* ------------------------------------------------------------------ */
++/* Draft saving vs. completeness                                        */
++/* A draft may be saved half-filled; completeness is enforced on finalize. */
++/* ------------------------------------------------------------------ */
++export const draftHeaderSchema = z.object({
++  coverage: z.enum(["comprehensive", "third_party"]).nullable().optional(),
++  reportDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Enter a valid date").optional(),
++  branchId: z.number().int().positive().nullable().optional(),
++  vehicleType: z.string().trim().max(120).optional(),
++  plateNo: z.string().trim().max(32).optional(),
++  manufactureYear: z
++    .number()
++    .int("Must be a whole number")
++    .min(1950, "Year must be 1950 or later")
++    .max(2100, "Year must be 2100 or earlier")
++    .nullable()
++    .optional(),
++  engineNo: z.string().trim().max(64).optional(),
++  chassisNo: z.string().trim().max(64).optional(),
++  model: z.string().trim().max(120).optional(),
++  printLang: z.enum(LOCALES).optional(),
++  remarks: z.string().trim().max(2000).optional(),
++  claimRef: z.string().trim().max(64).optional(),
++});
++
++export const REQUIRED_HEADER_FIELDS = [
++  "coverage",
++  "reportDate",
++  "branchId",
++  "vehicleType",
++  "plateNo",
++  "manufactureYear",
++  "chassisNo",
++  "model",
++] as const;
++export type RequiredHeaderField = (typeof REQUIRED_HEADER_FIELDS)[number];
++
++export const HEADER_LABELS: Record<RequiredHeaderField, string> = {
++  coverage: "Coverage",
++  reportDate: "Date",
++  branchId: "Branch",
++  vehicleType: "Vehicle type",
++  plateNo: "Plate no.",
++  manufactureYear: "Year of manufacture",
++  chassisNo: "Chassis no.",
++  model: "Model",
++};
++
++type HeaderLike = Partial<Record<RequiredHeaderField, string | number | null | undefined>>;
++
++/** Which required header fields are still empty / invalid? (used by the editor and by the server on finalize) */
++export function missingHeaderFields(h: HeaderLike): RequiredHeaderField[] {
++  return REQUIRED_HEADER_FIELDS.filter((k) => {
++    const v = h[k];
++    if (v === null || v === undefined || String(v).trim() === "") return true;
++    if (k === "manufactureYear") {
++      const y = Number(v);
++      return !(Number.isInteger(y) && y >= 1950 && y <= 2100);
++    }
++    return false;
++  });
++}
+
+--- a/src/server/actions/items.ts
++++ b/src/server/actions/items.ts
+@@ -6,6 +6,19 @@
+ import { requireUser } from "@/server/permissions";
+ import { withActor, type Tx } from "@/server/audit";
+ import { newItemSchema } from "@/lib/zod";
++import { UserError } from "@/lib/action-result";
++import { safe } from "@/server/action-utils";
++
++/** Trim names and drop empty languages (a custom part may be typed in only one language). */
++function cleanNames(n: Record<string, string>): Record<string, string> {
++  const out: Record<string, string> = {};
++  for (const [k, v] of Object.entries(n ?? {})) {
++    const t = String(v ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
++    if (t) out[k] = t;
++  }
++  if (Object.keys(out).length === 0) throw new UserError("Enter a name for the part.");
++  return out;
++}
+ 
+ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+ 
+@@ -22,10 +35,10 @@
+     .from(surveyReports)
+     .where(eq(surveyReports.id, reportId))
+     .limit(1);
+-  if (!r) throw new Error("Report not found");
++  if (!r) throw new UserError("Report not found");
+   // surveyors may only touch their own reports
+-  if (user.role === "surveyor" && r.surveyorId !== user.id) throw new Error("Forbidden");
+-  if (r.status !== "draft") throw new Error("Report is not editable");
++  if (user.role === "surveyor" && r.surveyorId !== user.id) throw new UserError("You don't have permission to change this report.");
++  if (r.status !== "draft") throw new UserError("Report is not editable");
+   return r;
+ }
+ 
+@@ -50,7 +63,7 @@
+   }
+ }
+ 
+-export async function addItem(input: unknown) {
++async function addItemImpl(input: unknown) {
+   const user = await requireUser();
+   const data = newItemSchema.parse(input);
+ 
+@@ -59,7 +72,7 @@
+     async (tx) => {
+       const r = await ensureEditable(tx, data.reportId, user);
+       if (r.surveyorId !== user.id && user.role === "surveyor") {
+-        throw new Error("Forbidden");
++        throw new UserError("You don't have permission to change this report.");
+       }
+ 
+       const [{ nextPos }] = await tx
+@@ -81,7 +94,7 @@
+           action: data.action,
+           position: nextPos,
+           partId: data.partId,
+-          names: data.names,
++          names: cleanNames(data.names),
+           isRecovery: data.action === "replace" ? data.isRecovery : false,
+           quantity: data.quantity,
+           remark: data.remark ?? null,
+@@ -98,7 +111,7 @@
+   return row;
+ }
+ 
+-export async function removeItem(itemId: string) {
++async function removeItemImpl(itemId: string) {
+   const user = await requireUser();
+ 
+   const result = await withActor(
+@@ -122,7 +135,7 @@
+   return result;
+ }
+ 
+-export async function toggleRecovery(itemId: string, value: boolean) {
++async function toggleRecoveryImpl(itemId: string, value: boolean) {
+   const user = await requireUser();
+ 
+   const result = await withActor(
+@@ -133,10 +146,10 @@
+         .from(reportItems)
+         .where(eq(reportItems.id, itemId))
+         .limit(1);
+-      if (!row) throw new Error("Not found");
++      if (!row) throw new UserError("Not found");
+       await ensureEditable(tx, row.reportId, user);
+       if (row.action !== "replace") {
+-        throw new Error("Recovery only applies to replaced items");
++        throw new UserError("Recovery only applies to replaced items");
+       }
+       await tx
+         .update(reportItems)
+@@ -150,7 +163,7 @@
+   return result;
+ }
+ 
+-export async function updateItemDetails(
++async function updateItemDetailsImpl(
+   itemId: string,
+   values: {
+     condition?: "new" | "used" | null;
+@@ -169,11 +182,11 @@
+         .from(reportItems)
+         .where(eq(reportItems.id, itemId))
+         .limit(1);
+-      if (!row) throw new Error("Item not found");
++      if (!row) throw new UserError("Item not found");
+       await ensureEditable(tx, row.reportId, user);
+ 
+       if (row.action === "replace" && !values.condition) {
+-        throw new Error("Condition is required for replacement items");
++        throw new UserError("Condition is required for replacement items");
+       }
+ 
+       await tx
+@@ -194,7 +207,7 @@
+   return result;
+ }
+ 
+-export async function moveItem(
++async function moveItemImpl(
+   itemId: string,
+   to: "replace" | "repair",
+   options?: {
+@@ -213,7 +226,7 @@
+         .from(reportItems)
+         .where(eq(reportItems.id, itemId))
+         .limit(1);
+-      if (!row) throw new Error("Not found");
++      if (!row) throw new UserError("Not found");
+       if (row.action === to)
+         return { ok: true as const, reportId: row.reportId };
+       await ensureEditable(tx, row.reportId, user);
+@@ -256,7 +269,7 @@
+   return result;
+ }
+ 
+-export async function bulkDeleteItems(ids: string[]) {
++async function bulkDeleteItemsImpl(ids: string[]) {
+   const user = await requireUser();
+   if (ids.length === 0) return { ok: true as const };
+ 
+@@ -287,7 +300,7 @@
+   return result;
+ }
+ 
+-export async function bulkMoveItems(
++async function bulkMoveItemsImpl(
+   ids: string[],
+   to: "replace" | "repair",
+   options?: {
+@@ -357,7 +370,7 @@
+   return result;
+ }
+ 
+-export async function bulkSetRecovery(ids: string[], value: boolean) {
++async function bulkSetRecoveryImpl(ids: string[], value: boolean) {
+   const user = await requireUser();
+   if (ids.length === 0) return { ok: true as const };
+ 
+@@ -391,7 +404,7 @@
+   return result;
+ }
+ 
+-export async function reorderItems(
++async function reorderItemsImpl(
+   reportId: string,
+   action: "replace" | "repair",
+   orderedIds: string[],
+@@ -422,7 +435,7 @@
+   return result;
+ }
+ 
+-export async function restoreItems(
++async function restoreItemsImpl(
+   reportId: string,
+   snapshot: Array<{
+     id: string;
+@@ -468,4 +481,46 @@
+ 
+   revalidatePath(`/reports/${reportId}`);
+   return result;
+-}+}
++
++// ---- public server actions: expected failures come back as { ok:false, error } ----
++export async function addItem(...args: Parameters<typeof addItemImpl>) {
++  return safe(() => addItemImpl(...args));
++}
++
++export async function removeItem(...args: Parameters<typeof removeItemImpl>) {
++  return safe(() => removeItemImpl(...args));
++}
++
++export async function toggleRecovery(...args: Parameters<typeof toggleRecoveryImpl>) {
++  return safe(() => toggleRecoveryImpl(...args));
++}
++
++export async function updateItemDetails(...args: Parameters<typeof updateItemDetailsImpl>) {
++  return safe(() => updateItemDetailsImpl(...args));
++}
++
++export async function moveItem(...args: Parameters<typeof moveItemImpl>) {
++  return safe(() => moveItemImpl(...args));
++}
++
++export async function bulkDeleteItems(...args: Parameters<typeof bulkDeleteItemsImpl>) {
++  return safe(() => bulkDeleteItemsImpl(...args));
++}
++
++export async function bulkMoveItems(...args: Parameters<typeof bulkMoveItemsImpl>) {
++  return safe(() => bulkMoveItemsImpl(...args));
++}
++
++export async function bulkSetRecovery(...args: Parameters<typeof bulkSetRecoveryImpl>) {
++  return safe(() => bulkSetRecoveryImpl(...args));
++}
++
++export async function reorderItems(...args: Parameters<typeof reorderItemsImpl>) {
++  return safe(() => reorderItemsImpl(...args));
++}
++
++export async function restoreItems(...args: Parameters<typeof restoreItemsImpl>) {
++  return safe(() => restoreItemsImpl(...args));
++}
++
+
+--- a/src/server/actions/reports.ts
++++ b/src/server/actions/reports.ts
+@@ -5,7 +5,9 @@
+ import { surveyReports, users } from "~db/schema";
+ import { requireUser } from "@/server/permissions";
+ import { withActor } from "@/server/audit";
+-import { reportHeaderSchema } from "@/lib/zod";
++import { draftHeaderSchema, missingHeaderFields, HEADER_LABELS } from "@/lib/zod";
++import { UserError } from "@/lib/action-result";
++import { safe } from "@/server/action-utils";
+ 
+ export async function createDraftReport(userId: string, branchId: number) {
+   const user = await requireUser();
+@@ -20,7 +22,7 @@
+         .limit(1);
+ 
+       if (!u) {
+-        throw new Error(
++        throw new UserError(
+           "Your session is out of date. Please sign out and sign in again.",
+         );
+       }
+@@ -43,85 +45,87 @@
+ }
+ 
+ export async function saveReportHeader(reportId: string, input: unknown) {
+-  const user = await requireUser();
+-  const parsed = reportHeaderSchema.parse(input);
++  return safe(async () => {
++    const user = await requireUser();
++    const parsed = draftHeaderSchema.parse(input); // lenient: a draft may be half-filled
+ 
+-  const result = await withActor(
+-    { id: user.id, email: user.email },
+-    async (tx) => {
++    await withActor({ id: user.id, email: user.email }, async (tx) => {
+       const [existing] = await tx
+         .select()
+         .from(surveyReports)
+         .where(eq(surveyReports.id, reportId))
+         .limit(1);
+ 
+-      if (!existing) throw new Error("Not found");
+-      if (existing.status !== "draft") throw new Error("Report is not editable");
+-      if (existing.surveyorId !== user.id && user.role === "surveyor") {
+-        throw new Error("Forbidden");
+-      }
++      if (!existing) throw new UserError("Report not found");
++      if (existing.status !== "draft")
++        throw new UserError("This report is finalized and can no longer be edited.");
++      if (existing.surveyorId !== user.id && user.role === "surveyor")
++        throw new UserError("You don't have permission to change this report.");
+ 
+-      await tx
+-        .update(surveyReports)
+-        .set({
+-          coverage:        parsed.coverage ?? null,
+-          reportDate:      parsed.reportDate,
+-          branchId:        parsed.branchId,
+-          vehicleType:     parsed.vehicleType || null,
+-          plateNo:         parsed.plateNo || null,
+-          manufactureYear: parsed.manufactureYear ?? null,
+-          engineNo:        parsed.engineNo || null,
+-          chassisNo:       parsed.chassisNo || null,
+-          model:           parsed.model || null,
+-          printLang:       parsed.printLang,
+-          remarks:         parsed.remarks || null,
+-          claimRef:        parsed.claimRef || null,
+-        })
+-        .where(eq(surveyReports.id, reportId));
++      const t = (v: string | undefined) => (v === undefined ? undefined : v || null);
++      const patch = {
++        coverage: parsed.coverage,
++        reportDate: parsed.reportDate,
++        branchId: parsed.branchId ?? undefined, // NOT NULL column: never cleared
++        vehicleType: t(parsed.vehicleType),
++        plateNo: t(parsed.plateNo),
++        manufactureYear: parsed.manufactureYear,
++        engineNo: t(parsed.engineNo),
++        chassisNo: t(parsed.chassisNo),
++        model: t(parsed.model),
++        printLang: parsed.printLang,
++        remarks: t(parsed.remarks),
++        claimRef: t(parsed.claimRef),
++      };
++      // drop keys that were not sent so we never overwrite data with "undefined"
++      const set = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined));
++      if (Object.keys(set).length === 0) return;
+ 
+-      return { ok: true as const };
+-    },
+-  );
++      await tx.update(surveyReports).set(set).where(eq(surveyReports.id, reportId));
++    });
+ 
+-  revalidatePath(`/reports/${reportId}`);
+-  return result;
++    return { ok: true as const }; // no revalidatePath: this runs on every autosave
++  });
+ }
+ 
+ export async function finalizeReport(reportId: string) {
+-  const user = await requireUser();
++  return safe(async () => {
++    const user = await requireUser();
+ 
+-  const result = await withActor(
+-    { id: user.id, email: user.email },
+-    async (tx) => {
++    await withActor({ id: user.id, email: user.email }, async (tx) => {
+       const [r] = await tx
+         .select()
+         .from(surveyReports)
+         .where(eq(surveyReports.id, reportId))
+         .limit(1);
+ 
+-      if (!r) throw new Error("Not found");
+-      if (r.status !== "draft") throw new Error("Report is not draft");
+-      if (user.role === "surveyor" && r.surveyorId !== user.id) throw new Error("Forbidden");
++      if (!r) throw new UserError("Report not found");
++      if (r.status !== "draft") throw new UserError("This report is not a draft.");
++      if (user.role === "surveyor" && r.surveyorId !== user.id)
++        throw new UserError("You don't have permission to change this report.");
++
++      const missing = missingHeaderFields(r);
++      if (missing.length) {
++        throw new UserError(
++          "Complete the vehicle details first: " + missing.map((k) => HEADER_LABELS[k]).join(", "),
++        );
++      }
+ 
+       // The PL/pgSQL function inherits app.user_id from this transaction,
+-      // so every write it performs (report status, parts.usage_count)
+-      // is attributed to the current user.
+-      await tx.execute(
+-        sql`SELECT finalize_report(${reportId}::uuid, ${user.id}::uuid)`,
+-      );
+-      return { ok: true as const };
+-    },
+-  );
++      // so every write it performs is attributed to the current user.
++      await tx.execute(sql`SELECT finalize_report(${reportId}::uuid, ${user.id}::uuid)`);
++    });
+ 
+-  revalidatePath(`/reports/${reportId}`);
+-  revalidatePath("/reports");
+-  return result;
++    revalidatePath(`/reports/${reportId}`);
++    revalidatePath("/reports");
++    return { ok: true as const };
++  });
+ }
+ 
+ export async function voidReport(reportId: string, reason: string) {
+   const user = await requireUser();
+-  if (user.role === "surveyor") throw new Error("Forbidden");
+-  if (!reason.trim()) throw new Error("Reason required");
++  if (user.role === "surveyor") throw new UserError("You don't have permission to do this.");
++  if (!reason.trim()) throw new UserError("Reason required");
+ 
+   const result = await withActor(
+     { id: user.id, email: user.email },
+@@ -139,7 +143,7 @@
+   return result;
+ }
+ 
+-export async function reopenReport(reportId: string) {
++async function reopenReportImpl(reportId: string) {
+   const user = await requireUser();
+ 
+   const result = await withActor(
+@@ -151,12 +155,12 @@
+         .where(eq(surveyReports.id, reportId))
+         .limit(1);
+ 
+-      if (!r) throw new Error("Report not found");
++      if (!r) throw new UserError("Report not found");
+       if (r.status !== "finalized") {
+-        throw new Error("Only finalized reports can be reopened");
++        throw new UserError("Only finalized reports can be reopened");
+       }
+       if (user.role === "surveyor" && r.surveyorId !== user.id) {
+-        throw new Error("You can only reopen your own reports");
++        throw new UserError("You can only reopen your own reports");
+       }
+ 
+       await tx
+@@ -175,4 +179,8 @@
+   revalidatePath(`/reports/${reportId}`);
+   revalidatePath("/reports");
+   return result;
+-}+}
++
++export async function reopenReport(reportId: string) {
++  return safe(() => reopenReportImpl(reportId));
++}
+
+--- a/src/server/queries/parts.ts
++++ b/src/server/queries/parts.ts
+@@ -108,4 +108,24 @@
+     `)).rows;
+   
+     return { rows: rows.rows, total: count, page, pageSize };
+-  }+  }
++
++/** Most-used active parts – shown as "Frequently used" while the search box is empty. */
++export async function listTopParts(limit = 12): Promise<PartHit[]> {
++  const rows = await db.execute<{
++    id: string;
++    usage_count: number;
++    names: Record<string, string> | null;
++  }>(sql`
++    select p.id, p.usage_count,
++      (select jsonb_object_agg(pt.lang, pt.name)
++         from part_translations pt where pt.part_id = p.id) as names
++    from parts p
++    where p.is_active and p.usage_count > 0
++    order by p.usage_count desc, p.created_at desc
++    limit ${limit}
++  `);
++  return rows.rows
++    .filter((r) => r.names && Object.keys(r.names).length > 0)
++    .map((r) => ({ id: r.id, names: r.names as Record<string, string>, usageCount: r.usage_count }));
++}

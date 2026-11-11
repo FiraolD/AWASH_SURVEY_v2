@@ -28,12 +28,15 @@ export function Modal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 anim-fade"
+      className="fixed inset-0 z-50 flex items-end justify-center p-0 anim-fade sm:items-center sm:p-4"
       style={{ background: "rgba(15,23,42,.35)", backdropFilter: "blur(2px)" }}
       onClick={onClose}
     >
       <div
-        className={`w-full ${width} anim-pop rounded-[var(--r-lg)] bg-white shadow-[var(--shadow-lg)]`}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        className={`flex max-h-[calc(100dvh_-_2rem)] w-full flex-col ${width} anim-pop rounded-[var(--r-lg)] bg-white shadow-[var(--shadow-lg)] max-sm:max-h-[92dvh] max-sm:max-w-none max-sm:rounded-b-none`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-[color:var(--line)] px-5 py-3.5">
@@ -48,9 +51,9 @@ export function Modal({
             </svg>
           </button>
         </div>
-        <div className="px-5 py-4">{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
         {footer && (
-          <div className="flex justify-end gap-2 border-t border-[color:var(--line)] px-5 py-3">
+          <div className="flex justify-end gap-2 border-t border-[color:var(--line)] px-5 py-3 max-sm:pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
             {footer}
           </div>
         )}

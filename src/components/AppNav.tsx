@@ -84,8 +84,12 @@ export function AppNav({
   const isActive = (href: string) =>
     pathname === href || pathname.startsWith(href + "/");
 
+  // the report editor has its own bottom action bar, so hide the tab bar there
+  const hideMobileBar = /\/reports\/[^/]+/.test(pathname);
+
   return (
-    <nav className="ml-6 flex items-center gap-1 rounded-full border border-[color:var(--line)] bg-[color:var(--bg)] p-1">
+    <>
+    <nav className="ml-6 hidden items-center gap-1 rounded-full border border-[color:var(--line)] bg-[color:var(--bg)] p-1 md:flex">
       {items.map((it) => {
         const active = isActive(it.href);
         return (
@@ -117,5 +121,35 @@ export function AppNav({
         );
       })}
     </nav>
+
+    {!hideMobileBar && (
+      <nav
+        aria-label="Main"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-[color:var(--line)] bg-white/95 backdrop-blur md:hidden"
+        style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+      >
+        <ul className="mx-auto flex max-w-[1280px]">
+          {items.map((it) => {
+            const active = isActive(it.href);
+            return (
+              <li key={it.href} className="flex-1">
+                <Link
+                  href={it.href}
+                  aria-current={active ? "page" : undefined}
+                  className={
+                    "flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium " +
+                    (active ? "text-[color:var(--acc)]" : "text-[color:var(--mut)]")
+                  }
+                >
+                  <span className="[&>svg]:h-5 [&>svg]:w-5">{it.icon}</span>
+                  <span className="max-w-full truncate px-1">{it.label}</span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+    )}
+    </>
   );
 }

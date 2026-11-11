@@ -1,3 +1,4 @@
+import type { Viewport } from "next";
 import localFont from "next/font/local";
 import { ToastHost } from "@/components/ui/Toast";
 import { Providers } from "./providers";
@@ -17,7 +18,15 @@ const ethiopic = localFont({
     },
   ],
   variable: "--font-ethiopic",
+  display: "swap",
 });
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover", // lets env(safe-area-inset-*) work on notched phones
+  themeColor: "#005baa",
+};
 
 export const metadata = {
   title: "Awash Survey",
@@ -27,7 +36,7 @@ export const metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="am" suppressHydrationWarning>
-      <body className={`${ethiopic.variable} font-ethiopic`}>
+      <body className={`${ethiopic.variable} font-sans`}>
         <Providers>
           {children}
         </Providers>

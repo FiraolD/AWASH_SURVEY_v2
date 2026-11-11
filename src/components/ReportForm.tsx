@@ -10,10 +10,12 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import type { Messages } from "@/lib/i18n";
+import { unwrap } from "@/lib/action-result";
+import { missingHeaderFields } from "@/lib/zod";
 import type { ReportItem, SurveyReport } from "~db/schema";
 import { Button } from "@/components/ui/Button";
 import { Field, Input, Select } from "@/components/ui/Input";
-import { ConfirmDialog } from "@/components/ui/Modal";
+import { ConfirmDialog, Modal } from "@/components/ui/Modal";
 import { toast } from "@/components/ui/Toast";
 import {
   PartConditionModal,
@@ -41,6 +43,14 @@ type PartHit = { id: string; names: Record<string, string>; usageCount: number }
 type LocalItem = ReportItem;
 
 const MAX_HISTORY = 25;
+
+/** Trim names and drop empty languages (a custom part may be typed in only one language). */
+const cleanNames = (n: Record<string, string>) =>
+  Object.fromEntries(
+    Object.entries(n)
+      .map(([k, v]) => [k, v.trim()] as const)
+      .filter(([, v]) => v),
+  ) as Record<string, string>;
 
 export function ReportForm({
   locale,
@@ -81,7 +91,7 @@ export function ReportForm({
   });
   const [headerErrors, setHeaderErrors] = useState<Record<string, string>>({});
   const [headerDirty, setHeaderDirty] = useState(false);
-  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">("idle");
+  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
 
   const [items, setItems] = useState<LocalItem[]>(initialItems);
   const [selection, setSelection] = useState<Set<string>>(new Set());
@@ -95,23 +105,110 @@ export function ReportForm({
   const [hits, setHits] = useState<PartHit[]>([]);
   const [active, setActive] = useState(0);
   const [custom, setCustom] = useState({ en: "", am: "" });
+  const [topHits, setTopHits] = useState<PartHit[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [askDetails, setAskDetails] = useState(false);
+  const listRef = useRef<HTMLDivElement>(null);
+  const [headerOpen, setHeaderOpen] = useState(
+    () =>
+      readonly ||
+      missingHeaderFields({
+        coverage: report.coverage,
+        reportDate: report.reportDate,
+        branchId: report.branchId,
+        vehicleType: report.vehicleType,
+        plateNo: report.plateNo,
+        manufactureYear: report.manufactureYear,
+        chassisNo: report.chassisNo,
+        model: report.model,
+      }).length > 0,
+  );
+  const [finalizeOpen, setFinalizeOpen] = useState(false);
+  // phones/tablets show one panel at a time; on desktop (lg+) everything is visible
+  const [tab, setTab] = useState<"details" | "parts" | "list">(() => (readonly ? "list" : headerOpen ? "details" : "parts"));
+  const hideUnless = (t: "details" | "parts" | "list") => (!readonly && tab !== t ? "max-lg:hidden" : "");
+  const [finalizing, setFinalizing] = useState(false);
 
+  // Live search (a newer request aborts the previous one)
   useEffect(() => {
-    if (!q.trim()) {
+    const term = q.trim();
+    if (!term) {
       setHits([]);
+      setSearching(false);
       return;
     }
+    const ctl = new AbortController();
+    setSearching(true);
     const t = setTimeout(async () => {
-      const res = await fetch(`/api/parts/search?q=${encodeURIComponent(q)}&limit=40`);
-      const json = await res.json();
-      setHits(json.items ?? []);
-      setActive(0);
+      try {
+        const res = await fetch(`/api/parts/search?q=${encodeURIComponent(term)}&limit=40`, {
+          signal: ctl.signal,
+        });
+        if (!res.ok) return;
+        const json = await res.json();
+        setHits(json.items ?? []);
+        setActive(0);
+      } catch {
+        /* aborted or offline – ignore */
+      } finally {
+        if (!ctl.signal.aborted) setSearching(false);
+      }
     }, 140);
-    return () => clearTimeout(t);
+    return () => {
+      clearTimeout(t);
+      ctl.abort();
+    };
   }, [q]);
 
+  // "Frequently used" parts, shown while the search box is empty
+  useEffect(() => {
+    if (readonly) return;
+    const ctl = new AbortController();
+    fetch("/api/parts/search?top=1&limit=12", { signal: ctl.signal })
+      .then((r) => (r.ok ? r.json() : { items: [] }))
+      .then((j) => setTopHits(j.items ?? []))
+      .catch(() => {});
+    return () => ctl.abort();
+  }, [readonly]);
+
+  useEffect(() => {
+    try {
+      setAskDetails(localStorage.getItem("awash.askDetails") === "1");
+    } catch {
+      /* storage unavailable */
+    }
+  }, []);
+
+  const updateAskDetails = (v: boolean) => {
+    setAskDetails(v);
+    try {
+      localStorage.setItem("awash.askDetails", v ? "1" : "0");
+    } catch {
+      /* ignore */
+    }
+  };
+
+  const showingTop = !q.trim();
+  const shown = showingTop ? topHits : hits;
+
+  useEffect(() => {
+    listRef.current?.querySelector('[data-active="true"]')?.scrollIntoView({ block: "nearest" });
+  }, [active, hits]);
+
+  // which catalogue parts are already in this report (soft duplicate hint)
+  const inList = useMemo(() => {
+    const m = new Map<string, { replace: number; repair: number }>();
+    for (const it of items) {
+      if (!it.partId) continue;
+      const e = m.get(it.partId) ?? { replace: 0, repair: 0 };
+      e[it.action] += 1;
+      m.set(it.partId, e);
+    }
+    return m;
+  }, [items]);
+
   const [conditionFor, setConditionFor] = useState<
-    | { kind: "search"; hit: PartHit; action: "replace" | "repair" }
+    | { kind: "search"; hit: PartHit; action: "replace" | "repair"; preset?: ItemCondition }
     | { kind: "custom"; action: "replace" | "repair" }
     | {
         kind: "edit";
@@ -139,7 +236,8 @@ export function ReportForm({
     setSelection(new Set());
     start(async () => {
       try {
-        await restoreItems(
+        unwrap(
+          await restoreItems(
           report.id,
           prev.map((p) => ({
             id: p.id,
@@ -153,7 +251,7 @@ export function ReportForm({
             condition: (p.condition ?? null) as ItemCondition | null,
             origin: (p.origin ?? null) as ItemOrigin | null,
           })),
-        );
+        ));
         toast.success(tr("ተመልሷል", "Undone"));
       } catch (err) {
         toast.error(err instanceof Error ? err.message : "Undo failed");
@@ -165,6 +263,14 @@ export function ReportForm({
     if (readonly) return;
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+        // keep normal text-undo inside fields (except the part-search box)
+        const el = e.target as HTMLElement | null;
+        const typing =
+          !!el &&
+          (el.tagName === "TEXTAREA" ||
+            el.isContentEditable ||
+            (el.tagName === "INPUT" && !el.hasAttribute("data-part-search")));
+        if (typing) return;
         e.preventDefault();
         undo();
       }
@@ -209,7 +315,7 @@ export function ReportForm({
 
       start(async () => {
         try {
-          const saved = await addItem({
+          const saved = unwrap(await addItem({
             reportId: report.id,
             action,
             partId: "id" in hit ? hit.id : null,
@@ -219,14 +325,14 @@ export function ReportForm({
             remark: optimistic.remark ?? undefined,
             condition: optimistic.condition as ItemCondition | null,
             origin: optimistic.origin as ItemOrigin | null,
-          });
+          }));
           setItems((prev) =>
             prev.map((it) => (it.id === optimistic.id ? { ...it, id: saved.id } : it)),
           );
           toast.success(
             tr(
-              `"${hit.names.am ?? hit.names.en}" ተጨምሯል`,
-              `"${hit.names.en ?? hit.names.am}" added`,
+              `"${hit.names.am || hit.names.en}" ተጨምሯል`,
+              `"${hit.names.en || hit.names.am}" added`,
             ),
           );
         } catch (err) {
@@ -238,11 +344,33 @@ export function ReportForm({
     [items, report.id, readonly, snapshot, tr],
   );
 
-  const askReplace = (hit: PartHit) => setConditionFor({ kind: "search", hit, action: "replace" });
-  const askRepair = (hit: PartHit) => setConditionFor({ kind: "search", hit, action: "repair" });
-  
-  const askCustomReplace = () => setConditionFor({ kind: "custom", action: "replace" });
-  const askCustomRepair = () => setConditionFor({ kind: "custom", action: "repair" });
+  // One click adds the part. Replace needs an explicit New/Used choice (one of two buttons);
+  // origin / salvage / remark can be edited on the row afterwards (or asked up-front via the checkbox).
+  const quickAdd = (hit: PartHit, action: "replace" | "repair", condition: ItemCondition | null = null) => {
+    if (askDetails) {
+      setConditionFor({ kind: "search", hit, action, preset: condition ?? undefined });
+      return;
+    }
+    if (action === "repair") addPart(hit, "repair");
+    else addPart(hit, "replace", { condition: condition ?? "new" });
+  };
+
+  const quickAddCustom = (action: "replace" | "repair", condition: ItemCondition | null = null) => {
+    if (!custom.en.trim() && !custom.am.trim()) {
+      toast.error(tr("ስም ያስገቡ", "Enter a name first"));
+      return;
+    }
+    if (askDetails) {
+      setConditionFor({ kind: "custom", action });
+      return;
+    }
+    addPart(
+      { names: cleanNames(custom), partId: null },
+      action,
+      action === "replace" ? { condition: condition ?? "new" } : undefined,
+    );
+    setCustom({ en: "", am: "" });
+  };
 
   const handleToggleSelect = (id: string, e: React.MouseEvent) => {
     const next = new Set(selection);
@@ -297,7 +425,7 @@ export function ReportForm({
 
       start(async () => {
         try {
-          await bulkMoveItems(ids, to, values);
+          unwrap(await bulkMoveItems(ids, to, values));
           toast.success(
             tr(
               `${ids.length} እቃዎች ተዛውረዋል`,
@@ -337,7 +465,7 @@ export function ReportForm({
     setSelection(new Set());
     start(async () => {
       try {
-        await bulkDeleteItems(ids);
+        unwrap(await bulkDeleteItems(ids));
         toast.success(
           tr(
             `${ids.length} እቃዎች ተሰርዘዋል`,
@@ -362,7 +490,7 @@ export function ReportForm({
     setSelection(new Set());
     start(async () => {
       try {
-        await bulkSetRecovery(ids, v);
+        unwrap(await bulkSetRecovery(ids, v));
       } catch (err) {
         toast.error(err instanceof Error ? err.message : "Update failed");
       }
@@ -394,7 +522,7 @@ export function ReportForm({
 
     start(async () => {
       try {
-        await reorderItems(report.id, action, reordered.map((i) => i.id));
+        unwrap(await reorderItems(report.id, action, reordered.map((i) => i.id)));
       } catch (err) {
         toast.error(err instanceof Error ? err.message : "Reorder failed");
       }
@@ -402,6 +530,28 @@ export function ReportForm({
 
     setDragId(null);
     setDragOverId(null);
+  };
+
+  const nudge = (id: string, delta: -1 | 1) => {
+    const action = items.find((i) => i.id === id)?.action;
+    if (!action) return;
+    const list = items.filter((i) => i.action === action);
+    const from = list.findIndex((i) => i.id === id);
+    const to = from + delta;
+    if (from < 0 || to < 0 || to >= list.length) return;
+    snapshot();
+    const next = [...list];
+    const [moved] = next.splice(from, 1);
+    next.splice(to, 0, moved);
+    const reordered = next.map((i, idx) => ({ ...i, position: idx + 1 }));
+    setItems([...items.filter((i) => i.action !== action), ...reordered]);
+    start(async () => {
+      try {
+        unwrap(await reorderItems(report.id, action, reordered.map((i) => i.id)));
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Could not reorder");
+      }
+    });
   };
 
   const handleConditionSubmit = (values: {
@@ -420,7 +570,7 @@ export function ReportForm({
         remark: values.remark,
       });
     } else if (conditionFor.kind === "custom") {
-      addPart({ names: custom, partId: null }, conditionFor.action, {
+      addPart({ names: cleanNames(custom), partId: null }, conditionFor.action, {
         condition: values.condition,
         origin: values.origin,
         isRecovery: values.isSalvage,
@@ -445,12 +595,12 @@ export function ReportForm({
       );
       start(async () => {
         try {
-          await updateItemDetails(id, {
+          unwrap(await updateItemDetails(id, {
             condition: values.condition,
             origin: values.origin,
             isRecovery: values.isSalvage,
             remark: values.remark,
-          });
+          }));
         } catch (err) {
           toast.error(err instanceof Error ? err.message : "Update failed");
         }
@@ -464,70 +614,167 @@ export function ReportForm({
     }
   };
 
+  /* ---------- header: autosaves as a draft; completeness is checked when finalizing ---------- */
+  const headerRef = useRef(header);
+  headerRef.current = header;
+  const editVersion = useRef(0);
+  const saveSeq = useRef(0);
+
+  const missing = useMemo(
+    () =>
+      missingHeaderFields({
+        coverage: header.coverage,
+        reportDate: header.reportDate,
+        branchId: header.branchId,
+        vehicleType: header.vehicleType,
+        plateNo: header.plateNo,
+        manufactureYear: header.manufactureYear,
+        chassisNo: header.chassisNo,
+        model: header.model,
+      }),
+    [header],
+  );
+
+  const fieldLabel: Record<string, string> = {
+    coverage: messages.form.coverage,
+    reportDate: messages.form.reportDate,
+    branchId: messages.form.branch,
+    vehicleType: messages.form.vehicleType,
+    plateNo: messages.form.plateNo,
+    manufactureYear: messages.form.manufactureYear,
+    chassisNo: messages.form.chassisNo,
+    model: messages.form.model,
+  };
+
   const updateHeader = (patch: Partial<typeof header>) => {
+    editVersion.current += 1;
     setHeader((h) => ({ ...h, ...patch }));
     setHeaderDirty(true);
+    setHeaderErrors((e) => {
+      const n = { ...e };
+      for (const k of Object.keys(patch)) delete n[k];
+      return n;
+    });
   };
 
-  const validateHeader = () => {
-    const e: Record<string, string> = {};
-    const req = messages.form.required ?? "Required";
-    if (!header.coverage) e.coverage = req;
-    if (!header.reportDate) e.reportDate = req;
-    if (!header.branchId) e.branchId = req;
-    if (!header.vehicleType.trim()) e.vehicleType = req;
-    if (!header.plateNo.trim()) e.plateNo = req;
-    if (!header.manufactureYear.trim()) {
-      e.manufactureYear = req;
-    } else if (!/^\d+$/.test(header.manufactureYear)) {
-      e.manufactureYear = messages.form.invalidYear ?? "Must be a whole number";
-    } else {
-      const y = Number(header.manufactureYear);
-      if (y < 1950 || y > 2100) e.manufactureYear = "1950 – 2100";
-    }
-    if (!header.chassisNo.trim()) e.chassisNo = req;
-    if (!header.model.trim()) e.model = req;
-    setHeaderErrors(e);
-    return Object.keys(e).length === 0;
-  };
-
-  const doSaveHeader = () => {
-    if (!validateHeader()) {
-      toast.error(
-        tr("እባክዎ ሁሉንም አስፈላጊ መስኮች ይሙሉ", "Please fill in all required fields"),
-      );
-      return;
-    }
+  const saveHeaderNow = useCallback(async (): Promise<boolean> => {
+    if (readonly) return true;
+    const version = editVersion.current;
+    const seq = ++saveSeq.current;
     setSaveState("saving");
-    start(async () => {
-      try {
+    try {
+      const h = headerRef.current;
+      unwrap(
         await saveReportHeader(report.id, {
-          ...header,
-          manufactureYear: Number(header.manufactureYear),
-          branchId: Number(header.branchId),
-        });
+          coverage: (h.coverage || null) as "comprehensive" | "third_party" | null,
+          reportDate: h.reportDate || undefined,
+          branchId: h.branchId ? Number(h.branchId) : null,
+          vehicleType: h.vehicleType,
+          plateNo: h.plateNo,
+          engineNo: h.engineNo,
+          chassisNo: h.chassisNo,
+          model: h.model,
+          // only send a year once it is complete (4 digits) or deliberately cleared
+          manufactureYear:
+            h.manufactureYear === "" ? null : h.manufactureYear.length === 4 ? Number(h.manufactureYear) : undefined,
+          printLang: h.printLang as "en" | "am" | "om",
+          remarks: h.remarks,
+          claimRef: h.claimRef,
+        }),
+      );
+      if (seq === saveSeq.current) {
         setSaveState("saved");
-        setHeaderDirty(false);
-        toast.success(tr("ተቀምጧል", "Saved"));
-        setTimeout(() => setSaveState("idle"), 1200);
-      } catch (err) {
-        setSaveState("idle");
-        toast.error(err instanceof Error ? err.message : "Save failed");
+        // keep "dirty" if the user typed again while this save was in flight
+        if (editVersion.current === version) setHeaderDirty(false);
       }
-    });
+      return true;
+    } catch (err) {
+      if (seq === saveSeq.current) setSaveState("error");
+      toast.error(err instanceof Error ? err.message : "Save failed");
+      return false;
+    }
+  }, [report.id, readonly]);
+
+  // autosave ~1.2 s after the last keystroke
+  useEffect(() => {
+    if (!headerDirty || readonly) return;
+    const t = setTimeout(() => {
+      void saveHeaderNow();
+    }, 1200);
+    return () => clearTimeout(t);
+  }, [header, headerDirty, readonly, saveHeaderNow]);
+
+  // Ctrl+S saves now; warn before leaving with unsaved edits
+  useEffect(() => {
+    if (readonly) return;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        void saveHeaderNow();
+      }
+    };
+    const onUnload = (e: BeforeUnloadEvent) => {
+      if (headerDirty) e.preventDefault();
+    };
+    document.addEventListener("keydown", onKey);
+    window.addEventListener("beforeunload", onUnload);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("beforeunload", onUnload);
+    };
+  }, [readonly, headerDirty, saveHeaderNow]);
+
+  const saveBadge = readonly ? null : saveState === "saving" ? (
+    <span className="text-xs text-[color:var(--mut)]">{messages.form.saving}</span>
+  ) : saveState === "error" ? (
+    <button type="button" onClick={() => void saveHeaderNow()} className="text-xs font-medium text-[color:var(--rep)] underline">
+      {tr("አልተቀመጠም — እንደገና ሞክር", "Couldn't save — retry")}
+    </button>
+  ) : headerDirty ? (
+    <span className="text-xs text-[color:var(--warn)]">{tr("ያልተቀመጡ ለውጦች", "Unsaved changes")}</span>
+  ) : saveState === "saved" ? (
+    <span className="text-xs text-[color:var(--success)]">{messages.form.saved} ✓</span>
+  ) : null;
+
+  const openFinalize = () => {
+    const req = messages.form.required ?? "Required";
+    const e: Record<string, string> = {};
+    for (const k of missing) e[k] = req;
+    setHeaderErrors(e);
+    setFinalizeOpen(true);
   };
 
-  const doFinalize = () => {
-    start(async () => {
-      try {
-        await finalizeReport(report.id);
-        toast.success(tr("ሪፖርቱ ተጠናቅቋል", "Report finalized"));
-        router.push(`/${locale}/reports/${report.id}/preview`);
-      } catch (err) {
-        toast.error(err instanceof Error ? err.message : "Could not finalize");
-      }
-    });
+  const fixDetails = () => {
+    setFinalizeOpen(false);
+    setHeaderOpen(true);
+    setTab("details");
   };
+
+  const goPreview = async () => {
+    if (headerDirty && !(await saveHeaderNow())) return;
+    router.push(`/${locale}/reports/${report.id}/preview`);
+  };
+
+  const doFinalize = async () => {
+    setFinalizing(true);
+    try {
+      if (headerDirty && !(await saveHeaderNow())) return;
+      unwrap(await finalizeReport(report.id));
+      toast.success(tr("ሪፖርቱ ተጠናቅቋል", "Report finalized"));
+      router.push(`/${locale}/reports/${report.id}/preview`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not finalize");
+    } finally {
+      setFinalizing(false);
+    }
+  };
+
+  const salvageCount = replaces.filter((i) => i.isRecovery).length;
+  const steps = [
+    { label: tr("መረጃ", "Details"), done: missing.length === 0, current: missing.length > 0 },
+    { label: tr("እቃዎች", "Parts"), done: missing.length === 0 && items.length > 0, current: missing.length === 0 && items.length === 0 },
+    { label: tr("ማጠናቀቅ", "Finalize"), done: false, current: missing.length === 0 && items.length > 0 },
+  ];
 
   const openReopenDialog = () => setConfirmReopen(true);
 
@@ -535,7 +782,7 @@ export function ReportForm({
     setReopening(true);
     start(async () => {
       try {
-        await reopenReport(report.id);
+        unwrap(await reopenReport(report.id));
         toast.success(
           tr(
             "ሪፖርቱ እንደገና ተከፍቷል — ሁሉም መስኮች ሊስተካከሉ ይችላሉ",
@@ -552,8 +799,54 @@ export function ReportForm({
   };
 
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-      <section className="space-y-4">
+    <div className={"space-y-4 " + (readonly ? "" : "pb-20 lg:pb-0")}>
+      {!readonly && <Steps steps={steps} />}
+      {!readonly && (
+        <div
+          role="tablist"
+          className="sticky top-[57px] z-10 -mx-4 flex gap-1.5 border-b border-[color:var(--line)] bg-[color:var(--bg)]/95 px-4 py-2 backdrop-blur lg:hidden"
+        >
+          {(
+            [
+              ["details", tr("መረጃ", "Details"), missing.length > 0 ? "!" : ""],
+              ["parts", tr("እቃ ጨምር", "Add parts"), ""],
+              ["list", tr("ዝርዝር", "List"), items.length > 0 ? String(items.length) : ""],
+            ] as const
+          ).map(([k, label, badge]) => (
+            <button
+              key={k}
+              type="button"
+              role="tab"
+              aria-selected={tab === k}
+              onClick={() => setTab(k)}
+              className={
+                "flex flex-1 items-center justify-center gap-1.5 rounded-full px-3 py-2 text-sm font-medium " +
+                (tab === k
+                  ? "bg-[color:var(--acc)] text-white"
+                  : "bg-white text-[color:var(--ink-2)] ring-1 ring-[color:var(--line-2)]")
+              }
+            >
+              {label}
+              {badge && (
+                <span
+                  className={
+                    "min-w-5 rounded-full px-1.5 text-[11px] font-bold " +
+                    (tab === k
+                      ? "bg-white/25 text-white"
+                      : badge === "!"
+                        ? "bg-[color:var(--rep)] text-white"
+                        : "bg-[color:var(--acc-2)] text-[color:var(--acc)]")
+                  }
+                >
+                  {badge}
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <section className="space-y-4 max-lg:contents max-lg:space-y-0">
         {readonly && (
           <div
             className={
@@ -602,7 +895,39 @@ export function ReportForm({
           </div>
         )}
 
-        <div className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white p-5 shadow-[var(--shadow-sm)]">
+        <div className={"rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white p-5 shadow-[var(--shadow-sm)] " + hideUnless("details")}>
+          {!readonly && !headerOpen ? (
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-lg font-semibold">{report.reportNo ?? tr("ረቂቅ", "Draft")}</span>
+                  {header.coverage && (
+                    <span
+                      className={
+                        "rounded-full border px-2 py-0.5 text-xs font-medium " +
+                        (header.coverage === "comprehensive"
+                          ? "border-[#b3d4f0] bg-[color:var(--acc-2)] text-[color:var(--acc)]"
+                          : "border-[#fde68a] bg-[color:var(--warn-2)] text-[color:var(--warn)]")
+                      }
+                    >
+                      {header.coverage === "comprehensive" ? tr("ሙሉ", "Comprehensive") : tr("ሦስተኛ ወገን", "Third party")}
+                    </span>
+                  )}
+                  {saveBadge}
+                </div>
+                <p className="mt-0.5 truncate text-sm text-[color:var(--ink-2)]">
+                  <span className="font-mono font-medium">{header.plateNo || "—"}</span>
+                  {" · "}
+                  {[header.vehicleType, header.model, header.manufactureYear].filter(Boolean).join(" ") || "—"}
+                </p>
+                <p className="truncate font-mono text-xs text-[color:var(--mut)]">{header.chassisNo}</p>
+              </div>
+              <Button variant="secondary" size="sm" onClick={() => setHeaderOpen(true)}>
+                {tr("መረጃውን አርትዕ", "Edit details")}
+              </Button>
+            </div>
+          ) : (
+            <>
           <div className="mb-4 flex items-center justify-between">
             <div>
               <h2 className="text-xs font-medium uppercase tracking-wider text-[color:var(--mut)]">
@@ -626,8 +951,7 @@ export function ReportForm({
                 )}
               </div>
             </div>
-            {saveState === "saving" && <span className="text-xs text-[color:var(--mut)]">{messages.form.saving}</span>}
-            {saveState === "saved" && <span className="text-xs text-[color:var(--success)]">{messages.form.saved}</span>}
+            {saveBadge}
           </div>
 
           <div className="mb-4">
@@ -672,7 +996,7 @@ export function ReportForm({
             )}
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2">
             <Field label={messages.form.reportDate} required error={headerErrors.reportDate}>
               <Input
                 type="date"
@@ -717,7 +1041,7 @@ export function ReportForm({
                 }}
               />
             </Field>
-            <Field label={messages.form.engineNo} hint="Optional">
+            <Field label={messages.form.engineNo} hint={tr("አማራጭ", "Optional")}>
               <Input value={header.engineNo} disabled={readonly} onChange={(e) => updateHeader({ engineNo: e.target.value })} />
             </Field>
             <Field label={messages.form.model} required error={headerErrors.model}>
@@ -726,116 +1050,176 @@ export function ReportForm({
           </div>
 
           {!readonly && (
-            <div className="mt-4 flex items-center justify-end gap-2">
-              {headerDirty && <span className="text-xs text-[color:var(--warn)]">{tr("ያልተቀመጡ ለውጦች", "Unsaved changes")}</span>}
-              <Button variant="primary" onClick={doSaveHeader}>
-                {tr("ራስጌውን አስቀምጥ", "Save header")}
-              </Button>
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs text-[color:var(--mut)]">
+                {missing.length > 0
+                  ? tr(`${missing.length} አስፈላጊ መስኮች ይቀራሉ`, `${missing.length} required field${missing.length === 1 ? "" : "s"} left`)
+                  : tr("ሁሉም አስፈላጊ መስኮች ተሞልተዋል", "All required details filled in")}
+                {" · "}
+                {tr("ለውጦች በራስ-ሰር ይቀመጣሉ (Ctrl+S)", "changes save automatically (Ctrl+S)")}
+              </span>
+              <div className="flex gap-2">
+                <Button variant="secondary" size="sm" onClick={() => void saveHeaderNow()}>
+                  {tr("አሁን አስቀምጥ", "Save now")}
+                </Button>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  disabled={missing.length > 0}
+                  title={missing.length > 0 ? missing.map((k) => fieldLabel[k]).join(", ") : ""}
+                  onClick={async () => {
+                    if (headerDirty && !(await saveHeaderNow())) return;
+                    setHeaderOpen(false);
+                    setTab("parts");
+                  }}
+                >
+                  {tr("ጨርሻለሁ", "Done")}
+                </Button>
+              </div>
             </div>
+          )}
+            </>
           )}
         </div>
 
         {!readonly && (
-          <div className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white p-5 shadow-[var(--shadow-sm)]">
-            <h3 className="mb-3 text-xs font-medium uppercase tracking-wider text-[color:var(--mut)]">
-              {messages.form.searchParts}
-            </h3>
+          <div className={"rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white p-5 shadow-[var(--shadow-sm)] " + hideUnless("parts")}>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-xs font-medium uppercase tracking-wider text-[color:var(--mut)]">
+                {messages.form.searchParts}
+              </h3>
+              <label className="flex cursor-pointer items-center gap-1.5 text-xs text-[color:var(--mut)]">
+                <input
+                  type="checkbox"
+                  checked={askDetails}
+                  onChange={(e) => updateAskDetails(e.target.checked)}
+                  className="h-3.5 w-3.5"
+                />
+                {tr("ሲጨመር ዝርዝር ጠይቅ", "Ask for details when adding")}
+              </label>
+            </div>
             <Input
               autoFocus
+              data-part-search
               value={q}
               onChange={(e) => setQ(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "ArrowDown") {
                   e.preventDefault();
-                  setActive((a) => Math.min(hits.length - 1, a + 1));
+                  setActive((a) => Math.min(shown.length - 1, a + 1));
                 } else if (e.key === "ArrowUp") {
                   e.preventDefault();
                   setActive((a) => Math.max(0, a - 1));
-                } else if (e.key === "Enter" && hits[active]) {
+                } else if (e.key === "Enter" && shown[active]) {
                   e.preventDefault();
-                  if (e.shiftKey) askRepair(hits[active]);
-                  else askReplace(hits[active]);
+                  if (e.shiftKey) quickAdd(shown[active], "repair");
+                  else if (e.ctrlKey || e.metaKey) quickAdd(shown[active], "replace", "used");
+                  else quickAdd(shown[active], "replace", "new");
                 }
               }}
               placeholder={messages.form.searchPh}
               className="!border-2 !border-[color:var(--acc)] !py-2.5 !text-base"
             />
+            <p className="mt-1.5 text-[11px] text-[color:var(--mut)]">
+              {tr(
+                "Enter = መተኪያ (አዲስ) · Ctrl+Enter = መተኪያ (ያገለገለ) · Shift+Enter = ጥገና",
+                "Enter = Replace (new) · Ctrl+Enter = Replace (used) · Shift+Enter = Repair",
+              )}
+            </p>
 
-            {hits.length > 0 && (
-              <div className="mt-3 max-h-[42vh] overflow-auto rounded-[var(--r)] border border-[color:var(--line)]">
-                {hits.map((h, i) => (
-                  <div
-                    key={h.id}
-                    className={
-                      "flex items-center gap-2 border-b border-[color:var(--line)] px-3 py-2 last:border-b-0 " +
-                      (i === active ? "bg-[color:var(--acc-2)]" : "hover:bg-[color:var(--bg)]")
-                    }
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm font-semibold flex items-baseline gap-1.5">
-                        <span>{h.names.am ?? h.names.en}</span>
-                        {h.names.en && h.names.am && (
-                          <span className="text-xs text-[color:var(--mut)]">/ {h.names.en}</span>
-                        )}
-                      </div>
-                    </div>
-                    <Button variant="outline-danger" size="xs" onClick={() => askReplace(h)}>
-                      + {tr("መተኪያ", "Replace")}
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      size="xs"
-                      className="!border-[color:var(--fix)] !text-[color:var(--fix)]"
-                      onClick={() => askRepair(h)}
-                    >
-                      + {tr("ጥገና", "Repair")}
-                    </Button>
+            {shown.length > 0 && (
+              <div className="mt-3 overflow-hidden rounded-[var(--r)] border border-[color:var(--line)]">
+                {showingTop && (
+                  <div className="bg-[color:var(--bg)] px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-[color:var(--mut)]">
+                    {tr("በብዛት የሚጠቀሙባቸው", "Frequently used")}
                   </div>
-                ))}
+                )}
+                <div ref={listRef} className="max-h-[42vh] overflow-auto">
+                  {shown.map((h, i) => {
+                    const inl = inList.get(h.id);
+                    return (
+                      <div
+                        key={h.id}
+                        data-active={i === active}
+                        onClick={() => setActive(i)}
+                        className={
+                          "flex flex-wrap items-center gap-2 border-b border-[color:var(--line)] px-3 py-2 last:border-b-0 " +
+                          (i === active ? "bg-[color:var(--acc-2)]" : "hover:bg-[color:var(--bg)]")
+                        }
+                      >
+                        <div className="min-w-[10rem] flex-1">
+                          <div className="flex flex-wrap items-baseline gap-x-1.5 text-sm font-semibold">
+                            <span>{h.names.am || h.names.en}</span>
+                            {h.names.en && h.names.am && (
+                              <span className="text-xs font-normal text-[color:var(--mut)]">/ {h.names.en}</span>
+                            )}
+                          </div>
+                          {inl && (
+                            <div className="text-[10px] font-medium text-[color:var(--warn)]">
+                              {tr("በዝርዝሩ አለ", "Already in list")}:{" "}
+                              {[
+                                inl.replace ? `${tr("መተኪያ", "Replace")} ×${inl.replace}` : "",
+                                inl.repair ? `${tr("ጥገና", "Repair")} ×${inl.repair}` : "",
+                              ]
+                                .filter(Boolean)
+                                .join(", ")}
+                            </div>
+                          )}
+                        </div>
+                        <AddButtons
+                          tr={tr}
+                          messages={messages}
+                          onReplace={(c) => quickAdd(h, "replace", c)}
+                          onRepair={() => quickAdd(h, "repair")}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
+            )}
+            {!showingTop && !searching && hits.length === 0 && (
+              <p className="mt-3 rounded-[var(--r)] bg-[color:var(--bg)] px-3 py-3 text-center text-sm text-[color:var(--mut)]">
+                {tr(
+                  "ምንም አልተገኘም። ፊደላትን ይቀንሱ ወይም በእጅ ይጨምሩ።",
+                  "No parts found. Try fewer letters, or add it manually below.",
+                )}
+              </p>
             )}
 
             <details className="mt-4">
               <summary className="cursor-pointer text-sm font-semibold text-[color:var(--acc)] hover:underline">
                 {messages.form.addManual}
               </summary>
-              // Inside ReportForm.tsx, find the manual part addition section:
-
-<div className="mt-3 grid grid-cols-2 gap-2">
-  <Input
-    value={custom.en}
-    onChange={(e) => setCustom({ ...custom, en: e.target.value })}
-    placeholder={messages.form.enName}
-    className="font-sans" // English input can use the default sans font
-  />
-  <Input
-    value={custom.am}
-    onChange={(e) => setCustom({ ...custom, am: e.target.value })}
-    placeholder={messages.form.amName}
-    className="font-ethiopic" // Explicitly use Ethiopic font for Amharic
-  />
-</div>
-              <div className="mt-2 flex gap-2">
-                <Button variant="outline-danger" size="sm" onClick={askCustomReplace}>
-                  + {tr("መተኪያ", "Replace")}
-                </Button>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  className="!border-[color:var(--fix)] !text-[color:var(--fix)]"
-                  onClick={askCustomRepair}
-                >
-                  + {tr("ጥገና", "Repair")}
-                </Button>
+              <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <Input
+                  value={custom.en}
+                  onChange={(e) => setCustom({ ...custom, en: e.target.value })}
+                  placeholder={messages.form.enName}
+                />
+                <Input
+                  value={custom.am}
+                  onChange={(e) => setCustom({ ...custom, am: e.target.value })}
+                  placeholder={messages.form.amName}
+                  className="font-ethiopic"
+                />
+              </div>
+              <div className="mt-2">
+                <AddButtons
+                  tr={tr}
+                  messages={messages}
+                  onReplace={(c) => quickAddCustom("replace", c)}
+                  onRepair={() => quickAddCustom("repair")}
+                />
               </div>
             </details>
           </div>
         )}
       </section>
 
-      <section className="space-y-4">
+      <section className={"space-y-4 " + hideUnless("list")}>
         {selection.size > 0 && !readonly && (
-          <div className="anim-slide sticky top-16 z-10 flex flex-wrap items-center gap-2 rounded-[var(--r-lg)] border border-[color:var(--acc)] bg-[color:var(--acc-2)] px-3 py-2 shadow-[var(--shadow)]">
+          <div className="anim-slide sticky top-16 max-lg:top-[7.5rem] z-10 flex flex-wrap items-center gap-2 rounded-[var(--r-lg)] border border-[color:var(--acc)] bg-[color:var(--acc-2)] px-3 py-2 shadow-[var(--shadow)]">
             <span className="text-sm font-medium text-[color:var(--acc)]">
               {selection.size} {tr("ተመርጠዋል", "selected")}
             </span>
@@ -887,7 +1271,7 @@ export function ReportForm({
             setItems((p) => p.filter((x) => x.id !== id));
             start(async () => {
               try {
-                await removeItem(id);
+                unwrap(await removeItem(id));
               } catch (err) {
                 toast.error(err instanceof Error ? err.message : "Remove failed");
               }
@@ -898,7 +1282,7 @@ export function ReportForm({
             setItems((p) => p.map((x) => (x.id === id ? { ...x, isRecovery: v } : x)));
             start(async () => {
               try {
-                await toggleRecovery(id, v);
+                unwrap(await toggleRecovery(id, v));
               } catch (err) {
                 toast.error(err instanceof Error ? err.message : "Update failed");
               }
@@ -915,6 +1299,7 @@ export function ReportForm({
           onDragStart={setDragId}
           onDragOver={setDragOverId}
           onDrop={dropOn}
+          onNudge={nudge}
           onDragEnd={() => {
             setDragId(null);
             setDragOverId(null);
@@ -935,7 +1320,7 @@ export function ReportForm({
             setItems((p) => p.filter((x) => x.id !== id));
             start(async () => {
               try {
-                await removeItem(id);
+                unwrap(await removeItem(id));
               } catch (err) {
                 toast.error(err instanceof Error ? err.message : "Remove failed");
               }
@@ -952,13 +1337,14 @@ export function ReportForm({
           onDragStart={setDragId}
           onDragOver={setDragOverId}
           onDrop={dropOn}
+          onNudge={nudge}
           onDragEnd={() => {
             setDragId(null);
             setDragOverId(null);
           }}
         />
 
-        <div className="flex flex-wrap items-center justify-end gap-3">
+        <div className={"flex flex-wrap items-center justify-end gap-3 " + (readonly ? "" : "max-lg:hidden")}>
           {readonly ? (
             <>
               <Button variant="ghost" onClick={() => router.push(`/${locale}/reports`)}>
@@ -983,15 +1369,10 @@ export function ReportForm({
             </>
           ) : (
             <>
-              <Button
-                variant="secondary"
-                disabled={headerDirty}
-                title={headerDirty ? tr("ከቅድመ እይታ በፊት ራስጌውን ያስቀምጡ", "Save the header before previewing") : ""}
-                onClick={() => router.push(`/${locale}/reports/${report.id}/preview`)}
-              >
+              <Button variant="secondary" onClick={goPreview}>
                 {tr("ቅድመ እይታ", "Preview")}
               </Button>
-              <Button variant="primary" disabled={replaces.length === 0 && repairs.length === 0} onClick={doFinalize}>
+              <Button variant="primary" disabled={replaces.length === 0 && repairs.length === 0} onClick={openFinalize}>
                 {messages.app.finalize} →
               </Button>
             </>
@@ -1022,7 +1403,9 @@ export function ReportForm({
                 isSalvage: conditionFor.item.isRecovery,
                 remark: conditionFor.item.remark,
               }
-            : undefined
+            : conditionFor?.kind === "search" && conditionFor.preset
+              ? { condition: conditionFor.preset, origin: null, isSalvage: false, remark: "" }
+              : undefined
         }
         partName={(() => {
           if (!conditionFor) return "";
@@ -1071,6 +1454,94 @@ export function ReportForm({
           `Report ${report.reportNo ?? ""} will return to "draft" and every field becomes editable again. The report number is preserved. This action is recorded in the audit log.`,
         )}
       />
+
+      {!readonly && (
+        <div
+          className="fixed inset-x-0 bottom-0 z-30 border-t border-[color:var(--line)] bg-white/95 px-3 pt-2 backdrop-blur lg:hidden"
+          style={{ paddingBottom: "calc(0.5rem + env(safe-area-inset-bottom))" }}
+        >
+          <div className="mx-auto flex max-w-[1280px] items-center gap-2">
+            <div className="min-w-0 flex-1 text-xs leading-tight">
+              <div>
+                <span className="font-semibold text-[color:var(--rep)]">{replaces.length}</span> {tr("መተኪያ", "Replace")}
+                {" · "}
+                <span className="font-semibold text-[color:var(--fix)]">{repairs.length}</span> {tr("ጥገና", "Repair")}
+              </div>
+              <div className="mt-0.5">{saveBadge}</div>
+            </div>
+            <Button variant="secondary" size="sm" onClick={goPreview}>
+              {tr("ቅድመ እይታ", "Preview")}
+            </Button>
+            <Button variant="primary" size="sm" disabled={items.length === 0} onClick={openFinalize}>
+              {messages.app.finalize} →
+            </Button>
+          </div>
+        </div>
+      )}
+
+      <Modal
+        open={finalizeOpen}
+        onClose={() => {
+          if (!finalizing) setFinalizeOpen(false);
+        }}
+        title={tr("ሪፖርቱን ማጠናቀቅ", "Finalize report")}
+        width="max-w-md"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setFinalizeOpen(false)} disabled={finalizing}>
+              {tr("ተወው", "Cancel")}
+            </Button>
+            {missing.length > 0 ? (
+              <Button variant="primary" onClick={fixDetails}>
+                {tr("መረጃውን ሙላ", "Fix details")}
+              </Button>
+            ) : (
+              <Button variant="primary" onClick={doFinalize} loading={finalizing}>
+                {tr("አጠናቅ", "Finalize")}
+              </Button>
+            )}
+          </>
+        }
+      >
+        <div className="space-y-3 text-sm">
+          {missing.length > 0 && (
+            <div className="rounded-[var(--r)] border border-[#fecaca] bg-[color:var(--rep-2)] p-3 text-[color:var(--rep)]">
+              <p className="font-semibold">{tr("እነዚህ አስፈላጊ መስኮች ይጎድላሉ፦", "These required details are missing:")}</p>
+              <ul className="mt-1 list-disc pl-5">
+                {missing.map((k) => (
+                  <li key={k}>{fieldLabel[k] ?? k}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <div className="grid grid-cols-3 gap-2 text-center">
+            <div className="rounded-[var(--r)] bg-[color:var(--rep-2)] p-2">
+              <div className="text-[11px] font-medium uppercase text-[color:var(--rep)]">{tr("መተኪያ", "Replace")}</div>
+              <div className="text-xl font-semibold text-[color:var(--rep)]">{replaces.length}</div>
+            </div>
+            <div className="rounded-[var(--r)] bg-[color:var(--fix-2)] p-2">
+              <div className="text-[11px] font-medium uppercase text-[color:var(--fix)]">{tr("ጥገና", "Repair")}</div>
+              <div className="text-xl font-semibold text-[color:var(--fix)]">{repairs.length}</div>
+            </div>
+            <div className="rounded-[var(--r)] bg-[color:var(--warn-2)] p-2">
+              <div className="text-[11px] font-medium uppercase text-[color:var(--warn)]">{tr("ቅሪት", "Salvage")}</div>
+              <div className="text-xl font-semibold text-[color:var(--warn)]">{salvageCount}</div>
+            </div>
+          </div>
+          <p className="text-[color:var(--ink-2)]">
+            <span className="font-mono font-medium">{header.plateNo || "—"}</span>
+            {" · "}
+            {[header.vehicleType, header.model, header.manufactureYear].filter(Boolean).join(" ") || "—"}
+          </p>
+          <p className="text-xs text-[color:var(--mut)]">
+            {tr(
+              "ከማጠናቀቅ በኋላ ሪፖርቱ ይቆለፋል እና የሪፖርት ቁጥር ያገኛል። ሲያስፈልግ እንደገና መክፈት ይችላሉ።",
+              "After finalizing, the report is locked and gets its report number. You can reopen it later if needed.",
+            )}
+          </p>
+        </div>
+      </Modal>
+      </div>
     </div>
   );
 }
@@ -1093,6 +1564,7 @@ function ItemList({
   onDragOver,
   onDrop,
   onDragEnd,
+  onNudge,
 }: {
   title: string;
   tone: "rep" | "fix";
@@ -1111,6 +1583,7 @@ function ItemList({
   onDragOver: (id: string | null) => void;
   onDrop: (id: string) => void;
   onDragEnd: () => void;
+  onNudge?: (id: string, delta: -1 | 1) => void;
 }) {
   const isRep = tone === "rep";
 
@@ -1189,7 +1662,7 @@ function ItemList({
                 }
               >
                 {!readonly && (
-                  <span className="cursor-grab text-[color:var(--line-2)] opacity-0 transition-opacity group-hover:opacity-100">
+                  <span className="cursor-grab text-[color:var(--line-2)] opacity-0 transition-opacity group-hover:opacity-100 [@media(hover:none)]:hidden">
                     <svg width="12" height="16" viewBox="0 0 12 16" fill="currentColor">
                       <circle cx="3" cy="3" r="1.4" />
                       <circle cx="9" cy="3" r="1.4" />
@@ -1219,8 +1692,8 @@ function ItemList({
                 </span>
 
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-sm font-semibold flex items-baseline gap-1.5">
-                    <span>{it.names.am ?? it.names.en}</span>
+                  <div className="flex flex-wrap items-baseline gap-x-1.5 break-words text-sm font-semibold">
+                    <span>{it.names.am || it.names.en}</span>
                     {it.names.en && it.names.am && (
                       <span className="text-xs text-[color:var(--mut)]">/ {it.names.en}</span>
                     )}
@@ -1280,11 +1753,34 @@ function ItemList({
                   </label>
                 )}
 
+                {!readonly && onNudge && items.length > 1 && (
+                  <span className="hidden flex-none flex-col [@media(hover:none)]:flex">
+                    <button
+                      type="button"
+                      aria-label={locale === "am" ? "ወደ ላይ" : "Move up"}
+                      disabled={i === 0}
+                      onClick={() => onNudge(it.id, -1)}
+                      className="rounded px-2 py-0.5 text-xs text-[color:var(--mut)] hover:bg-[color:var(--bg)] disabled:opacity-30"
+                    >
+                      ▲
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={locale === "am" ? "ወደ ታች" : "Move down"}
+                      disabled={i === items.length - 1}
+                      onClick={() => onNudge(it.id, 1)}
+                      className="rounded px-2 py-0.5 text-xs text-[color:var(--mut)] hover:bg-[color:var(--bg)] disabled:opacity-30"
+                    >
+                      ▼
+                    </button>
+                  </span>
+                )}
+
                 {!readonly && (
                   <button
                     onClick={() => onRemove(it.id)}
                     title={locale === "am" ? "አስወግድ" : "Remove"}
-                    className="rounded-md p-1.5 text-[color:var(--mut)] opacity-0 transition-opacity hover:bg-[color:var(--rep-2)] hover:text-[color:var(--rep)] group-hover:opacity-100"
+                    className="rounded-md p-1.5 text-[color:var(--mut)] opacity-0 transition-opacity hover:bg-[color:var(--rep-2)] hover:text-[color:var(--rep)] group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 max-md:p-2.5"
                   >
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                       <path d="M18 6 6 18M6 6l12 12" />
@@ -1297,5 +1793,66 @@ function ItemList({
         </ul>
       )}
     </div>
+  );
+}
+
+/** Replace (New | Used) + Repair – one click each, no dialog. */
+function AddButtons({
+  tr,
+  messages,
+  onReplace,
+  onRepair,
+}: {
+  tr: (am: string, en: string) => string;
+  messages: Messages;
+  onReplace: (c: ItemCondition) => void;
+  onRepair: () => void;
+}) {
+  const seg =
+    "px-2 py-1 text-xs font-medium text-[color:var(--rep)] hover:bg-[color:var(--rep-2)] max-md:px-3 max-md:py-2";
+  return (
+    <div className="flex flex-none flex-wrap items-center justify-end gap-1.5">
+      <div className="inline-flex overflow-hidden rounded-[var(--r)] border border-[#fecaca]">
+        <button type="button" className={seg} onClick={() => onReplace("new")}>
+          + {tr("መተኪያ", "Replace")} · {messages.form.conditionNew}
+        </button>
+        <button type="button" className={seg + " border-l border-[#fecaca]"} onClick={() => onReplace("used")}>
+          {messages.form.conditionUsed}
+        </button>
+      </div>
+      <Button
+        variant="secondary"
+        size="xs"
+        className="!border-[color:var(--fix)] !text-[color:var(--fix)]"
+        onClick={onRepair}
+      >
+        + {tr("ጥገና", "Repair")}
+      </Button>
+    </div>
+  );
+}
+
+function Steps({ steps }: { steps: { label: string; done: boolean; current: boolean }[] }) {
+  return (
+    <ol className="flex flex-wrap items-center gap-2 text-xs sm:text-sm">
+      {steps.map((st, i) => (
+        <li key={i} className="flex items-center gap-2">
+          <span
+            className={
+              "flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold " +
+              (st.done
+                ? "bg-[color:var(--success)] text-white"
+                : st.current
+                  ? "bg-[color:var(--acc)] text-white"
+                  : "bg-[color:var(--bg)] text-[color:var(--mut)] ring-1 ring-[color:var(--line-2)]")
+            }
+          >
+            {st.done ? "✓" : i + 1}
+          </span>
+          <span className={st.current ? "font-semibold" : "text-[color:var(--mut)]"}>{st.label}</span>
+          {i < steps.length - 1 && <span className="mx-1 h-px w-6 bg-[color:var(--line-2)] sm:w-10" />}
+        </li>
+      ))}
+    </ol>
   );
 }

@@ -91,7 +91,7 @@ export default async function AppLayout({
         </div>
       </header>
 
-      <div className="mx-auto max-w-[1280px] p-4">{children}</div>
+      <div className="mx-auto max-w-[1280px] p-4 pb-24 md:pb-4">{children}</div>
     </div>
   );
 }

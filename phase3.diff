@@ -1,0 +1,776 @@
+--- a/src/app/[locale]/(app)/layout.tsx
++++ b/src/app/[locale]/(app)/layout.tsx
+@@ -91,7 +91,7 @@
+         </div>
+       </header>
+ 
+-      <div className="mx-auto max-w-[1280px] p-4">{children}</div>
++      <div className="mx-auto max-w-[1280px] p-4 pb-24 md:pb-4">{children}</div>
+     </div>
+   );
+ }
+--- a/src/app/[locale]/(app)/reports/[id]/preview/page.tsx
++++ b/src/app/[locale]/(app)/reports/[id]/preview/page.tsx
+@@ -3,6 +3,7 @@
+ import { auth } from "@/server/auth";
+ import { getMessages } from "@/lib/i18n";
+ import { PrintSheet } from "@/components/PrintSheet";
++import { PrintFit } from "@/components/PrintFit";
+ 
+ export default async function PreviewPage({
+   params,
+@@ -26,6 +27,7 @@
+           ⬇ {messages.app.print}
+         </a>
+       </div>
++      <PrintFit>
+       <PrintSheet 
+         locale={locale} 
+         messages={messages} 
+@@ -33,6 +35,7 @@
+         branchName={data.branchName} // <-- Added this
+         items={data.items} 
+       />
++      </PrintFit>
+     </div>
+   );
+ }
+--- a/src/app/[locale]/(app)/reports/page.tsx
++++ b/src/app/[locale]/(app)/reports/page.tsx
+@@ -60,6 +60,20 @@
+     comprehensive: "bg-[color:var(--acc-2)] text-[color:var(--acc)] border-[#b3d4f0]",
+     third_party: "bg-[color:var(--warn-2)] text-[color:var(--warn)] border-[#fde68a]",
+   };
++
++  const coverageBadge = (c: string | null) =>
++    c ? (
++      <span
++        className={
++          "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium " + coverageStyles[c]
++        }
++      >
++        <span
++          className={"h-1.5 w-1.5 rounded-full " + (c === "comprehensive" ? "bg-[color:var(--acc)]" : "bg-[color:var(--warn)]")}
++        />
++        {coverageLabel[c]}
++      </span>
++    ) : null;
+ 
+   const isSearching = !!(sp.plate || sp.chassis || sp.status || sp.branch || sp.from || sp.to);
+ 
+@@ -94,7 +108,54 @@
+ 
+       <ReportsFilterBar branches={branches} messages={messages} locale={locale} />
+ 
+-      <div className="overflow-x-auto rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white shadow-[var(--shadow-sm)]">
++      {/* Phones: one card per report (whole card is the link) */}
++      <div className="space-y-3 md:hidden">
++        {rows.length === 0 ? (
++          <div className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white px-4 py-10 text-center">
++            <p className="text-[color:var(--mut)]">{messages.reports.empty}</p>
++            <Link
++              href={`/${locale}/reports/new`}
++              prefetch={false}
++              className="mt-2 inline-block text-sm font-medium text-[color:var(--acc)]"
++            >
++              {tr("የመጀመሪያ ሪፖርትዎን ይፍጠሩ →", "Create your first report →")}
++            </Link>
++          </div>
++        ) : (
++          rows.map((r) => (
++            <Link
++              key={r.id}
++              href={`/${locale}/reports/${r.id}`}
++              className="block rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white p-4 shadow-[var(--shadow-sm)] active:bg-[color:var(--bg)]"
++            >
++              <div className="flex items-start justify-between gap-2">
++                <span className="font-semibold text-[color:var(--acc)]">{r.report_no ?? tr("ረቂቅ", "Draft")}</span>
++                <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${statusStyles[r.status]}`}>
++                  {statusLabel[r.status] ?? r.status}
++                </span>
++              </div>
++              <div className="mt-1.5 flex flex-wrap items-center gap-2">
++                <span className="font-mono text-sm font-medium">{r.plate_no ?? "—"}</span>
++                {coverageBadge(r.coverage)}
++              </div>
++              <div className="mt-1 truncate font-mono text-xs text-[color:var(--mut)]">{r.chassis_no ?? "—"}</div>
++              <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-xs text-[color:var(--mut)]">
++                <span className="tabular-nums">{formatDate(r.report_date)}</span>
++                <span className="truncate" title={r.branch_code}>
++                  {r.branch_names?.[locale] ?? r.branch_names?.en ?? r.branch_code}
++                </span>
++                {showSurveyor && <span className="truncate">{r.surveyor_name ?? "—"}</span>}
++              </div>
++            </Link>
++          ))
++        )}
++        <div className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white">
++          <Pagination page={page} pageSize={pageSize} total={total} />
++        </div>
++      </div>
++
++      {/* Tablets and desktops: table */}
++      <div className="hidden overflow-x-auto rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white shadow-[var(--shadow-sm)] md:block">
+         <table className="w-full text-sm">
+           <thead className="bg-[color:var(--bg)] text-left text-xs uppercase tracking-wide text-[color:var(--mut)]">
+             <tr>
+
+--- a/src/app/globals.css
++++ b/src/app/globals.css
+@@ -133,3 +133,8 @@
+     transition-duration: .01ms !important;
+   }
+ }
++
++/* Preview page: shrink the A4 sheet to the screen, but print at 100% */
++@media print {
++  .print-fit { zoom: 1 !important; }
++}
+
+--- a/src/app/layout.tsx
++++ b/src/app/layout.tsx
+@@ -1,3 +1,4 @@
++import type { Viewport } from "next";
+ import localFont from "next/font/local";
+ import { ToastHost } from "@/components/ui/Toast";
+ import { Providers } from "./providers";
+@@ -20,6 +21,13 @@
+   display: "swap",
+ });
+ 
++export const viewport: Viewport = {
++  width: "device-width",
++  initialScale: 1,
++  viewportFit: "cover", // lets env(safe-area-inset-*) work on notched phones
++  themeColor: "#005baa",
++};
++
+ export const metadata = {
+   title: "Awash Survey",
+   description: "Motor damage survey · Awash Insurance",
+
+--- a/src/components/AdminPartsTable.tsx
++++ b/src/components/AdminPartsTable.tsx
+@@ -90,7 +90,7 @@
+       </div>
+ 
+       {/* Table */}
+-      <div className="overflow-hidden rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white shadow-[var(--shadow-sm)]">
++      <div className="overflow-x-auto rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white shadow-[var(--shadow-sm)]">
+         <table className="w-full text-sm">
+           <thead className="bg-[color:var(--bg)] text-left text-xs uppercase tracking-wide text-[color:var(--mut)]">
+             <tr>
+
+--- a/src/components/AdminUsersTable.tsx
++++ b/src/components/AdminUsersTable.tsx
+@@ -174,7 +174,7 @@
+       </div>
+ 
+       {/* Table */}
+-      <div className="overflow-hidden rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white shadow-[var(--shadow-sm)]">
++      <div className="overflow-x-auto rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white shadow-[var(--shadow-sm)]">
+         <table className="w-full text-sm">
+           <thead className="bg-[color:var(--bg)] text-left text-xs uppercase tracking-wide text-[color:var(--mut)]">
+             <tr>
+
+--- a/src/components/AppNav.tsx
++++ b/src/components/AppNav.tsx
+@@ -84,8 +84,12 @@
+   const isActive = (href: string) =>
+     pathname === href || pathname.startsWith(href + "/");
+ 
++  // the report editor has its own bottom action bar, so hide the tab bar there
++  const hideMobileBar = /\/reports\/[^/]+/.test(pathname);
++
+   return (
+-    <nav className="ml-6 flex items-center gap-1 rounded-full border border-[color:var(--line)] bg-[color:var(--bg)] p-1">
++    <>
++    <nav className="ml-6 hidden items-center gap-1 rounded-full border border-[color:var(--line)] bg-[color:var(--bg)] p-1 md:flex">
+       {items.map((it) => {
+         const active = isActive(it.href);
+         return (
+@@ -117,5 +121,35 @@
+         );
+       })}
+     </nav>
++
++    {!hideMobileBar && (
++      <nav
++        aria-label="Main"
++        className="fixed inset-x-0 bottom-0 z-30 border-t border-[color:var(--line)] bg-white/95 backdrop-blur md:hidden"
++        style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
++      >
++        <ul className="mx-auto flex max-w-[1280px]">
++          {items.map((it) => {
++            const active = isActive(it.href);
++            return (
++              <li key={it.href} className="flex-1">
++                <Link
++                  href={it.href}
++                  aria-current={active ? "page" : undefined}
++                  className={
++                    "flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium " +
++                    (active ? "text-[color:var(--acc)]" : "text-[color:var(--mut)]")
++                  }
++                >
++                  <span className="[&>svg]:h-5 [&>svg]:w-5">{it.icon}</span>
++                  <span className="max-w-full truncate px-1">{it.label}</span>
++                </Link>
++              </li>
++            );
++          })}
++        </ul>
++      </nav>
++    )}
++    </>
+   );
+ }
+--- a/src/components/AuditLogTable.tsx
++++ b/src/components/AuditLogTable.tsx
+@@ -47,7 +47,7 @@
+   };
+ 
+   return (
+-    <div className="overflow-hidden rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white shadow-[var(--shadow-sm)]">
++    <div className="overflow-x-auto rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white shadow-[var(--shadow-sm)]">
+       <table className="w-full text-sm">
+         <thead className="bg-[color:var(--bg)] text-left text-xs uppercase tracking-wide text-[color:var(--mut)]">
+           <tr>
+
+--- /dev/null
++++ b/src/components/PrintFit.tsx
+@@ -0,0 +1,26 @@
++"use client";
++import { useEffect, useRef, useState } from "react";
++
++const A4_PX = (210 / 25.4) * 96; // A4 width in CSS pixels
++
++/** Scales the fixed-width A4 preview down to fit narrow screens (printing is unaffected). */
++export function PrintFit({ children }: { children: React.ReactNode }) {
++  const ref = useRef<HTMLDivElement>(null);
++  const [zoom, setZoom] = useState(1);
++
++  useEffect(() => {
++    const fit = () => {
++      const w = ref.current?.parentElement?.clientWidth ?? window.innerWidth;
++      setZoom(Math.min(1, w / (A4_PX + 8)));
++    };
++    fit();
++    window.addEventListener("resize", fit);
++    return () => window.removeEventListener("resize", fit);
++  }, []);
++
++  return (
++    <div ref={ref} className="print-fit" style={{ zoom }}>
++      {children}
++    </div>
++  );
++}
+
+--- a/src/components/ReportForm.tsx
++++ b/src/components/ReportForm.tsx
+@@ -124,6 +124,9 @@
+       }).length > 0,
+   );
+   const [finalizeOpen, setFinalizeOpen] = useState(false);
++  // phones/tablets show one panel at a time; on desktop (lg+) everything is visible
++  const [tab, setTab] = useState<"details" | "parts" | "list">(() => (readonly ? "list" : headerOpen ? "details" : "parts"));
++  const hideUnless = (t: "details" | "parts" | "list") => (!readonly && tab !== t ? "max-lg:hidden" : "");
+   const [finalizing, setFinalizing] = useState(false);
+ 
+   // Live search (a newer request aborts the previous one)
+@@ -527,6 +530,28 @@
+ 
+     setDragId(null);
+     setDragOverId(null);
++  };
++
++  const nudge = (id: string, delta: -1 | 1) => {
++    const action = items.find((i) => i.id === id)?.action;
++    if (!action) return;
++    const list = items.filter((i) => i.action === action);
++    const from = list.findIndex((i) => i.id === id);
++    const to = from + delta;
++    if (from < 0 || to < 0 || to >= list.length) return;
++    snapshot();
++    const next = [...list];
++    const [moved] = next.splice(from, 1);
++    next.splice(to, 0, moved);
++    const reordered = next.map((i, idx) => ({ ...i, position: idx + 1 }));
++    setItems([...items.filter((i) => i.action !== action), ...reordered]);
++    start(async () => {
++      try {
++        unwrap(await reorderItems(report.id, action, reordered.map((i) => i.id)));
++      } catch (err) {
++        toast.error(err instanceof Error ? err.message : "Could not reorder");
++      }
++    });
+   };
+ 
+   const handleConditionSubmit = (values: {
+@@ -722,6 +747,7 @@
+   const fixDetails = () => {
+     setFinalizeOpen(false);
+     setHeaderOpen(true);
++    setTab("details");
+   };
+ 
+   const goPreview = async () => {
+@@ -773,10 +799,54 @@
+   };
+ 
+   return (
+-    <div className="space-y-4">
++    <div className={"space-y-4 " + (readonly ? "" : "pb-20 lg:pb-0")}>
+       {!readonly && <Steps steps={steps} />}
++      {!readonly && (
++        <div
++          role="tablist"
++          className="sticky top-[57px] z-10 -mx-4 flex gap-1.5 border-b border-[color:var(--line)] bg-[color:var(--bg)]/95 px-4 py-2 backdrop-blur lg:hidden"
++        >
++          {(
++            [
++              ["details", tr("መረጃ", "Details"), missing.length > 0 ? "!" : ""],
++              ["parts", tr("እቃ ጨምር", "Add parts"), ""],
++              ["list", tr("ዝርዝር", "List"), items.length > 0 ? String(items.length) : ""],
++            ] as const
++          ).map(([k, label, badge]) => (
++            <button
++              key={k}
++              type="button"
++              role="tab"
++              aria-selected={tab === k}
++              onClick={() => setTab(k)}
++              className={
++                "flex flex-1 items-center justify-center gap-1.5 rounded-full px-3 py-2 text-sm font-medium " +
++                (tab === k
++                  ? "bg-[color:var(--acc)] text-white"
++                  : "bg-white text-[color:var(--ink-2)] ring-1 ring-[color:var(--line-2)]")
++              }
++            >
++              {label}
++              {badge && (
++                <span
++                  className={
++                    "min-w-5 rounded-full px-1.5 text-[11px] font-bold " +
++                    (tab === k
++                      ? "bg-white/25 text-white"
++                      : badge === "!"
++                        ? "bg-[color:var(--rep)] text-white"
++                        : "bg-[color:var(--acc-2)] text-[color:var(--acc)]")
++                  }
++                >
++                  {badge}
++                </span>
++              )}
++            </button>
++          ))}
++        </div>
++      )}
+       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+-      <section className="space-y-4">
++      <section className="space-y-4 max-lg:contents max-lg:space-y-0">
+         {readonly && (
+           <div
+             className={
+@@ -825,7 +895,7 @@
+           </div>
+         )}
+ 
+-        <div className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white p-5 shadow-[var(--shadow-sm)]">
++        <div className={"rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white p-5 shadow-[var(--shadow-sm)] " + hideUnless("details")}>
+           {!readonly && !headerOpen ? (
+             <div className="flex flex-wrap items-center gap-3">
+               <div className="min-w-0 flex-1">
+@@ -926,7 +996,7 @@
+             )}
+           </div>
+ 
+-          <div className="grid grid-cols-2 gap-3">
++          <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2">
+             <Field label={messages.form.reportDate} required error={headerErrors.reportDate}>
+               <Input
+                 type="date"
+@@ -1000,6 +1070,7 @@
+                   onClick={async () => {
+                     if (headerDirty && !(await saveHeaderNow())) return;
+                     setHeaderOpen(false);
++                    setTab("parts");
+                   }}
+                 >
+                   {tr("ጨርሻለሁ", "Done")}
+@@ -1012,7 +1083,7 @@
+         </div>
+ 
+         {!readonly && (
+-          <div className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white p-5 shadow-[var(--shadow-sm)]">
++          <div className={"rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white p-5 shadow-[var(--shadow-sm)] " + hideUnless("parts")}>
+             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+               <h3 className="text-xs font-medium uppercase tracking-wider text-[color:var(--mut)]">
+                 {messages.form.searchParts}
+@@ -1146,9 +1217,9 @@
+         )}
+       </section>
+ 
+-      <section className="space-y-4">
++      <section className={"space-y-4 " + hideUnless("list")}>
+         {selection.size > 0 && !readonly && (
+-          <div className="anim-slide sticky top-16 z-10 flex flex-wrap items-center gap-2 rounded-[var(--r-lg)] border border-[color:var(--acc)] bg-[color:var(--acc-2)] px-3 py-2 shadow-[var(--shadow)]">
++          <div className="anim-slide sticky top-16 max-lg:top-[7.5rem] z-10 flex flex-wrap items-center gap-2 rounded-[var(--r-lg)] border border-[color:var(--acc)] bg-[color:var(--acc-2)] px-3 py-2 shadow-[var(--shadow)]">
+             <span className="text-sm font-medium text-[color:var(--acc)]">
+               {selection.size} {tr("ተመርጠዋል", "selected")}
+             </span>
+@@ -1228,6 +1299,7 @@
+           onDragStart={setDragId}
+           onDragOver={setDragOverId}
+           onDrop={dropOn}
++          onNudge={nudge}
+           onDragEnd={() => {
+             setDragId(null);
+             setDragOverId(null);
+@@ -1265,13 +1337,14 @@
+           onDragStart={setDragId}
+           onDragOver={setDragOverId}
+           onDrop={dropOn}
++          onNudge={nudge}
+           onDragEnd={() => {
+             setDragId(null);
+             setDragOverId(null);
+           }}
+         />
+ 
+-        <div className="flex flex-wrap items-center justify-end gap-3">
++        <div className={"flex flex-wrap items-center justify-end gap-3 " + (readonly ? "" : "max-lg:hidden")}>
+           {readonly ? (
+             <>
+               <Button variant="ghost" onClick={() => router.push(`/${locale}/reports`)}>
+@@ -1381,6 +1454,30 @@
+           `Report ${report.reportNo ?? ""} will return to "draft" and every field becomes editable again. The report number is preserved. This action is recorded in the audit log.`,
+         )}
+       />
++
++      {!readonly && (
++        <div
++          className="fixed inset-x-0 bottom-0 z-30 border-t border-[color:var(--line)] bg-white/95 px-3 pt-2 backdrop-blur lg:hidden"
++          style={{ paddingBottom: "calc(0.5rem + env(safe-area-inset-bottom))" }}
++        >
++          <div className="mx-auto flex max-w-[1280px] items-center gap-2">
++            <div className="min-w-0 flex-1 text-xs leading-tight">
++              <div>
++                <span className="font-semibold text-[color:var(--rep)]">{replaces.length}</span> {tr("መተኪያ", "Replace")}
++                {" · "}
++                <span className="font-semibold text-[color:var(--fix)]">{repairs.length}</span> {tr("ጥገና", "Repair")}
++              </div>
++              <div className="mt-0.5">{saveBadge}</div>
++            </div>
++            <Button variant="secondary" size="sm" onClick={goPreview}>
++              {tr("ቅድመ እይታ", "Preview")}
++            </Button>
++            <Button variant="primary" size="sm" disabled={items.length === 0} onClick={openFinalize}>
++              {messages.app.finalize} →
++            </Button>
++          </div>
++        </div>
++      )}
+ 
+       <Modal
+         open={finalizeOpen}
+@@ -1467,6 +1564,7 @@
+   onDragOver,
+   onDrop,
+   onDragEnd,
++  onNudge,
+ }: {
+   title: string;
+   tone: "rep" | "fix";
+@@ -1485,6 +1583,7 @@
+   onDragOver: (id: string | null) => void;
+   onDrop: (id: string) => void;
+   onDragEnd: () => void;
++  onNudge?: (id: string, delta: -1 | 1) => void;
+ }) {
+   const isRep = tone === "rep";
+ 
+@@ -1593,7 +1692,7 @@
+                 </span>
+ 
+                 <div className="min-w-0 flex-1">
+-                  <div className="truncate text-sm font-semibold flex items-baseline gap-1.5">
++                  <div className="flex flex-wrap items-baseline gap-x-1.5 break-words text-sm font-semibold">
+                     <span>{it.names.am || it.names.en}</span>
+                     {it.names.en && it.names.am && (
+                       <span className="text-xs text-[color:var(--mut)]">/ {it.names.en}</span>
+@@ -1654,6 +1753,29 @@
+                   </label>
+                 )}
+ 
++                {!readonly && onNudge && items.length > 1 && (
++                  <span className="hidden flex-none flex-col [@media(hover:none)]:flex">
++                    <button
++                      type="button"
++                      aria-label={locale === "am" ? "ወደ ላይ" : "Move up"}
++                      disabled={i === 0}
++                      onClick={() => onNudge(it.id, -1)}
++                      className="rounded px-2 py-0.5 text-xs text-[color:var(--mut)] hover:bg-[color:var(--bg)] disabled:opacity-30"
++                    >
++                      ▲
++                    </button>
++                    <button
++                      type="button"
++                      aria-label={locale === "am" ? "ወደ ታች" : "Move down"}
++                      disabled={i === items.length - 1}
++                      onClick={() => onNudge(it.id, 1)}
++                      className="rounded px-2 py-0.5 text-xs text-[color:var(--mut)] hover:bg-[color:var(--bg)] disabled:opacity-30"
++                    >
++                      ▼
++                    </button>
++                  </span>
++                )}
++
+                 {!readonly && (
+                   <button
+                     onClick={() => onRemove(it.id)}
+
+--- a/src/components/ReportsFilterBar.tsx
++++ b/src/components/ReportsFilterBar.tsx
+@@ -1,9 +1,11 @@
+ "use client";
++import { useEffect, useRef, useState, useTransition } from "react";
+ import { useRouter, useSearchParams, usePathname } from "next/navigation";
+-import { useState } from "react";
+ import { Button } from "@/components/ui/Button";
+ import { Input, Select } from "@/components/ui/Input";
+ import type { Messages } from "@/lib/i18n";
++
++const EMPTY = { plate: "", chassis: "", status: "", branch: "", from: "", to: "" };
+ 
+ export function ReportsFilterBar({
+   branches,
+@@ -28,83 +30,115 @@
+     from: sp?.get("from") ?? "",
+     to: sp?.get("to") ?? "",
+   });
++  const [open, setOpen] = useState(false); // phones: collapsed by default
++  const [pending, start] = useTransition();
++  const activeCount = Object.values(v).filter(Boolean).length;
+ 
+-  const apply = () => {
+-    const next = new URLSearchParams();
+-    for (const [k, val] of Object.entries(v || {})) {
+-      if (val) next.set(k, val);
+-    }
+-    next.set("page", "1"); // Reset to page 1 on new search
+-    router.push(`${path}?${next.toString()}`);
++  const push = (next: typeof v) => {
++    const q = new URLSearchParams();
++    for (const [k, val] of Object.entries(next)) if (val) q.set(k, String(val));
++    const size = sp?.get("size");
++    if (size) q.set("size", size);
++    const qs = q.toString();
++    start(() => router.replace(qs ? `${path}?${qs}` : path)); // replace: filtering shouldn't fill the back-button history
+   };
+ 
+-  const clear = () => {
+-    setV({ plate: "", chassis: "", status: "", branch: "", from: "", to: "" });
+-    router.push(path);
+-  };
++  // Filters apply by themselves ~0.4 s after the last change (Enter applies immediately)
++  const first = useRef(true);
++  useEffect(() => {
++    if (first.current) {
++      first.current = false;
++      return;
++    }
++    const t = setTimeout(() => push(v), 400);
++    return () => clearTimeout(t);
++    // eslint-disable-next-line react-hooks/exhaustive-deps
++  }, [v]);
++
++  const apply = () => push(v);
++  const clear = () => setV(EMPTY);
+ 
+   return (
+     <div className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white p-3 shadow-[var(--shadow-sm)]">
+-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6">
+-        <Input
+-          placeholder={messages.reports.plate}
+-          value={v.plate}
+-          onChange={(e) => setV({ ...v, plate: e.target.value })}
+-          onKeyDown={(e) => e.key === "Enter" && apply()}
+-        />
+-        <Input
+-          placeholder={messages.reports.chassis}
+-          value={v.chassis}
+-          onChange={(e) => setV({ ...v, chassis: e.target.value })}
+-          onKeyDown={(e) => e.key === "Enter" && apply()}
+-        />
++      <div className="flex items-center justify-between gap-2 md:hidden">
++        <button
++          type="button"
++          onClick={() => setOpen((o) => !o)}
++          aria-expanded={open}
++          className="flex items-center gap-2 rounded-[var(--r)] px-1 py-1 text-sm font-medium"
++        >
++          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
++            <path d="M3 5h18l-7 8v6l-4-2v-4z" />
++          </svg>
++          {tr("አጣራ", "Filters")}
++          {activeCount > 0 && (
++            <span className="rounded-full bg-[color:var(--acc)] px-1.5 text-[11px] font-bold text-white">{activeCount}</span>
++          )}
++          <span className="text-[color:var(--mut)]">{open ? "▲" : "▼"}</span>
++        </button>
++        {pending && <span className="text-xs text-[color:var(--mut)]">{tr("በመፈለግ ላይ…", "Searching…")}</span>}
++      </div>
+ 
+-        <Select
+-          value={v.status}
+-          onChange={(e) => setV({ ...v, status: e.target.value })}
+-          className="font-medium"
+-          aria-label={messages.reports.status}
+-        >
+-          <option value="">{tr("ሁሉም ሁኔታዎች", "All statuses")}</option>
+-          <option value="finalized">{tr("የተጠናቀቀ", "Finalized")}</option>
+-          <option value="draft">{tr("ረቂቅ", "Draft")}</option>
+-          <option value="void">{tr("የተሰረዘ", "Void")}</option>
+-        </Select>
+-
+-        <Select
+-          value={v.branch}
+-          onChange={(e) => setV({ ...v, branch: e.target.value })}
+-          aria-label={tr("ቅርንጫፍ", "Branch")}
+-        >
+-          <option value="">{tr("ሁሉም ቅርንጫፎች", "All branches")}</option>
+-          {branches?.map((b) => (
+-            <option key={b.id} value={b.id}>
+-              {b.names?.[lang] ?? b.names?.en ?? b.code}
+-            </option>
+-          ))}
+-        </Select>
+-        <Input
+-          type="date"
+-          value={v.from}
+-          onChange={(e) => setV({ ...v, from: e.target.value })}
+-          title={tr("ከቀን", "From date")}
+-          aria-label={tr("ከቀን", "From date")}
+-        />
+-        <Input
+-          type="date"
+-          value={v.to}
+-          onChange={(e) => setV({ ...v, to: e.target.value })}
+-          title={tr("እስከ ቀን", "To date")}
+-          aria-label={tr("እስከ ቀን", "To date")}
+-        />
+-      </div>
+-      <div className="mt-3 flex justify-end gap-2">
+-        <Button variant="ghost" size="sm" onClick={clear}>
+-          {tr("አጽዳ", "Clear filters")}
+-        </Button>
+-        <Button variant="primary" size="sm" onClick={apply}>
+-          {tr("ፈልግ", "Search")}
+-        </Button>
++      <div className={(open ? "mt-3 block" : "hidden") + " md:mt-0 md:block"}>
++        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6">
++          <Input
++            placeholder={messages.reports.plate}
++            value={v.plate}
++            onChange={(e) => setV({ ...v, plate: e.target.value })}
++            onKeyDown={(e) => e.key === "Enter" && apply()}
++          />
++          <Input
++            placeholder={messages.reports.chassis}
++            value={v.chassis}
++            onChange={(e) => setV({ ...v, chassis: e.target.value })}
++            onKeyDown={(e) => e.key === "Enter" && apply()}
++          />
++          <Select
++            value={v.status}
++            onChange={(e) => setV({ ...v, status: e.target.value })}
++            className="font-medium"
++            aria-label={messages.reports.status}
++          >
++            <option value="">{tr("ሁሉም ሁኔታዎች", "All statuses")}</option>
++            <option value="finalized">{tr("የተጠናቀቀ", "Finalized")}</option>
++            <option value="draft">{tr("ረቂቅ", "Draft")}</option>
++            <option value="void">{tr("የተሰረዘ", "Void")}</option>
++          </Select>
++          <Select
++            value={v.branch}
++            onChange={(e) => setV({ ...v, branch: e.target.value })}
++            aria-label={tr("ቅርንጫፍ", "Branch")}
++          >
++            <option value="">{tr("ሁሉም ቅርንጫፎች", "All branches")}</option>
++            {branches?.map((b) => (
++              <option key={b.id} value={b.id}>
++                {b.names?.[lang] ?? b.names?.en ?? b.code}
++              </option>
++            ))}
++          </Select>
++          <Input
++            type="date"
++            value={v.from}
++            onChange={(e) => setV({ ...v, from: e.target.value })}
++            title={tr("ከቀን", "From date")}
++            aria-label={tr("ከቀን", "From date")}
++          />
++          <Input
++            type="date"
++            value={v.to}
++            onChange={(e) => setV({ ...v, to: e.target.value })}
++            title={tr("እስከ ቀን", "To date")}
++            aria-label={tr("እስከ ቀን", "To date")}
++          />
++        </div>
++        <div className="mt-3 flex items-center justify-end gap-3">
++          {pending && <span className="hidden text-xs text-[color:var(--mut)] md:inline">{tr("በመፈለግ ላይ…", "Searching…")}</span>}
++          {activeCount > 0 && (
++            <Button variant="ghost" size="sm" onClick={clear}>
++              {tr("አጽዳ", "Clear filters")}
++            </Button>
++          )}
++        </div>
+       </div>
+     </div>
+   );
+
+--- a/src/components/ui/Modal.tsx
++++ b/src/components/ui/Modal.tsx
+@@ -28,7 +28,7 @@
+ 
+   return createPortal(
+     <div
+-      className="fixed inset-0 z-50 flex items-center justify-center p-4 anim-fade"
++      className="fixed inset-0 z-50 flex items-end justify-center p-0 anim-fade sm:items-center sm:p-4"
+       style={{ background: "rgba(15,23,42,.35)", backdropFilter: "blur(2px)" }}
+       onClick={onClose}
+     >
+@@ -36,7 +36,7 @@
+         role="dialog"
+         aria-modal="true"
+         aria-label={title}
+-        className={`flex max-h-[calc(100dvh_-_2rem)] w-full flex-col ${width} anim-pop rounded-[var(--r-lg)] bg-white shadow-[var(--shadow-lg)]`}
++        className={`flex max-h-[calc(100dvh_-_2rem)] w-full flex-col ${width} anim-pop rounded-[var(--r-lg)] bg-white shadow-[var(--shadow-lg)] max-sm:max-h-[92dvh] max-sm:max-w-none max-sm:rounded-b-none`}
+         onClick={(e) => e.stopPropagation()}
+       >
+         <div className="flex items-center justify-between border-b border-[color:var(--line)] px-5 py-3.5">
+@@ -53,7 +53,7 @@
+         </div>
+         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
+         {footer && (
+-          <div className="flex justify-end gap-2 border-t border-[color:var(--line)] px-5 py-3">
++          <div className="flex justify-end gap-2 border-t border-[color:var(--line)] px-5 py-3 max-sm:pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+             {footer}
+           </div>
+         )}
+
+--- a/src/components/ui/Toast.tsx
++++ b/src/components/ui/Toast.tsx
+@@ -54,7 +54,7 @@
+     <div
+       role="status"
+       aria-live="polite"
+-      className="pointer-events-none fixed inset-x-3 bottom-3 z-[100] flex flex-col items-end gap-2 sm:inset-x-auto sm:bottom-4 sm:right-4"
++      className="pointer-events-none fixed inset-x-3 bottom-3 max-lg:bottom-20 z-[100] flex flex-col items-end gap-2 sm:inset-x-auto sm:bottom-4 sm:right-4"
+     >
+       {items.map((t) => (
+         <div

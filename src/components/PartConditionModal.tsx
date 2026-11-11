@@ -199,8 +199,7 @@ export function PartConditionModal({
             ({tr("አማራጭ", "optional")})
           </span>
         </div>
-      // Inside PartConditionModal.tsx
-<textarea
+        <textarea
   value={remark}
   onChange={(e) => setRemark(e.target.value)}
   rows={2}
