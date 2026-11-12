@@ -60,7 +60,7 @@ export function LoginForm({
               htmlFor="username"
               className="mb-1.5 block text-xs font-medium text-[color:var(--mut)]"
             >
-              Username
+              {locale === "am" ? "የተጠቃሚ ስም" : "Username"}
             </label>
             <div className="relative">
               <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-[color:var(--mut)]">
@@ -76,7 +76,7 @@ export function LoginForm({
                 required
                 autoComplete="username"
                 autoFocus
-                placeholder="e.g. firaol.d"
+                placeholder={locale === "am" ? "ለምሳሌ firaol.d" : "e.g. firaol.d"}
                 className="w-full rounded-[var(--r)] border border-[color:var(--line-2)] bg-white py-2.5 pl-10 pr-3 text-sm placeholder:text-[color:var(--mut)] focus:border-[color:var(--acc)] focus:outline-none focus:ring-2 focus:ring-[color:var(--acc-ring)] transition-shadow"
               />
             </div>
@@ -109,7 +109,7 @@ export function LoginForm({
               <button
                 type="button"
                 onClick={() => setShowPassword((s) => !s)}
-                aria-label={showPassword ? "Hide password" : "Show password"}
+                aria-label={showPassword ? (locale === "am" ? "የይለፍ ቃል ደብቅ" : "Hide password") : (locale === "am" ? "የይለፍ ቃል አሳይ" : "Show password")}
                 className="absolute inset-y-0 right-0 flex items-center pr-3 text-[color:var(--mut)] hover:text-ink transition-colors"
               >
                 {showPassword ? (
@@ -129,7 +129,7 @@ export function LoginForm({
             </div>
           </div>
 
-          <SubmitButton label={messages.login.submit} />
+          <SubmitButton label={messages.login.submit} pendingLabel={locale === "am" ? "በመግባት ላይ…" : "Signing in…"} />
         </form>
 
         <div className="mt-6 flex items-center justify-center gap-2 text-sm">
@@ -172,7 +172,7 @@ export function LoginForm({
   );
 }
 
-function SubmitButton({ label }: { label: string }) {
+function SubmitButton({ label, pendingLabel }: { label: string; pendingLabel: string }) {
   const { pending } = useFormStatus();
   return (
     <button
@@ -186,7 +186,7 @@ function SubmitButton({ label }: { label: string }) {
             <circle cx="12" cy="12" r="10" stroke="currentColor" strokeOpacity=".25" strokeWidth="3" />
             <path d="M22 12a10 10 0 0 0-10-10" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
           </svg>
-          <span>Signing in…</span>
+          <span>{pendingLabel}</span>
         </>
       ) : (
         <>

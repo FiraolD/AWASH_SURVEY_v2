@@ -29,7 +29,7 @@
       "email": "ኢሜይል",
       "password": "የይለፍ ቃል",
       "submit": "ግባ",
-      "error": "ኢሜይል ወይም የይለፍ ቃል ትክክል አይደለም"
+      "error": "የተጠቃሚ ስም ወይም የይለፍ ቃል ትክክል አይደለም"
     },
     "reports": {
       "list": "ሪፖርቶች",
@@ -92,7 +92,7 @@
   "branch": "ቅርንጫፍ",
   "preferredLang": "ተመራጭ ቋንቋ",
   "initialPassword": "የመጀመሪያ የይለፍ ቃል",
-  "passwordHint": "ቢያንስ 6 ፊደሎች",
+  "passwordHint": "ቢያንስ 8 ፊደሎች",
   "status": "ሁኔታ",
   "lastLogin": "የመጨረሻ መግቢያ",
   "never": "አልገባም",

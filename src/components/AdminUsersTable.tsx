@@ -1,6 +1,7 @@
 "use client";
 
 import { unwrap } from "@/lib/action-result";
+import { formatDateTime } from "@/lib/format";
 import { useEffect, useState, useTransition } from "react";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { Button } from "@/components/ui/Button";
@@ -174,7 +175,63 @@ export function AdminUsersTable({
       </div>
 
       {/* Table */}
-      <div className="overflow-x-auto rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white shadow-[var(--shadow-sm)]">
+      {/* Phones: cards */}
+      <div className="space-y-3 md:hidden">
+        {rows.length === 0 && (
+          <div className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white px-4 py-10 text-center text-[color:var(--mut)]">
+            {tr("ምንም ተጠቃሚ አልተገኘም", "No users match these filters")}
+          </div>
+        )}
+        {rows.map((r) => {
+          const isMe = r.id === currentUserId;
+          return (
+            <div
+              key={r.id}
+              className={"rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white p-4 shadow-[var(--shadow-sm)] " + (r.isActive ? "" : "opacity-60")}
+            >
+              <div className="flex items-start gap-3">
+                <span className="flex h-10 w-10 flex-none items-center justify-center rounded-full bg-[color:var(--acc)] text-sm font-semibold text-white">
+                  {r.fullName.split(" ").map((p) => p[0]).slice(0, 2).join("").toUpperCase()}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium">{r.fullName}</span>
+                    {isMe && <span className="rounded-full bg-[color:var(--bg)] px-1.5 py-0.5 text-[10px] text-[color:var(--mut)]">{tr("እርስዎ", "you")}</span>}
+                    {roleBadge(r.role)}
+                  </div>
+                  <div className="font-mono text-xs text-[color:var(--ink-2)]">{r.username}</div>
+                  <div className="truncate font-mono text-xs text-[color:var(--mut)]">{r.email}</div>
+                  {r.phone && <div className="text-xs text-[color:var(--mut)]">{r.phone}</div>}
+                  <div className="mt-1 text-xs text-[color:var(--mut)]">
+                    {r.branchNames ? (locale === "am" ? r.branchNames.am ?? r.branchNames.en : r.branchNames.en ?? r.branchCode) : "—"}
+                    {" · "}
+                    {r.lastLoginAt ? formatDateTime(r.lastLoginAt) : tr("አልገባም", "Never")}
+                  </div>
+                </div>
+              </div>
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                <span className={"inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium " + (r.isActive ? "bg-[color:var(--success-2)] text-[color:var(--success)]" : "bg-[color:var(--bg)] text-[color:var(--mut)]")}>
+                  <span className={"h-1.5 w-1.5 rounded-full " + (r.isActive ? "bg-[color:var(--success)]" : "bg-[color:var(--mut)]")} />
+                  {r.isActive ? tr("ንቁ", "Active") : tr("ተሰናብቷል", "Inactive")}
+                </span>
+                <div className="flex items-center gap-1">
+                  <Button variant="secondary" size="sm" onClick={() => setEditing(r)}>{tr("አርትዕ", "Edit")}</Button>
+                  <Button variant="secondary" size="sm" onClick={() => setResetting(r)}>{tr("የይለፍ ቃል", "Password")}</Button>
+                  <Button variant={r.isActive ? "outline-danger" : "secondary"} size="sm" disabled={isMe && r.isActive} onClick={() => toggleActive(r)}>
+                    {r.isActive ? tr("አቁም", "Deactivate") : tr("አንቃ", "Activate")}
+                  </Button>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+        <div className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white">
+          <Pagination page={page} pageSize={pageSize} total={total} />
+        </div>
+      </div>
+
+      {/* Tablets and desktops: table */}
+      <div className="hidden overflow-x-auto md:block rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white shadow-[var(--shadow-sm)]">
         <table className="w-full text-sm">
           <thead className="bg-[color:var(--bg)] text-left text-xs uppercase tracking-wide text-[color:var(--mut)]">
             <tr>
@@ -229,7 +286,7 @@ export function AdminUsersTable({
                     {r.branchNames ? (locale === "am" ? r.branchNames.am ?? r.branchNames.en : r.branchNames.en ?? r.branchCode) : "—"}
                   </td>
                   <td className="hidden px-4 py-3 text-xs tabular-nums text-[color:var(--mut)] xl:table-cell">
-                    {r.lastLoginAt ? new Date(r.lastLoginAt).toLocaleString(locale === "am" ? "am-ET" : "en-GB", { dateStyle: "short", timeStyle: "short" }) : tr("አልገባም", "Never")}
+                    {r.lastLoginAt ? formatDateTime(r.lastLoginAt) : tr("አልገባም", "Never")}
                   </td>
                   <td className="px-4 py-3">
                     <span className={"inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium " + (r.isActive ? "bg-[color:var(--success-2)] text-[color:var(--success)]" : "bg-[color:var(--bg)] text-[color:var(--mut)]")}>

@@ -8,6 +8,12 @@ import { Field, Input, Select } from "@/components/ui/Input";
 import { Pagination } from "@/components/ui/Pagination";
 import { toast } from "@/components/ui/Toast";
 import { deletePart, setPartActive, upsertPart } from "@/server/actions/parts";
+import { unwrap } from "@/lib/action-result";
+
+function useTr() {
+  const am = usePathname()?.split("/")[1] === "am";
+  return (a: string, e: string) => (am ? a : e);
+}
 
 type Row = {
   id: string;
@@ -26,6 +32,7 @@ export function AdminPartsTable({
   const path = usePathname();
   const sp = useSearchParams();
   const [pending, start] = useTransition();
+  const tr = useTr();
 
   const [q, setQ] = useState(sp?.get("q") ?? "");
   const [active, setActive] = useState(sp?.get("active") ?? "all");
@@ -44,17 +51,25 @@ export function AdminPartsTable({
 
   const toggleActive = (row: Row) => {
     start(async () => {
-      await setPartActive(row.id, !row.isActive);
-      toast.success(row.isActive ? "Part deactivated" : "Part activated");
-      router.refresh();
+      try {
+        unwrap(await setPartActive(row.id, !row.isActive));
+        toast.success(row.isActive ? tr("እቃው ቆሟል", "Part deactivated") : tr("እቃው ነቅቷል", "Part activated"));
+        router.refresh();
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Could not update the part");
+      }
     });
   };
 
   const doDelete = (row: Row) => {
     start(async () => {
-      await deletePart(row.id);
-      toast.success("Part deactivated");
-      router.refresh();
+      try {
+        unwrap(await deletePart(row.id));
+        toast.success(tr("እቃው ቆሟል", "Part deactivated"));
+        router.refresh();
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Could not update the part");
+      }
     });
   };
 
@@ -67,14 +82,14 @@ export function AdminPartsTable({
             value={q}
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && submitFilters()}
-            placeholder="Search English or Amharic…"
+            placeholder={tr("በእንግሊዝኛ ወይም በአማርኛ ፈልግ…", "Search English or Amharic…")}
           />
           <Select value={active} onChange={(e) => setActive(e.target.value)}>
-            <option value="all">All statuses</option>
-            <option value="active">Active only</option>
-            <option value="inactive">Inactive only</option>
+            <option value="all">{tr("ሁሉም ሁኔታዎች", "All statuses")}</option>
+            <option value="active">{tr("ንቁ ብቻ", "Active only")}</option>
+            <option value="inactive">{tr("ንቁ ያልሆኑ ብቻ", "Inactive only")}</option>
           </Select>
-          <Button variant="secondary" onClick={submitFilters}>Apply filters</Button>
+          <Button variant="secondary" onClick={submitFilters}>{tr("አጣራ", "Apply filters")}</Button>
           <Button
             variant="primary"
             onClick={() => setCreating(true)}
@@ -84,21 +99,56 @@ export function AdminPartsTable({
               </svg>
             }
           >
-            Add part
+            {tr("እቃ ጨምር", "Add part")}
           </Button>
         </div>
       </div>
 
-      {/* Table */}
-      <div className="overflow-x-auto rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white shadow-[var(--shadow-sm)]">
+      {/* Phones: cards */}
+      <div className="space-y-3 md:hidden">
+        {rows.length === 0 && (
+          <div className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white px-4 py-10 text-center text-[color:var(--mut)]">
+            {tr("ከማጣሪያው ጋር የሚመሳሰል እቃ የለም።", "No parts match these filters.")}
+          </div>
+        )}
+        {rows.map((r) => (
+          <div
+            key={r.id}
+            className={"rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white p-4 shadow-[var(--shadow-sm)] " + (r.isActive ? "" : "opacity-60")}
+          >
+            <div className="font-medium">{r.en || "—"}</div>
+            <div className="font-ethiopic text-sm text-[color:var(--ink-2)]">{r.am || "—"}</div>
+            <div className="mt-1 text-xs text-[color:var(--mut)]">
+              {r.code ? <span className="mr-2 font-mono">{r.code}</span> : null}
+              {tr("ጥቅም", "Uses")}: {r.usageCount}
+            </div>
+            <div className="mt-3 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <StatusSwitch on={r.isActive} onChange={() => toggleActive(r)} label={r.isActive ? tr("አቁም", "Deactivate") : tr("አንቃ", "Activate")} />
+                <span className="text-xs text-[color:var(--mut)]">{r.isActive ? tr("ንቁ", "Active") : tr("ንቁ አይደለም", "Inactive")}</span>
+              </div>
+              <div className="flex items-center gap-1">
+                <Button variant="secondary" size="sm" onClick={() => setEditing(r)}>{tr("አርትዕ", "Edit")}</Button>
+                <Button variant="outline-danger" size="sm" onClick={() => setConfirmDelete(r)}>{tr("አቁም", "Deactivate")}</Button>
+              </div>
+            </div>
+          </div>
+        ))}
+        <div className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white">
+          <Pagination page={page} pageSize={pageSize} total={total} />
+        </div>
+      </div>
+
+      {/* Tablets and desktops: table */}
+      <div className="hidden overflow-x-auto md:block rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white shadow-[var(--shadow-sm)]">
         <table className="w-full text-sm">
           <thead className="bg-[color:var(--bg)] text-left text-xs uppercase tracking-wide text-[color:var(--mut)]">
             <tr>
-              <th className="px-4 py-3">English</th>
+              <th className="px-4 py-3">{tr("እንግሊዝኛ", "English")}</th>
               <th className="px-4 py-3">አማርኛ</th>
-              <th className="hidden px-4 py-3 md:table-cell">Code</th>
-              <th className="px-4 py-3 text-right">Uses</th>
-              <th className="px-4 py-3">Status</th>
+              <th className="hidden px-4 py-3 md:table-cell">{tr("ኮድ", "Code")}</th>
+              <th className="px-4 py-3 text-right">{tr("ጥቅም", "Uses")}</th>
+              <th className="px-4 py-3">{tr("ሁኔታ", "Status")}</th>
               <th className="w-24 px-4 py-3"></th>
             </tr>
           </thead>
@@ -106,7 +156,7 @@ export function AdminPartsTable({
             {rows.length === 0 && (
               <tr>
                 <td colSpan={6} className="px-4 py-12 text-center text-[color:var(--mut)]">
-                  No parts match these filters.
+                  {tr("ከማጣሪያው ጋር የሚመሳሰል እቃ የለም።", "No parts match these filters.")}
                 </td>
               </tr>
             )}
@@ -122,21 +172,18 @@ export function AdminPartsTable({
                 </td>
                 <td className="px-4 py-3 text-right tabular-nums">{r.usageCount}</td>
                 <td className="px-4 py-3">
-                  <span
-                    className={
-                      "inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium " +
-                      (r.isActive
-                        ? "bg-[color:var(--success-2)] text-[color:var(--success)]"
-                        : "bg-[color:var(--bg)] text-[color:var(--mut)]")
-                    }
-                  >
-                    <span className={"h-1.5 w-1.5 rounded-full " + (r.isActive ? "bg-[color:var(--success)]" : "bg-[color:var(--mut)]")} />
-                    {r.isActive ? "Active" : "Inactive"}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <StatusSwitch
+                      on={r.isActive}
+                      onChange={() => toggleActive(r)}
+                      label={r.isActive ? tr("አቁም", "Deactivate") : tr("አንቃ", "Activate")}
+                    />
+                    <span className="text-xs text-[color:var(--mut)]">{r.isActive ? tr("ንቁ", "Active") : tr("ንቁ አይደለም", "Inactive")}</span>
+                  </div>
                 </td>
                 <td className="px-4 py-3">
                   <div className="flex items-center justify-end gap-1">
-                    <Button variant="icon" size="xs" onClick={() => setEditing(r)} title="Edit">
+                    <Button variant="icon" size="xs" onClick={() => setEditing(r)} title={tr("አርትዕ", "Edit")}>
                       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                         <path d="M12 20h9M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z" />
                       </svg>
@@ -144,24 +191,8 @@ export function AdminPartsTable({
                     <Button
                       variant="icon"
                       size="xs"
-                      onClick={() => toggleActive(r)}
-                      title={r.isActive ? "Deactivate" : "Activate"}
-                    >
-                      {r.isActive ? (
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                          <path d="M18.36 6.64A9 9 0 1 1 5.64 6.64M12 2v10" />
-                        </svg>
-                      ) : (
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                          <path d="M5 12h14M12 5v14" />
-                        </svg>
-                      )}
-                    </Button>
-                    <Button
-                      variant="icon"
-                      size="xs"
                       onClick={() => setConfirmDelete(r)}
-                      title="Deactivate permanently"
+                      title={tr("አቁም", "Deactivate")}
                     >
                       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                         <path d="M3 6h18M8 6v14a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2V6M10 11v6M14 11v6" />
@@ -191,13 +222,13 @@ export function AdminPartsTable({
         open={confirmDelete !== null}
         onClose={() => setConfirmDelete(null)}
         onConfirm={() => confirmDelete && doDelete(confirmDelete)}
-        title="Deactivate this part?"
+        title={tr("ይህን እቃ ማቆም?", "Deactivate this part?")}
         message={
           confirmDelete
             ? `"${confirmDelete.en}" will be hidden from surveyor search but stays attached to existing reports. You can reactivate it any time.`
             : ""
         }
-        confirmLabel="Deactivate"
+        confirmLabel={tr("አቁም", "Deactivate")}
         danger
       />
     </>
@@ -217,6 +248,7 @@ function PartFormModal({
   const [code, setCode] = useState(initial?.code ?? "");
   const [isActive, setIsActive] = useState(initial?.isActive ?? true);
   const [saving, setSaving] = useState(false);
+  const tr = useTr();
 
   // FIX: Changed from useMemo to useEffect
   useEffect(() => {
@@ -230,19 +262,19 @@ function PartFormModal({
 
   const submit = async () => {
     if (!en.trim() || !am.trim()) {
-      toast.error("Both English and Amharic names are required");
+      toast.error(tr("የእንግሊዝኛና የአማርኛ ስሞች ያስፈልጋሉ", "Both English and Amharic names are required"));
       return;
     }
     setSaving(true);
     try {
-      await upsertPart({
+      unwrap(await upsertPart({
         id: initial?.id,
         en: en.trim(),
         am: am.trim(),
         code: code.trim(),
         isActive,
-      });
-      toast.success(initial ? "Part updated" : "Part created");
+      }));
+      toast.success(initial ? tr("እቃው ተዘምኗል", "Part updated") : tr("እቃው ተፈጥሯል", "Part created"));
       onSaved();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Something went wrong");
@@ -255,24 +287,24 @@ function PartFormModal({
     <Modal
       open={open}
       onClose={onClose}
-      title={initial ? "Edit part" : "Add a new part"}
+      title={initial ? tr("እቃ አርትዕ", "Edit part") : tr("አዲስ እቃ ጨምር", "Add a new part")}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>Cancel</Button>
+          <Button variant="secondary" onClick={onClose}>{tr("ሰርዝ", "Cancel")}</Button>
           <Button variant="primary" onClick={submit} loading={saving}>
-            {initial ? "Save changes" : "Create part"}
+            {initial ? tr("ለውጦችን አስቀምጥ", "Save changes") : tr("እቃ ፍጠር", "Create part")}
           </Button>
         </>
       }
     >
       <div className="space-y-4">
-        <Field label="English name" hint="Shown to surveyors when searching in English">
+        <Field label={tr("የእንግሊዝኛ ስም", "English name")} hint={tr("በእንግሊዝኛ ሲፈለግ ለሰርቬየሮች ይታያል", "Shown to surveyors when searching in English")}>
           <Input value={en} onChange={(e) => setEn(e.target.value)} placeholder="e.g. Front bumper" autoFocus />
         </Field>
-        <Field label="Amharic name" hint="Shown on the printed report">
+        <Field label={tr("የአማርኛ ስም", "Amharic name")} hint={tr("በታተመው ሪፖርት ላይ ይታያል", "Shown on the printed report")}>
           <Input value={am} onChange={(e) => setAm(e.target.value)} placeholder="e.g. የፊት ፓራውልት" />
         </Field>
-        <Field label="Internal code (optional)">
+        <Field label={tr("የውስጥ ኮድ (አማራጭ)", "Internal code (optional)")}>
           <Input value={code} onChange={(e) => setCode(e.target.value)} placeholder="e.g. TOY-52119-0K010" />
         </Field>
         <label className="flex items-center gap-2 text-sm">
@@ -282,9 +314,33 @@ function PartFormModal({
             onChange={(e) => setIsActive(e.target.checked)}
             className="h-4 w-4 rounded border-[color:var(--line-2)]"
           />
-          Active — visible to surveyors
+          {tr("ንቁ — ለሰርቬየሮች ይታያል", "Active — visible to surveyors")}
         </label>
       </div>
     </Modal>
+  );
+}
+
+function StatusSwitch({ on, onChange, label }: { on: boolean; onChange: () => void; label: string }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      title={label}
+      onClick={onChange}
+      className={
+        "relative inline-flex h-5 w-9 flex-none items-center rounded-full transition-colors " +
+        (on ? "bg-[color:var(--success)]" : "bg-[color:var(--line-2)]")
+      }
+    >
+      <span
+        className={
+          "inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform " +
+          (on ? "translate-x-4" : "translate-x-0.5")
+        }
+      />
+    </button>
   );
 }

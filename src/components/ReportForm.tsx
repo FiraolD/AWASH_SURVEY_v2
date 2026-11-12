@@ -37,6 +37,7 @@ import {
   saveReportHeader,
   finalizeReport,
   reopenReport,
+  deleteDraftReport,
 } from "@/server/actions/reports";
 
 type PartHit = { id: string; names: Record<string, string>; usageCount: number };
@@ -124,6 +125,7 @@ export function ReportForm({
       }).length > 0,
   );
   const [finalizeOpen, setFinalizeOpen] = useState(false);
+  const [discardOpen, setDiscardOpen] = useState(false);
   // phones/tablets show one panel at a time; on desktop (lg+) everything is visible
   const [tab, setTab] = useState<"details" | "parts" | "list">(() => (readonly ? "list" : headerOpen ? "details" : "parts"));
   const hideUnless = (t: "details" | "parts" | "list") => (!readonly && tab !== t ? "max-lg:hidden" : "");
@@ -750,6 +752,16 @@ export function ReportForm({
     setTab("details");
   };
 
+  const doDiscard = async () => {
+    try {
+      unwrap(await deleteDraftReport(report.id));
+      toast.success(tr("ረቂቁ ተሰርዟል", "Draft discarded"));
+      router.push(`/${locale}/reports`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not discard the draft");
+    }
+  };
+
   const goPreview = async () => {
     if (headerDirty && !(await saveHeaderNow())) return;
     router.push(`/${locale}/reports/${report.id}/preview`);
@@ -800,7 +812,18 @@ export function ReportForm({
 
   return (
     <div className={"space-y-4 " + (readonly ? "" : "pb-20 lg:pb-0")}>
-      {!readonly && <Steps steps={steps} />}
+      {!readonly && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Steps steps={steps} />
+          <button
+            type="button"
+            onClick={() => setDiscardOpen(true)}
+            className="rounded-md px-2 py-1 text-xs font-medium text-[color:var(--mut)] hover:bg-[color:var(--rep-2)] hover:text-[color:var(--rep)]"
+          >
+            🗑 {tr("ረቂቁን ሰርዝ", "Discard draft")}
+          </button>
+        </div>
+      )}
       {!readonly && (
         <div
           role="tablist"
@@ -1478,6 +1501,16 @@ export function ReportForm({
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={discardOpen}
+        onClose={() => setDiscardOpen(false)}
+        onConfirm={doDiscard}
+        title={tr("ረቂቁን ማጥፋት?", "Discard this draft?")}
+        message={tr("ይህ ረቂቅ እና የጨመሩት እቃዎች ሁሉ ይሰረዛሉ። ይህ ሊመለስ አይችልም።", "This draft and every part you added will be deleted. This cannot be undone.")}
+        confirmLabel={tr("ሰርዝ", "Discard")}
+        danger
+      />
 
       <Modal
         open={finalizeOpen}

@@ -16,6 +16,32 @@ export async function searchParts(q: string, limit = 40): Promise<PartHit[]> {
   return rows.rows.map((r) => ({ id: r.part_id, names: r.names, usageCount: r.usage_count }));
 }
 
+// ADDED: Fetch top used parts for the empty search state
+export async function listTopParts(limit: number = 24): Promise<PartHit[]> {
+  const rows = await db.execute<{
+    part_id: string;
+    names: Record<string, string>;
+    usage_count: number;
+  }>(sql`
+    SELECT 
+      p.id as part_id, 
+      jsonb_object_agg(pt.lang, pt.name) as names,
+      p.usage_count
+    FROM parts p
+    JOIN part_translations pt ON pt.part_id = p.id
+    WHERE p.is_active = true
+    GROUP BY p.id
+    ORDER BY p.usage_count DESC, p.created_at DESC
+    LIMIT ${limit}
+  `);
+
+  return rows.rows.map((r) => ({
+    id: r.part_id,
+    names: r.names,
+    usageCount: r.usage_count,
+  }));
+}
+
 export async function listPartsAdmin(limit = 200) {
   const rows = await db
     .select({
@@ -33,13 +59,27 @@ export async function listPartsAdmin(limit = 200) {
   return rows;
 }
 
+// Wrapped in a try/catch so a missing view does not crash the entire page
 export async function listUnmatchedCustomParts() {
-  const rows = await db.execute<{
-    en: string | null; am: string | null; times_used: number; last_used: string | null;
-  }>(sql`SELECT en, am, times_used, last_used FROM v_custom_items_unmatched LIMIT 500`);
-  return rows.rows.map((r) => ({
-    en: r.en, am: r.am, timesUsed: r.times_used, lastUsed: r.last_used,
-  }));
+  try {
+    const rows = await db.execute<{
+      en: string | null; am: string | null; times_used: number; last_used: string | null;
+    }>(sql`
+      SELECT v.en, v.am, v.times_used, v.last_used
+      FROM v_custom_items_unmatched v
+      WHERE NOT EXISTS (
+        SELECT 1 FROM part_translations pt
+        WHERE pt.name_norm = fold_text(CASE WHEN coalesce(v.en, '') <> '' THEN v.en ELSE v.am END))
+      LIMIT 500
+    `);
+    
+    return rows.rows.map((r) => ({
+      en: r.en, am: r.am, timesUsed: r.times_used, lastUsed: r.last_used,
+    }));
+  } catch (error) {
+    console.error("Failed to fetch unmatched custom parts:", error);
+    return []; 
+  }
 }
 
 export async function getPartNames(partId: string): Promise<Record<string, string>> {
@@ -48,84 +88,60 @@ export async function getPartNames(partId: string): Promise<Record<string, strin
   return Object.fromEntries(rows.map((r) => [r.lang, r.name]));
 }
 
-// replace listPartsPaged in src/server/queries/parts.ts
-
 export async function listPartsPaged(opts: {
-    q?: string;
-    active?: "all" | "active" | "inactive";
-    page?: number;
-    pageSize?: number;
-  }) {
-    const page = Math.max(1, opts.page ?? 1);
-    const pageSize = Math.min(100, Math.max(10, opts.pageSize ?? 25));
-    const offset = (page - 1) * pageSize;
-  
-    // Build WHERE clauses using the alias `p` consistently so Postgres can
-    // resolve every column against the FROM-clause entry.
-    const conds: ReturnType<typeof sql>[] = [];
-  
-    if (opts.q) {
-      const like = `%${opts.q.toLowerCase()}%`;
-      conds.push(sql`exists (
-        select 1
-        from part_translations pt
-        where pt.part_id = p.id
-          and (lower(pt.name) like ${like} or pt.name_norm like ${like})
-      )`);
-    }
-    if (opts.active === "active")   conds.push(sql`p.is_active = true`);
-    if (opts.active === "inactive") conds.push(sql`p.is_active = false`);
-  
-    const where = conds.length
-      ? sql`where ${sql.join(conds, sql` and `)}`
-      : sql``;
-  
-    const rows = await db.execute<{
-      id: string;
-      code: string | null;
-      is_active: boolean;
-      usage_count: number;
-      source: string;
-      en: string | null;
-      am: string | null;
-    }>(sql`
-      select
-        p.id, p.code, p.is_active, p.usage_count, p.source,
-        max(case when pt.lang = 'en' then pt.name end) as en,
-        max(case when pt.lang = 'am' then pt.name end) as am
-      from parts p
-      left join part_translations pt on pt.part_id = p.id
-      ${where}
-      group by p.id
-      order by p.usage_count desc, p.created_at desc
-      limit ${pageSize} offset ${offset}
-    `);
-  
-    const [{ count }] = (await db.execute<{ count: number }>(sql`
-      select count(*)::int as count
-      from parts p
-      ${where}
-    `)).rows;
-  
-    return { rows: rows.rows, total: count, page, pageSize };
-  }
+  q?: string;
+  active?: "all" | "active" | "inactive";
+  page?: number;
+  pageSize?: number;
+}) {
+  const page = Math.max(1, opts.page ?? 1);
+  const pageSize = Math.min(100, Math.max(10, opts.pageSize ?? 25));
+  const offset = (page - 1) * pageSize;
 
-/** Most-used active parts – shown as "Frequently used" while the search box is empty. */
-export async function listTopParts(limit = 12): Promise<PartHit[]> {
+  const conds: ReturnType<typeof sql>[] = [];
+
+  if (opts.q) {
+    const like = `%${opts.q.toLowerCase()}%`;
+    conds.push(sql`exists (
+      select 1
+      from part_translations pt
+      where pt.part_id = p.id
+        and (lower(pt.name) like ${like} or pt.name_norm like ${like})
+    )`);
+  }
+  if (opts.active === "active")   conds.push(sql`p.is_active = true`);
+  if (opts.active === "inactive") conds.push(sql`p.is_active = false`);
+
+  const where = conds.length
+    ? sql`where ${sql.join(conds, sql` and `)}`
+    : sql``;
+
   const rows = await db.execute<{
     id: string;
+    code: string | null;
+    is_active: boolean;
     usage_count: number;
-    names: Record<string, string> | null;
+    source: string;
+    en: string | null;
+    am: string | null;
   }>(sql`
-    select p.id, p.usage_count,
-      (select jsonb_object_agg(pt.lang, pt.name)
-         from part_translations pt where pt.part_id = p.id) as names
+    select
+      p.id, p.code, p.is_active, p.usage_count, p.source,
+      max(case when pt.lang = 'en' then pt.name end) as en,
+      max(case when pt.lang = 'am' then pt.name end) as am
     from parts p
-    where p.is_active and p.usage_count > 0
+    left join part_translations pt on pt.part_id = p.id
+    ${where}
+    group by p.id
     order by p.usage_count desc, p.created_at desc
-    limit ${limit}
+    limit ${pageSize} offset ${offset}
   `);
-  return rows.rows
-    .filter((r) => r.names && Object.keys(r.names).length > 0)
-    .map((r) => ({ id: r.id, names: r.names as Record<string, string>, usageCount: r.usage_count }));
+
+  const [{ count }] = (await db.execute<{ count: number }>(sql`
+    select count(*)::int as count
+    from parts p
+    ${where}
+  `)).rows;
+
+  return { rows: rows.rows, total: count, page, pageSize };
 }

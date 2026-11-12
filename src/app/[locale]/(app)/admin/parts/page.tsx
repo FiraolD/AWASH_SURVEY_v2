@@ -1,7 +1,8 @@
 import { requireRole } from "@/server/permissions";
-import { listPartsPaged } from "@/server/queries/parts";
+import { listPartsPaged, listUnmatchedCustomParts } from "@/server/queries/parts";
 import { AdminPartsTable } from "@/components/AdminPartsTable";
-import { requireCapability } from "@/server/permissions";
+import Link from "next/link";
+import { can, requireCapability } from "@/server/permissions";
 
 export default async function AdminPartsPage({
   params,
@@ -10,9 +11,11 @@ export default async function AdminPartsPage({
   params: Promise<{ locale: string }>;
   searchParams: Promise<{ q?: string; active?: string; page?: string; size?: string }>;
 }) {
-  await params;
-  await requireCapability("parts.view");
+  const { locale } = await params;
+  const user = await requireCapability("parts.view");
   const sp = await searchParams;
+  const tr = (am: string, en: string) => (locale === "am" ? am : en);
+  const waiting = can(user.role, "parts.edit") ? (await listUnmatchedCustomParts()).length : 0;
 
   const { rows, total, page, pageSize } = await listPartsPaged({
     q: sp.q,
@@ -25,12 +28,27 @@ export default async function AdminPartsPage({
     <section className="space-y-4">
       <header className="flex items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Parts catalogue</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">{tr("የእቃዎች ዝርዝር", "Parts catalogue")}</h1>
           <p className="text-sm text-[color:var(--mut)]">
-            {total.toLocaleString()} parts · used by surveyors when creating reports
+            {tr(`${total.toLocaleString()} እቃዎች · ሰርቬየሮች ሪፖርት ሲፈጥሩ የሚጠቀሙበት`, `${total.toLocaleString()} parts · used by surveyors when creating reports`)}
           </p>
         </div>
       </header>
+
+      {waiting > 0 && (
+        <Link
+          href={`/${locale}/admin/custom-parts`}
+          className="flex items-center justify-between gap-3 rounded-[var(--r-lg)] border border-[#fde68a] bg-[color:var(--warn-2)] px-4 py-3 text-sm text-[color:var(--warn)] hover:underline"
+        >
+          <span>
+            {tr(
+              `${waiting} በእጅ የተጻፉ እቃዎች ወደ ዝርዝሩ እንዲጨመሩ ይጠብቃሉ`,
+              `${waiting} manually typed part${waiting === 1 ? "" : "s"} waiting to be added to the catalogue`,
+            )}
+          </span>
+          <span className="font-medium">{tr("ይመልከቱ →", "Review →")}</span>
+        </Link>
+      )}
 
       <AdminPartsTable
         rows={rows.map((r) => ({

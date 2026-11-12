@@ -13,6 +13,7 @@ export default async function AuditPage({
     entity?: string;
     actor?: string;
     action?: string;
+    report?: string;
     page?: string;
   }>;
 }) {
@@ -20,10 +21,12 @@ export default async function AuditPage({
   await requireRole("admin");
   const sp = await searchParams;
   const messages = getMessages(locale);
+  const tr = (am: string, en: string) => (locale === "am" ? am : en);
 
   const { rows, total, page, pageSize } = await listAuditEntries({
     entity: sp.entity,
     actorEmail: sp.actor,
+    reportNo: sp.report,
     action: sp.action as "INSERT" | "UPDATE" | "DELETE" | undefined,
     page: sp.page ? Number(sp.page) : 1,
   });
@@ -39,19 +42,22 @@ export default async function AuditPage({
         </p>
       </header>
 
-      <form className="grid grid-cols-1 gap-3 rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white p-3 shadow-[var(--shadow-sm)] md:grid-cols-4">
+      <form className="grid grid-cols-1 gap-3 rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white p-3 shadow-[var(--shadow-sm)] sm:grid-cols-2 lg:grid-cols-5">
         <select
           name="entity"
           defaultValue={sp.entity ?? ""}
           className="rounded-[var(--r)] border border-[color:var(--line-2)] bg-white px-3 py-2 text-sm"
+          aria-label={messages.audit.filterEntity}
         >
           <option value="">{messages.audit.filterEntity}</option>
-          <option value="survey_reports">survey_reports</option>
-          <option value="report_items">report_items</option>
-          <option value="parts">parts</option>
-          <option value="part_translations">part_translations</option>
-          <option value="users">users</option>
-          <option value="branches">branches</option>
+          <option value="survey_reports">{tr("ሪፖርቶች", "Reports")}</option>
+          <option value="report_items">{tr("በሪፖርት ውስጥ ያሉ እቃዎች", "Parts in reports")}</option>
+          <option value="parts">{tr("የእቃዎች ዝርዝር", "Parts catalogue")}</option>
+          <option value="part_translations">{tr("የእቃ ስሞች", "Part names")}</option>
+          <option value="users">{tr("ተጠቃሚዎች", "Users")}</option>
+          <option value="branches">{tr("ቅርንጫፎች", "Branches")}</option>
+          <option value="sql_console">{tr("SQL ኮንሶል", "SQL console")}</option>
+          <option value="sql_migration">{tr("ማይግሬሽኖች", "Migrations")}</option>
         </select>
         <input
           name="actor"
@@ -59,15 +65,22 @@ export default async function AuditPage({
           placeholder={messages.audit.filterActor}
           className="rounded-[var(--r)] border border-[color:var(--line-2)] bg-white px-3 py-2 text-sm"
         />
+        <input
+          name="report"
+          defaultValue={sp.report ?? ""}
+          placeholder={tr("የሪፖርት ቁጥር (ለምሳሌ AHO-2026-00031)", "Report no. (e.g. AHO-2026-00031)")}
+          className="rounded-[var(--r)] border border-[color:var(--line-2)] bg-white px-3 py-2 font-mono text-sm"
+        />
         <select
           name="action"
           defaultValue={sp.action ?? ""}
           className="rounded-[var(--r)] border border-[color:var(--line-2)] bg-white px-3 py-2 text-sm"
+          aria-label={messages.audit.filterAction}
         >
           <option value="">{messages.audit.filterAction}</option>
-          <option value="INSERT">INSERT</option>
-          <option value="UPDATE">UPDATE</option>
-          <option value="DELETE">DELETE</option>
+          <option value="INSERT">{tr("ተፈጠረ", "Created")}</option>
+          <option value="UPDATE">{tr("ተስተካክሏል", "Updated")}</option>
+          <option value="DELETE">{tr("ተሰርዟል", "Deleted")}</option>
         </select>
         <button className="rounded-[var(--r)] bg-[color:var(--acc)] px-4 py-2 text-sm font-medium text-white">
           {messages.audit.recent}

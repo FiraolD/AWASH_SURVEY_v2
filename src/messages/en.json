@@ -28,7 +28,7 @@
       "email": "Email",
       "password": "Password",
       "submit": "Sign in",
-      "error": "Invalid email or password"
+      "error": "Invalid username or password"
     },
     "reports": {
       "list": "Reports",
@@ -82,7 +82,7 @@
   "edit": "Edit user",
   "resetPassword": "Reset password",
   "deactivate": "Deactivate",
-  "passwordHint": "At least 6 characters",
+  "passwordHint": "At least 8 characters",
   "activate": "Activate",
   "name": "Full name",
   "email": "Email",

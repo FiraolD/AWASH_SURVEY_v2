@@ -35,9 +35,11 @@ export default async function AdminUsersPage({
   return (
     <section className="space-y-5">
       <header>
-        <h1 className="text-2xl font-semibold tracking-tight">Users</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">{locale === "am" ? "ተጠቃሚዎች" : "Users"}</h1>
         <p className="text-sm text-[color:var(--mut)]">
-          Manage who can sign in, their role, and which branch they belong to
+          {locale === "am"
+            ? "ማን መግባት እንደሚችል፣ ሚናቸውን እና የትኛው ቅርንጫፍ እንደሚገኙ ያስተዳድሩ"
+            : "Manage who can sign in, their role, and which branch they belong to"}
         </p>
       </header>
 
