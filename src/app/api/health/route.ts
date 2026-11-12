@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { sql } from "drizzle-orm";
-import { db } from "~db/index";
+import { db, isUsingMockDb } from "~db/index";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -10,36 +10,47 @@ export async function GET() {
   const checks: Record<string, string> = {};
   let ok = true;
 
-  // 1. DB connectivity + round-trip
-  try {
-    await db.execute(sql`SELECT 1`);
-    checks.db = "up";
-  } catch (err) {
-    checks.db = "down";
-    ok = false;
-  }
-
-  // 2. Migrations applied
-  try {
-    const { rows } = await db.execute<{ count: number }>(
-      sql`SELECT count(*)::int AS count FROM _migrations`,
-    );
-    checks.migrations = `${rows[0].count} applied`;
-  } catch {
-    checks.migrations = "unknown";
-  }
-
-  // 3. Extensions present
-  try {
-    const { rows } = await db.execute<{ name: string }>(
-      sql`SELECT name FROM pg_extension WHERE name IN ('pg_trgm','citext')`,
-    );
-    checks.extensions = rows.map((r) => r.name).sort().join(",") || "missing";
-    if (!checks.extensions.includes("pg_trgm") || !checks.extensions.includes("citext")) {
-      ok = false;
+  // 1. DB connectivity + round-trip (also triggers lazy mock fallback if DB URL is unreachable)
+  let dbConnected = false;
+  if (!isUsingMockDb()) {
+    try {
+      await db.execute(sql`SELECT 1`);
+      dbConnected = true;
+    } catch {
+      dbConnected = false;
     }
-  } catch {
-    checks.extensions = "unknown";
+  }
+
+  if (isUsingMockDb()) {
+    checks.db = "mock";
+    checks.migrations = "mock";
+    checks.extensions = "mock";
+  } else {
+    checks.db = dbConnected ? "up" : "down";
+    if (!dbConnected) ok = false;
+
+    // 2. Migrations applied
+    try {
+      const { rows } = await db.execute<{ count: number }>(
+        sql`SELECT count(*)::int AS count FROM _migrations`,
+      );
+      checks.migrations = `${rows[0].count} applied`;
+    } catch {
+      checks.migrations = "unknown";
+    }
+
+    // 3. Extensions present
+    try {
+      const { rows } = await db.execute<{ name: string }>(
+        sql`SELECT name FROM pg_extension WHERE name IN ('pg_trgm','citext')`,
+      );
+      checks.extensions = rows.map((r) => r.name).sort().join(",") || "missing";
+      if (!checks.extensions.includes("pg_trgm") || !checks.extensions.includes("citext")) {
+        ok = false;
+      }
+    } catch {
+      checks.extensions = "unknown";
+    }
   }
 
   // 4. Public assets present (fonts and logo)

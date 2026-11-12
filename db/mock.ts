@@ -1,0 +1,1344 @@
+import { getTableName, type SQL } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
+import type { NodePgDatabase } from "drizzle-orm/node-postgres";
+import bcrypt from "bcryptjs";
+import { randomUUID } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import * as XLSX from "xlsx";
+import * as schema from "./schema";
+import { BRANCHES } from "./seed/branches.data";
+import { SAMPLE_PARTS } from "./seed/parts.sample";
+
+type Row = Record<string, any>;
+
+interface MockStore {
+  languages: Row[];
+  branches: Row[];
+  users: Row[];
+  parts: Row[];
+  part_translations: Row[];
+  report_counters: Row[];
+  survey_reports: Row[];
+  report_items: Row[];
+  audit_log: Row[];
+  seq: {
+    branchId: number;
+    translationId: number;
+    auditId: number;
+  };
+}
+
+const dialect = new PgDialect();
+
+const TABLE_MAP: Record<string, any> = {
+  languages: schema.languages,
+  branches: schema.branches,
+  users: schema.users,
+  parts: schema.parts,
+  part_translations: schema.partTranslations,
+  report_counters: schema.reportCounters,
+  survey_reports: schema.surveyReports,
+  report_items: schema.reportItems,
+  audit_log: schema.auditLog,
+};
+
+const COL_TO_JS: Record<string, Record<string, string>> = {};
+for (const [tableName, tableObj] of Object.entries(TABLE_MAP)) {
+  COL_TO_JS[tableName] = {};
+  for (const [jsKey, val] of Object.entries(tableObj)) {
+    if (val && typeof (val as any).name === "string") {
+      COL_TO_JS[tableName][(val as any).name] = jsKey;
+    }
+  }
+}
+
+function resolveTableName(table: any): string {
+  try {
+    return getTableName(table);
+  } catch {
+    return "";
+  }
+}
+
+function isTableObj(val: unknown): boolean {
+  if (!val || typeof val !== "object") return false;
+  return Boolean((val as any)[Symbol.for("drizzle:Name")] || resolveTableName(val as any));
+}
+
+function isColumnObj(val: unknown): boolean {
+  return Boolean(val && typeof val === "object" && typeof (val as any).name === "string" && (val as any).table);
+}
+
+function loadInitialParts(): Array<{ en: string; am: string }> {
+  const candidates = [
+    join(process.cwd(), "db", "seed", "Parts.xlsx"),
+    join(process.cwd(), "db", "seed", "parts.xlsx"),
+  ];
+  for (const filePath of candidates) {
+    if (!existsSync(filePath)) continue;
+    try {
+      const wb = XLSX.read(readFileSync(filePath));
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      const raw = XLSX.utils.sheet_to_json<unknown[]>(ws, {
+        header: 1,
+        blankrows: false,
+      });
+      const rows: Array<{ en: string; am: string }> = [];
+      const seen = new Set<string>();
+      for (const r of raw) {
+        if (!Array.isArray(r)) continue;
+        const en = String(r[0] ?? "").trim();
+        const am = String(r[1] ?? "").trim();
+        if (!en && !am) continue;
+        if (/to be repaired/i.test(en)) continue;
+        const key = `${en.toLowerCase()}::${am}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        rows.push({ en, am });
+      }
+      if (rows.length > 0) return rows;
+    } catch {
+      // Fall back to sample parts if spreadsheet parsing fails
+    }
+  }
+  return SAMPLE_PARTS;
+}
+
+function createInitialStore(): MockStore {
+  const now = new Date();
+  const today = now.toISOString().slice(0, 10);
+
+  const branches: Row[] = [
+    {
+      id: 1,
+      code: "HQ",
+      names: { en: "Awash Head Office", am: "አዋሽ ዋና መሥሪያ ቤት" },
+      isActive: true,
+      createdAt: now,
+    },
+    ...BRANCHES.map((b, idx) => ({
+      id: idx + 2,
+      code: b.code,
+      names: { en: b.en, am: b.am },
+      isActive: true,
+      createdAt: now,
+    })),
+  ];
+
+  const adminId = "00000000-0000-4000-8000-000000000001";
+  const passwordHash = bcrypt.hashSync("Insurance123", 10);
+
+  const users: Row[] = [
+    {
+      id: adminId,
+      username: "admin",
+      email: "admin@awash.example",
+      passwordHash,
+      fullName: "System Admin",
+      phone: null,
+      role: "admin",
+      branchId: 1,
+      preferredLang: "am",
+      isActive: true,
+      mustChangePassword: false,
+      lastLoginAt: null,
+      createdAt: now,
+    },
+  ];
+
+  const seedParts = loadInitialParts();
+  const parts: Row[] = [];
+  const part_translations: Row[] = [];
+  let translationId = 1;
+
+  for (const p of seedParts) {
+    const partId = randomUUID();
+    parts.push({
+      id: partId,
+      code: null,
+      source: "excel_import",
+      isActive: true,
+      usageCount: 0,
+      searchText: `${p.en} ${p.am}`.trim().toLowerCase(),
+      createdBy: adminId,
+      createdAt: now,
+      updatedAt: now,
+    });
+    if (p.en) {
+      part_translations.push({
+        id: translationId++,
+        partId,
+        lang: "en",
+        name: p.en,
+        nameNorm: p.en.toLowerCase(),
+      });
+    }
+    if (p.am) {
+      part_translations.push({
+        id: translationId++,
+        partId,
+        lang: "am",
+        name: p.am,
+        nameNorm: p.am.toLowerCase(),
+      });
+    }
+  }
+
+  // Seed one sample finalized report so list, preview, PDF, and audit log have initial data
+  const sampleReportId = "10000000-0000-4000-8000-000000000001";
+  const year = now.getFullYear();
+  const p1 = parts[0];
+  const p2 = parts[4] ?? parts[0];
+  if (p1) p1.usageCount = 1;
+  if (p2) p2.usageCount = 1;
+
+  const p1Names = {
+    en: part_translations.find((t) => t.partId === p1?.id && t.lang === "en")?.name ?? "Front bumper",
+    am: part_translations.find((t) => t.partId === p1?.id && t.lang === "am")?.name ?? "የፊት ፓራውልት",
+  };
+  const p2Names = {
+    en: part_translations.find((t) => t.partId === p2?.id && t.lang === "en")?.name ?? "Hood",
+    am: part_translations.find((t) => t.partId === p2?.id && t.lang === "am")?.name ?? "ኮፈን",
+  };
+
+  const survey_reports: Row[] = [
+    {
+      id: sampleReportId,
+      reportNo: `HQ-${year}-0001`,
+      claimRef: "CLM-2026-0142",
+      status: "finalized",
+      branchId: 1,
+      surveyorId: adminId,
+      coverage: "comprehensive",
+      reportDate: today,
+      vehicleType: "Automobile",
+      plateNo: "AA-2-B12345",
+      manufactureYear: 2021,
+      engineNo: "2TR-849201",
+      chassisNo: "JTMHV05J804123456",
+      model: "Toyota Corolla",
+      printLang: "am",
+      remarks: null,
+      revisionOf: null,
+      revisionNo: 0,
+      finalizedAt: now,
+      finalizedBy: adminId,
+      voidReason: null,
+      createdAt: now,
+      updatedAt: now,
+    },
+  ];
+
+  const report_items: Row[] = [
+    {
+      id: randomUUID(),
+      reportId: sampleReportId,
+      action: "replace",
+      position: 1,
+      partId: p1?.id ?? null,
+      names: p1Names,
+      isRecovery: true,
+      condition: "new",
+      origin: "genuine",
+      quantity: 1,
+      remark: null,
+      createdAt: now,
+    },
+    {
+      id: randomUUID(),
+      reportId: sampleReportId,
+      action: "repair",
+      position: 1,
+      partId: p2?.id ?? null,
+      names: p2Names,
+      isRecovery: false,
+      condition: null,
+      origin: null,
+      quantity: 1,
+      remark: null,
+      createdAt: now,
+    },
+  ];
+
+  const audit_log: Row[] = [
+    {
+      id: 1,
+      at: now,
+      actorId: adminId,
+      actorEmail: "admin@awash.example",
+      entity: "survey_reports",
+      entityId: sampleReportId,
+      action: "INSERT",
+      changes: { ...survey_reports[0] },
+      diff: null,
+      rowPk: { id: sampleReportId },
+      requestId: null,
+    },
+  ];
+
+  return {
+    languages: [
+      { code: "am", name: "Amharic", nativeName: "አማርኛ", isActive: true, sortOrder: 0 },
+      { code: "en", name: "English", nativeName: "English", isActive: true, sortOrder: 1 },
+      { code: "om", name: "Afaan Oromoo", nativeName: "Afaan Oromoo", isActive: true, sortOrder: 2 },
+    ],
+    branches,
+    users,
+    parts,
+    part_translations,
+    report_counters: [{ branchId: 1, year, lastNo: 1 }],
+    survey_reports,
+    report_items,
+    audit_log,
+    seq: {
+      branchId: branches.length + 1,
+      translationId,
+      auditId: 2,
+    },
+  };
+}
+
+function getStore(): MockStore {
+  const g = globalThis as unknown as { __awashMockStore?: MockStore };
+  if (!g.__awashMockStore) {
+    g.__awashMockStore = createInitialStore();
+  }
+  return g.__awashMockStore;
+}
+
+function getRowsForTable(store: MockStore, tableName: string): Row[] {
+  return (store as any)[tableName] ?? [];
+}
+
+function getColValue(ctx: Record<string, Row | null>, tableName: string, colName: string): any {
+  const row = ctx[tableName];
+  if (!row) return undefined;
+  const jsKey = COL_TO_JS[tableName]?.[colName] ?? colName;
+  return row[jsKey];
+}
+
+function splitTopLevel(expr: string, keyword: "and" | "or"): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let inSingle = false;
+  let inDouble = false;
+  let start = 0;
+  const target = ` ${keyword} `;
+
+  for (let i = 0; i < expr.length; i++) {
+    const ch = expr[i];
+    if (ch === "'" && !inDouble) inSingle = !inSingle;
+    else if (ch === '"' && !inSingle) inDouble = !inDouble;
+    else if (!inSingle && !inDouble) {
+      if (ch === "(") depth++;
+      else if (ch === ")") depth--;
+      else if (
+        depth === 0 &&
+        expr.slice(i, i + target.length).toLowerCase() === target
+      ) {
+        parts.push(expr.slice(start, i).trim());
+        start = i + target.length;
+        i += target.length - 1;
+      }
+    }
+  }
+  parts.push(expr.slice(start).trim());
+  return parts;
+}
+
+function stripOuterParens(expr: string): string {
+  let s = expr.trim();
+  while (s.startsWith("(") && s.endsWith(")")) {
+    let depth = 0;
+    let wrapsAll = true;
+    let inSingle = false;
+    let inDouble = false;
+    for (let i = 0; i < s.length; i++) {
+      const ch = s[i];
+      if (ch === "'" && !inDouble) inSingle = !inSingle;
+      else if (ch === '"' && !inSingle) inDouble = !inDouble;
+      else if (!inSingle && !inDouble) {
+        if (ch === "(") depth++;
+        else if (ch === ")") depth--;
+        if (depth === 0 && i < s.length - 1) {
+          wrapsAll = false;
+          break;
+        }
+      }
+    }
+    if (wrapsAll) s = s.slice(1, -1).trim();
+    else break;
+  }
+  return s;
+}
+
+function evalPredicate(
+  rawSql: string,
+  params: unknown[],
+  ctx: Record<string, Row | null>,
+): boolean {
+  const expr = stripOuterParens(rawSql);
+  if (!expr || expr === "true") return true;
+  if (expr === "false" || expr === "1 = 0") return false;
+
+  const orParts = splitTopLevel(expr, "or");
+  if (orParts.length > 1) {
+    return orParts.some((p) => evalPredicate(p, params, ctx));
+  }
+
+  const andParts = splitTopLevel(expr, "and");
+  if (andParts.length > 1) {
+    return andParts.every((p) => evalPredicate(p, params, ctx));
+  }
+
+  // "table"."col" = "other_table"."other_col"
+  const joinMatch = expr.match(/^"([^"]+)"\."([^"]+)"\s*=\s*"([^"]+)"\."([^"]+)"$/);
+  if (joinMatch) {
+    const [, t1, c1, t2, c2] = joinMatch;
+    return getColValue(ctx, t1, c1) === getColValue(ctx, t2, c2);
+  }
+
+  // "table"."col" = $1
+  const eqParamMatch = expr.match(/^"([^"]+)"\."([^"]+)"\s*=\s*\$(\d+)$/);
+  if (eqParamMatch) {
+    const [, t, c, idx] = eqParamMatch;
+    return getColValue(ctx, t, c) === params[Number(idx) - 1];
+  }
+
+  // "table"."col" = true / false / 'lit' / num
+  const eqLitMatch = expr.match(/^"([^"]+)"\."([^"]+)"\s*=\s*(true|false|'[^']*'|-?\d+)$/i);
+  if (eqLitMatch) {
+    const [, t, c, rawVal] = eqLitMatch;
+    let val: any = rawVal;
+    if (rawVal.toLowerCase() === "true") val = true;
+    else if (rawVal.toLowerCase() === "false") val = false;
+    else if (rawVal.startsWith("'")) val = rawVal.slice(1, -1);
+    else val = Number(rawVal);
+    return getColValue(ctx, t, c) === val;
+  }
+
+  // "table"."col" is null / is not null
+  const nullMatch = expr.match(/^"([^"]+)"\."([^"]+)"\s+is\s+(not\s+)?null$/i);
+  if (nullMatch) {
+    const [, t, c, notKw] = nullMatch;
+    const v = getColValue(ctx, t, c);
+    return notKw ? v != null : v == null;
+  }
+
+  // "table"."col" in ($1, $2, ...)
+  const inMatch = expr.match(/^"([^"]+)"\."([^"]+)"\s+in\s*\(([^)]+)\)$/i);
+  if (inMatch) {
+    const [, t, c, listStr] = inMatch;
+    const cur = getColValue(ctx, t, c);
+    const vals = listStr.split(",").map((tok) => {
+      const m = tok.trim().match(/^\$(\d+)$/);
+      if (m) return params[Number(m[1]) - 1];
+      const s = tok.trim();
+      return s.startsWith("'") ? s.slice(1, -1) : s;
+    });
+    return vals.includes(cur);
+  }
+
+  return true;
+}
+
+function compareValues(a: any, b: any, descOrder: boolean): number {
+  if (a === b) return 0;
+  if (a == null) return descOrder ? 1 : -1;
+  if (b == null) return descOrder ? -1 : 1;
+  const av = a instanceof Date ? a.getTime() : a;
+  const bv = b instanceof Date ? b.getTime() : b;
+  const cmp = av < bv ? -1 : av > bv ? 1 : 0;
+  return descOrder ? -cmp : cmp;
+}
+
+interface ActorContext {
+  id: string | null;
+  email: string | null;
+}
+
+function recordAudit(
+  store: MockStore,
+  actor: ActorContext,
+  entity: string,
+  entityId: string,
+  action: "INSERT" | "UPDATE" | "DELETE",
+  oldRow: Row | null,
+  newRow: Row | null,
+) {
+  const tracked = ["parts", "part_translations", "survey_reports", "report_items", "users", "branches"];
+  if (!tracked.includes(entity)) return;
+
+  const sanitize = (r: Row | null) => {
+    if (!r) return null;
+    const copy = { ...r };
+    if (entity === "users") delete copy.passwordHash;
+    delete copy.updatedAt;
+    delete copy.searchText;
+    return copy;
+  };
+
+  const sOld = sanitize(oldRow);
+  const sNew = sanitize(newRow);
+
+  let diff: Record<string, { from: unknown; to: unknown }> | null = null;
+  if (action === "UPDATE" && sOld && sNew) {
+    diff = {};
+    for (const k of new Set([...Object.keys(sOld), ...Object.keys(sNew)])) {
+      const a = JSON.stringify(sOld[k] ?? null);
+      const b = JSON.stringify(sNew[k] ?? null);
+      if (a !== b) {
+        diff[k] = { from: sOld[k] ?? null, to: sNew[k] ?? null };
+      }
+    }
+    if (Object.keys(diff).length === 0) return;
+  }
+
+  store.audit_log.push({
+    id: store.seq.auditId++,
+    at: new Date(),
+    actorId: actor.id,
+    actorEmail: actor.email,
+    entity,
+    entityId,
+    action,
+    changes: action === "UPDATE" ? { old: sOld, new: sNew } : (sNew ?? sOld),
+    diff,
+    rowPk: { id: entityId },
+    requestId: null,
+  });
+}
+
+function createDbInstance(store: MockStore, actor: ActorContext) {
+  const api: any = {
+    select(fields?: Record<string, any>) {
+      const state: {
+        fromTable?: any;
+        joins: Array<{ table: any; on: any }>;
+        whereExpr?: any;
+        groupByCols: any[];
+        orderByExprs: any[];
+        limitNum?: number;
+      } = { joins: [], groupByCols: [], orderByExprs: [] };
+
+      const builder: any = {
+        from(table: any) {
+          state.fromTable = table;
+          return builder;
+        },
+        leftJoin(table: any, on: any) {
+          state.joins.push({ table, on });
+          return builder;
+        },
+        innerJoin(table: any, on: any) {
+          state.joins.push({ table, on });
+          return builder;
+        },
+        where(expr: any) {
+          state.whereExpr = expr;
+          return builder;
+        },
+        groupBy(...cols: any[]) {
+          state.groupByCols.push(...cols);
+          return builder;
+        },
+        orderBy(...exprs: any[]) {
+          state.orderByExprs.push(...exprs);
+          return builder;
+        },
+        limit(n: number) {
+          state.limitNum = n;
+          return builder;
+        },
+        async execute() {
+          const primaryName = resolveTableName(state.fromTable);
+          const primaryRows = getRowsForTable(store, primaryName);
+
+          // Build contexts with joins
+          let contexts: Array<Record<string, Row | null>> = primaryRows.map((r) => ({
+            [primaryName]: r,
+          }));
+
+          for (const j of state.joins) {
+            const jName = resolveTableName(j.table);
+            const jRows = getRowsForTable(store, jName);
+            const onQuery = j.on ? dialect.sqlToQuery(j.on.getSQL ? j.on.getSQL() : j.on) : null;
+            const expanded: Array<Record<string, Row | null>> = [];
+
+            for (const ctx of contexts) {
+              const matches = jRows.filter((jr) => {
+                if (!onQuery) return true;
+                return evalPredicate(onQuery.sql, onQuery.params, { ...ctx, [jName]: jr });
+              });
+              if (matches.length === 0) {
+                expanded.push({ ...ctx, [jName]: null });
+              } else {
+                for (const m of matches) {
+                  expanded.push({ ...ctx, [jName]: m });
+                }
+              }
+            }
+            contexts = expanded;
+          }
+
+          if (state.whereExpr) {
+            const wq = dialect.sqlToQuery(
+              state.whereExpr.getSQL ? state.whereExpr.getSQL() : state.whereExpr,
+            );
+            contexts = contexts.filter((ctx) => evalPredicate(wq.sql, wq.params, ctx));
+          }
+
+          // Special aggregate: nextPos (coalesce(max(position), 0) + 1)
+          if (fields && "nextPos" in fields && state.groupByCols.length === 0) {
+            let maxPos = 0;
+            for (const ctx of contexts) {
+              const pos = Number(ctx[primaryName]?.position ?? 0);
+              if (pos > maxPos) maxPos = pos;
+            }
+            return [{ nextPos: maxPos + 1 }];
+          }
+
+          // Special aggregate: listPartsAdmin with groupBy(parts.id)
+          if (state.groupByCols.length > 0 && primaryName === "parts") {
+            const grouped = new Map<string, { part: Row; translations: Row[] }>();
+            for (const ctx of contexts) {
+              const p = ctx.parts;
+              if (!p) continue;
+              let entry = grouped.get(p.id);
+              if (!entry) {
+                entry = { part: p, translations: [] };
+                grouped.set(p.id, entry);
+              }
+              if (ctx.part_translations) entry.translations.push(ctx.part_translations);
+            }
+            let out = Array.from(grouped.values()).map(({ part, translations }) => ({
+              id: part.id,
+              usageCount: part.usageCount,
+              source: part.source,
+              en: translations.find((t) => t.lang === "en")?.name ?? null,
+              am: translations.find((t) => t.lang === "am")?.name ?? null,
+            }));
+            out.sort((a, b) => b.usageCount - a.usageCount);
+            if (typeof state.limitNum === "number") out = out.slice(0, state.limitNum);
+            return out;
+          }
+
+          // Order contexts
+          if (state.orderByExprs.length > 0) {
+            const specs = state.orderByExprs.map((ex) => {
+              const q = dialect.sqlToQuery(ex.getSQL ? ex.getSQL() : ex);
+              const descOrder = /\bdesc$/i.test(q.sql.trim());
+              const m = q.sql.match(/"([^"]+)"\."([^"]+)"/);
+              return {
+                tableName: m?.[1] ?? primaryName,
+                colName: m?.[2] ?? "",
+                descOrder,
+              };
+            });
+
+            contexts.sort((ca, cb) => {
+              for (const s of specs) {
+                const va = getColValue(ca, s.tableName, s.colName);
+                const vb = getColValue(cb, s.tableName, s.colName);
+                const c = compareValues(va, vb, s.descOrder);
+                if (c !== 0) return c;
+              }
+              return 0;
+            });
+          }
+
+          if (typeof state.limitNum === "number") {
+            contexts = contexts.slice(0, state.limitNum);
+          }
+
+          // Project fields
+          return contexts.map((ctx) => {
+            if (!fields) return { ...(ctx[primaryName] ?? {}) };
+            const out: Row = {};
+            for (const [alias, sel] of Object.entries(fields)) {
+              if (isTableObj(sel)) {
+                const tName = resolveTableName(sel);
+                out[alias] = ctx[tName] ? { ...ctx[tName] } : null;
+              } else if (isColumnObj(sel)) {
+                const tName = resolveTableName((sel as any).table);
+                out[alias] = getColValue(ctx, tName, (sel as any).name) ?? null;
+              }
+            }
+            return out;
+          });
+        },
+        then(resolve: any, reject: any) {
+          return builder.execute().then(resolve, reject);
+        },
+      };
+
+      return builder;
+    },
+
+    insert(table: any) {
+      const tableName = resolveTableName(table);
+      let rowsToInsert: Row[] = [];
+      let conflictOpts: { target?: any; set?: Record<string, any> } | null = null;
+      let doNothing = false;
+      let returningFields: Record<string, any> | true | null = null;
+
+      const builder: any = {
+        values(vals: Row | Row[]) {
+          rowsToInsert = Array.isArray(vals) ? vals : [vals];
+          return builder;
+        },
+        onConflictDoNothing() {
+          doNothing = true;
+          return builder;
+        },
+        onConflictDoUpdate(opts: { target?: any; set?: Record<string, any> }) {
+          conflictOpts = opts;
+          return builder;
+        },
+        returning(fields?: Record<string, any>) {
+          returningFields = fields ?? true;
+          return builder;
+        },
+        async execute() {
+          const tableRows = getRowsForTable(store, tableName);
+          const now = new Date();
+          const insertedOrUpdated: Row[] = [];
+
+          for (const raw of rowsToInsert) {
+            const row = { ...raw };
+
+            // Check conflicts
+            let conflictRow: Row | undefined;
+            if (tableName === "part_translations" && row.partId && row.lang) {
+              conflictRow = tableRows.find(
+                (r) => r.partId === row.partId && r.lang === row.lang,
+              );
+            } else if (tableName === "branches" && row.code) {
+              conflictRow = tableRows.find((r) => r.code === row.code);
+            } else if (tableName === "languages" && row.code) {
+              conflictRow = tableRows.find((r) => r.code === row.code);
+            } else if (tableName === "users" && (row.username || row.email)) {
+              conflictRow = tableRows.find(
+                (r) => r.username === row.username || r.email === row.email,
+              );
+            }
+
+            if (conflictRow) {
+              if (doNothing) continue;
+              if (conflictOpts?.set) {
+                const oldCopy = { ...conflictRow };
+                for (const [k, v] of Object.entries(conflictOpts.set)) {
+                  if (v && typeof v === "object" && "queryChunks" in v) {
+                    conflictRow[k] = row[k] ?? conflictRow[k];
+                  } else {
+                    conflictRow[k] = v;
+                  }
+                }
+                if (tableName === "part_translations" && conflictRow.name) {
+                  conflictRow.nameNorm = String(conflictRow.name).toLowerCase();
+                }
+                recordAudit(
+                  store,
+                  actor,
+                  tableName,
+                  String(conflictRow.id ?? conflictRow.code ?? ""),
+                  "UPDATE",
+                  oldCopy,
+                  conflictRow,
+                );
+                insertedOrUpdated.push(conflictRow);
+                continue;
+              }
+            }
+
+            // Defaults per table
+            if (tableName === "branches") {
+              row.id = row.id ?? store.seq.branchId++;
+              row.isActive = row.isActive ?? true;
+              row.createdAt = row.createdAt ?? now;
+            } else if (tableName === "part_translations") {
+              row.id = row.id ?? store.seq.translationId++;
+              row.nameNorm = String(row.name ?? "").toLowerCase();
+            } else if (tableName === "audit_log") {
+              row.id = row.id ?? store.seq.auditId++;
+              row.at = row.at ?? now;
+              row.actorId = row.actorId ?? actor.id;
+              row.actorEmail = row.actorEmail ?? actor.email;
+            } else if (tableName === "parts") {
+              row.id = row.id ?? randomUUID();
+              row.source = row.source ?? "admin";
+              row.isActive = row.isActive ?? true;
+              row.usageCount = row.usageCount ?? 0;
+              row.searchText = row.searchText ?? "";
+              row.createdAt = row.createdAt ?? now;
+              row.updatedAt = row.updatedAt ?? now;
+            } else if (tableName === "survey_reports") {
+              row.id = row.id ?? randomUUID();
+              row.status = row.status ?? "draft";
+              row.reportNo = row.reportNo ?? null;
+              row.claimRef = row.claimRef ?? null;
+              row.coverage = row.coverage ?? null;
+              row.reportDate = row.reportDate ?? now.toISOString().slice(0, 10);
+              row.vehicleType = row.vehicleType ?? null;
+              row.plateNo = row.plateNo ?? null;
+              row.manufactureYear = row.manufactureYear ?? null;
+              row.engineNo = row.engineNo ?? null;
+              row.chassisNo = row.chassisNo ?? null;
+              row.model = row.model ?? null;
+              row.printLang = row.printLang ?? "am";
+              row.remarks = row.remarks ?? null;
+              row.revisionOf = row.revisionOf ?? null;
+              row.revisionNo = row.revisionNo ?? 0;
+              row.finalizedAt = row.finalizedAt ?? null;
+              row.finalizedBy = row.finalizedBy ?? null;
+              row.voidReason = row.voidReason ?? null;
+              row.createdAt = row.createdAt ?? now;
+              row.updatedAt = row.updatedAt ?? now;
+            } else if (tableName === "report_items") {
+              row.id = row.id ?? randomUUID();
+              row.partId = row.partId ?? null;
+              row.isRecovery = row.isRecovery ?? false;
+              row.condition = row.condition ?? null;
+              row.origin = row.origin ?? null;
+              row.quantity = row.quantity ?? 1;
+              row.remark = row.remark ?? null;
+              row.createdAt = row.createdAt ?? now;
+            } else if (tableName === "users") {
+              row.id = row.id ?? randomUUID();
+              row.phone = row.phone ?? null;
+              row.role = row.role ?? "surveyor";
+              row.preferredLang = row.preferredLang ?? "am";
+              row.isActive = row.isActive ?? true;
+              row.mustChangePassword = row.mustChangePassword ?? false;
+              row.lastLoginAt = row.lastLoginAt ?? null;
+              row.createdAt = row.createdAt ?? now;
+            }
+
+            tableRows.push(row);
+            recordAudit(
+              store,
+              actor,
+              tableName,
+              String(row.id ?? row.code ?? ""),
+              "INSERT",
+              null,
+              row,
+            );
+            insertedOrUpdated.push(row);
+          }
+
+          if (!returningFields) return [];
+          if (returningFields === true) return insertedOrUpdated.map((r) => ({ ...r }));
+          return insertedOrUpdated.map((r) => {
+            const proj: Row = {};
+            for (const [alias, col] of Object.entries(returningFields as Record<string, any>)) {
+              const colName = col?.name;
+              const jsKey = COL_TO_JS[tableName]?.[colName] ?? colName ?? alias;
+              proj[alias] = r[jsKey];
+            }
+            return proj;
+          });
+        },
+        then(resolve: any, reject: any) {
+          return builder.execute().then(resolve, reject);
+        },
+      };
+
+      return builder;
+    },
+
+    update(table: any) {
+      const tableName = resolveTableName(table);
+      let patch: Record<string, any> = {};
+      let whereExpr: any = null;
+
+      const builder: any = {
+        set(vals: Record<string, any>) {
+          patch = vals;
+          return builder;
+        },
+        where(expr: any) {
+          whereExpr = expr;
+          return builder;
+        },
+        async execute() {
+          const tableRows = getRowsForTable(store, tableName);
+          const wq = whereExpr
+            ? dialect.sqlToQuery(whereExpr.getSQL ? whereExpr.getSQL() : whereExpr)
+            : null;
+          const now = new Date();
+
+          for (const row of tableRows) {
+            if (wq && !evalPredicate(wq.sql, wq.params, { [tableName]: row })) continue;
+            const oldCopy = { ...row };
+            for (const [k, v] of Object.entries(patch)) {
+              if (v !== undefined) row[k] = v;
+            }
+            if ("updatedAt" in row) row.updatedAt = now;
+            recordAudit(
+              store,
+              actor,
+              tableName,
+              String(row.id ?? row.code ?? ""),
+              "UPDATE",
+              oldCopy,
+              row,
+            );
+          }
+          return [];
+        },
+        then(resolve: any, reject: any) {
+          return builder.execute().then(resolve, reject);
+        },
+      };
+
+      return builder;
+    },
+
+    delete(table: any) {
+      const tableName = resolveTableName(table);
+      let whereExpr: any = null;
+
+      const builder: any = {
+        where(expr: any) {
+          whereExpr = expr;
+          return builder;
+        },
+        async execute() {
+          const tableRows = getRowsForTable(store, tableName);
+          const wq = whereExpr
+            ? dialect.sqlToQuery(whereExpr.getSQL ? whereExpr.getSQL() : whereExpr)
+            : null;
+
+          const kept: Row[] = [];
+          for (const row of tableRows) {
+            const match = !wq || evalPredicate(wq.sql, wq.params, { [tableName]: row });
+            if (match) {
+              recordAudit(
+                store,
+                actor,
+                tableName,
+                String(row.id ?? row.code ?? ""),
+                "DELETE",
+                row,
+                null,
+              );
+            } else {
+              kept.push(row);
+            }
+          }
+          (store as any)[tableName] = kept;
+          return [];
+        },
+        then(resolve: any, reject: any) {
+          return builder.execute().then(resolve, reject);
+        },
+      };
+
+      return builder;
+    },
+
+    async transaction<T>(fn: (tx: any) => Promise<T>): Promise<T> {
+      const txActor: ActorContext = { id: actor.id, email: actor.email };
+      const tx = createDbInstance(store, txActor);
+      return fn(tx);
+    },
+
+    async execute(sqlExpr: SQL) {
+      const { sql: rawSql, params } = dialect.sqlToQuery(sqlExpr);
+      const qLower = rawSql.trim().toLowerCase();
+
+      // 1. Audit context set_config
+      if (qLower.includes("set_config('app.user_id'")) {
+        actor.id = params[0] ? String(params[0]) : null;
+        return { rows: [] };
+      }
+      if (qLower.includes("set_config('app.user_email'")) {
+        actor.email = params[0] ? String(params[0]) : null;
+        return { rows: [] };
+      }
+
+      // 2. Finalize report stored procedure
+      if (qLower.includes("finalize_report(")) {
+        const reportId = String(params[0]);
+        const userId = String(params[1]);
+        const report = store.survey_reports.find((r) => r.id === reportId);
+        if (!report) throw new Error("Report not found");
+        if (report.status !== "draft") throw new Error("Report is not draft");
+
+        const now = new Date();
+        if (!report.reportNo) {
+          const year = now.getFullYear();
+          const branch = store.branches.find((b) => b.id === report.branchId);
+          const branchCode = branch?.code ?? "HQ";
+          let counter = store.report_counters.find(
+            (c) => c.branchId === report.branchId && c.year === year,
+          );
+          if (!counter) {
+            counter = { branchId: report.branchId, year, lastNo: 0 };
+            store.report_counters.push(counter);
+          }
+          counter.lastNo += 1;
+          report.reportNo = `${branchCode}-${year}-${String(counter.lastNo).padStart(4, "0")}`;
+        }
+
+        const oldCopy = { ...report };
+        report.status = "finalized";
+        report.finalizedAt = now;
+        report.finalizedBy = userId;
+        report.updatedAt = now;
+        recordAudit(store, actor, "survey_reports", report.id, "UPDATE", oldCopy, report);
+
+        // Increment usage count for referenced parts
+        const usedPartIds = new Set(
+          store.report_items
+            .filter((it) => it.reportId === reportId && it.partId)
+            .map((it) => it.partId as string),
+        );
+        for (const pid of usedPartIds) {
+          const p = store.parts.find((x) => x.id === pid);
+          if (p) p.usageCount += 1;
+        }
+        return { rows: [] };
+      }
+
+      // 3. search_parts(q, limit)
+      if (qLower.includes("from search_parts(")) {
+        const query = String(params[0] ?? "").trim().toLowerCase();
+        const limit = Math.min(100, Number(params[1] ?? 40));
+        if (!query) return { rows: [] };
+
+        const tokens = query.split(/\s+/).filter(Boolean);
+        const matches: Array<{ part_id: string; names: Record<string, string>; usage_count: number; score: number }> = [];
+
+        for (const p of store.parts) {
+          if (!p.isActive) continue;
+          const trs = store.part_translations.filter((t) => t.partId === p.id);
+          const en = trs.find((t) => t.lang === "en")?.name ?? "";
+          const am = trs.find((t) => t.lang === "am")?.name ?? "";
+          const hay = `${en} ${am} ${p.code ?? ""}`.toLowerCase();
+          if (!tokens.every((tok) => hay.includes(tok))) continue;
+
+          const starts = en.toLowerCase().startsWith(query) || am.toLowerCase().startsWith(query) ? 100 : 0;
+          matches.push({
+            part_id: p.id,
+            names: { ...(en ? { en } : {}), ...(am ? { am } : {}) },
+            usage_count: p.usageCount,
+            score: starts + p.usageCount,
+          });
+        }
+
+        matches.sort((a, b) => b.score - a.score);
+        return {
+          rows: matches.slice(0, limit).map(({ part_id, names, usage_count }) => ({
+            part_id,
+            names,
+            usage_count,
+          })),
+        };
+      }
+
+      // 4. v_custom_items_unmatched
+      if (qLower.includes("v_custom_items_unmatched")) {
+        const grouped = new Map<string, { en: string | null; am: string | null; times_used: number; last_used: string | null }>();
+        for (const it of store.report_items) {
+          if (it.partId) continue;
+          const en = it.names?.en ?? null;
+          const am = it.names?.am ?? null;
+          const key = `${en ?? ""}::${am ?? ""}`;
+          const prev = grouped.get(key);
+          const ts = it.createdAt instanceof Date ? it.createdAt.toISOString() : String(it.createdAt ?? "");
+          if (!prev) {
+            grouped.set(key, { en, am, times_used: 1, last_used: ts });
+          } else {
+            prev.times_used += 1;
+            if (ts > (prev.last_used ?? "")) prev.last_used = ts;
+          }
+        }
+        return { rows: Array.from(grouped.values()).slice(0, 500) };
+      }
+
+      // 5. listReportsPaged (rows or count)
+      if (qLower.includes("from survey_reports r")) {
+        let filtered = [...store.survey_reports];
+        let pIdx = 0;
+
+        if (qLower.includes("upper(r.plate_no) like")) {
+          const needle = String(params[pIdx++] ?? "").replace(/%/g, "").toUpperCase();
+          filtered = filtered.filter((r) => (r.plateNo ?? "").toUpperCase().includes(needle));
+        }
+        if (qLower.includes("upper(r.chassis_no) like")) {
+          const needle = String(params[pIdx++] ?? "").replace(/%/g, "").toUpperCase();
+          filtered = filtered.filter((r) => (r.chassisNo ?? "").toUpperCase().includes(needle));
+        }
+        if (qLower.includes("r.status =")) {
+          const st = params[pIdx++];
+          filtered = filtered.filter((r) => r.status === st);
+        }
+        if (qLower.includes("r.branch_id =")) {
+          const bid = Number(params[pIdx++]);
+          filtered = filtered.filter((r) => r.branchId === bid);
+        }
+        if (qLower.includes("r.surveyor_id =")) {
+          const sid = String(params[pIdx++]);
+          filtered = filtered.filter((r) => r.surveyorId === sid);
+        }
+        if (qLower.includes("r.report_date >=")) {
+          const d = String(params[pIdx++]);
+          filtered = filtered.filter((r) => String(r.reportDate) >= d);
+        }
+        if (qLower.includes("r.report_date <=")) {
+          const d = String(params[pIdx++]);
+          filtered = filtered.filter((r) => String(r.reportDate) <= d);
+        }
+
+        if (qLower.includes("count(*)::int as count")) {
+          return { rows: [{ count: filtered.length }] };
+        }
+
+        const limit = Number(params[pIdx++] ?? 25);
+        const offset = Number(params[pIdx++] ?? 0);
+        filtered.sort((a, b) => compareValues(a.createdAt, b.createdAt, true));
+
+        const paged = filtered.slice(offset, offset + limit).map((r) => {
+          const b = store.branches.find((x) => x.id === r.branchId);
+          const u = store.users.find((x) => x.id === r.surveyorId);
+          return {
+            id: r.id,
+            report_no: r.reportNo,
+            report_date: r.reportDate,
+            plate_no: r.plateNo,
+            chassis_no: r.chassisNo,
+            status: r.status,
+            coverage: r.coverage,
+            branch_code: b?.code ?? "HQ",
+            surveyor_name: u?.fullName ?? null,
+          };
+        });
+        return { rows: paged };
+      }
+
+      // 6. listPartsPaged (rows or count)
+      if (qLower.includes("from parts p")) {
+        let filtered = [...store.parts];
+        let pIdx = 0;
+
+        if (qLower.includes("lower(pt.name) like")) {
+          const needle = String(params[pIdx++] ?? "").replace(/%/g, "").toLowerCase();
+          // Note: query passes ${like} twice (pt.name and pt.name_norm)
+          pIdx++;
+          filtered = filtered.filter((p) => {
+            const trs = store.part_translations.filter((t) => t.partId === p.id);
+            return trs.some((t) => t.name.toLowerCase().includes(needle));
+          });
+        }
+        if (qLower.includes("p.is_active = true")) {
+          filtered = filtered.filter((p) => p.isActive === true);
+        } else if (qLower.includes("p.is_active = false")) {
+          filtered = filtered.filter((p) => p.isActive === false);
+        }
+
+        if (qLower.includes("count(*)::int as count")) {
+          return { rows: [{ count: filtered.length }] };
+        }
+
+        const limit = Number(params[pIdx++] ?? 25);
+        const offset = Number(params[pIdx++] ?? 0);
+        filtered.sort(
+          (a, b) =>
+            b.usageCount - a.usageCount ||
+            compareValues(a.createdAt, b.createdAt, true),
+        );
+
+        const paged = filtered.slice(offset, offset + limit).map((p) => {
+          const trs = store.part_translations.filter((t) => t.partId === p.id);
+          return {
+            id: p.id,
+            code: p.code,
+            is_active: p.isActive,
+            usage_count: p.usageCount,
+            source: p.source,
+            en: trs.find((t) => t.lang === "en")?.name ?? null,
+            am: trs.find((t) => t.lang === "am")?.name ?? null,
+          };
+        });
+        return { rows: paged };
+      }
+
+      // 7. getAdminCount
+      if (qLower.includes("count(*)::int as n from users")) {
+        const n = store.users.filter((u) => u.role === "admin" && u.isActive).length;
+        return { rows: [{ n }] };
+      }
+
+      // 8. listUsersPaged (rows or count)
+      if (qLower.includes("from users u")) {
+        let filtered = [...store.users];
+        let pIdx = 0;
+
+        if (qLower.includes("lower(u.full_name) like")) {
+          const needle = String(params[pIdx++] ?? "").replace(/%/g, "").toLowerCase();
+          // ${like} passed 4 times in query
+          pIdx += 3;
+          filtered = filtered.filter((u) => {
+            return (
+              u.fullName.toLowerCase().includes(needle) ||
+              u.username.toLowerCase().includes(needle) ||
+              u.email.toLowerCase().includes(needle) ||
+              (u.phone ?? "").toLowerCase().includes(needle)
+            );
+          });
+        }
+        if (qLower.includes("u.role =")) {
+          const role = params[pIdx++];
+          filtered = filtered.filter((u) => u.role === role);
+        }
+        if (qLower.includes("u.branch_id =")) {
+          const bid = Number(params[pIdx++]);
+          filtered = filtered.filter((u) => u.branchId === bid);
+        }
+        if (qLower.includes("u.is_active = true")) {
+          filtered = filtered.filter((u) => u.isActive === true);
+        } else if (qLower.includes("u.is_active = false")) {
+          filtered = filtered.filter((u) => u.isActive === false);
+        }
+
+        if (qLower.includes("count(*)::int as count")) {
+          return { rows: [{ count: filtered.length }] };
+        }
+
+        const limit = Number(params[pIdx++] ?? 25);
+        const offset = Number(params[pIdx++] ?? 0);
+        filtered.sort(
+          (a, b) =>
+            Number(b.isActive) - Number(a.isActive) ||
+            compareValues(a.createdAt, b.createdAt, true),
+        );
+
+        const paged = filtered.slice(offset, offset + limit).map((u) => {
+          const b = store.branches.find((x) => x.id === u.branchId);
+          return {
+            id: u.id,
+            username: u.username,
+            email: u.email,
+            full_name: u.fullName,
+            phone: u.phone,
+            role: u.role,
+            branch_id: u.branchId,
+            branch_code: b?.code ?? null,
+            branch_names: b?.names ?? null,
+            preferred_lang: u.preferredLang,
+            is_active: u.isActive,
+            last_login_at: u.lastLoginAt ? new Date(u.lastLoginAt).toISOString() : null,
+            created_at: new Date(u.createdAt).toISOString(),
+          };
+        });
+        return { rows: paged };
+      }
+
+      // 9. audit_log queries
+      if (qLower.includes("from audit_log")) {
+        // listRecentActors
+        if (qLower.includes("group by actor_email")) {
+          const counts = new Map<string, number>();
+          for (const a of store.audit_log) {
+            if (!a.actorEmail) continue;
+            counts.set(a.actorEmail, (counts.get(a.actorEmail) ?? 0) + 1);
+          }
+          return {
+            rows: Array.from(counts.entries())
+              .map(([actor_email, n]) => ({ actor_email, n }))
+              .sort((a, b) => b.n - a.n)
+              .slice(0, 30),
+          };
+        }
+
+        // listAuditForReport
+        if (qLower.includes("changes->>'report_id'")) {
+          const reportId = String(params[0] ?? "");
+          const matching = store.audit_log
+            .filter(
+              (a) =>
+                (a.entity === "survey_reports" && a.entityId === reportId) ||
+                (a.entity === "report_items" &&
+                  (a.changes?.reportId === reportId ||
+                    a.changes?.new?.reportId === reportId ||
+                    a.changes?.old?.reportId === reportId)),
+            )
+            .sort((a, b) => compareValues(a.at, b.at, false));
+          return {
+            rows: matching.map((a) => ({
+              id: a.id,
+              at: new Date(a.at).toISOString(),
+              actor_email: a.actorEmail,
+              entity: a.entity,
+              entity_id: a.entityId,
+              action: a.action,
+              diff: a.diff,
+            })),
+          };
+        }
+
+        // listAuditEntries
+        let filtered = [...store.audit_log];
+        let pIdx = 0;
+        if (qLower.includes("entity =")) {
+          const ent = params[pIdx++];
+          filtered = filtered.filter((a) => a.entity === ent);
+        }
+        if (qLower.includes("action =")) {
+          const act = params[pIdx++];
+          filtered = filtered.filter((a) => a.action === act);
+        }
+        if (qLower.includes("entity_id =")) {
+          const eid = params[pIdx++];
+          filtered = filtered.filter((a) => a.entityId === eid);
+        }
+        if (qLower.includes("actor_email ilike")) {
+          const needle = String(params[pIdx++] ?? "").replace(/%/g, "").toLowerCase();
+          filtered = filtered.filter((a) =>
+            (a.actorEmail ?? "").toLowerCase().includes(needle),
+          );
+        }
+
+        if (qLower.includes("count(*)::int as count")) {
+          return { rows: [{ count: filtered.length }] };
+        }
+
+        const limit = Number(params[pIdx++] ?? 30);
+        const offset = Number(params[pIdx++] ?? 0);
+        filtered.sort((a, b) => compareValues(a.at, b.at, true));
+
+        return {
+          rows: filtered.slice(offset, offset + limit).map((a) => ({
+            id: a.id,
+            at: new Date(a.at).toISOString(),
+            actor_id: a.actorId,
+            actor_email: a.actorEmail,
+            entity: a.entity,
+            entity_id: a.entityId,
+            action: a.action,
+            changes: a.changes,
+            diff: a.diff,
+            row_pk: a.rowPk,
+          })),
+        };
+      }
+
+      // 10. Health route queries
+      if (qLower === "select 1") return { rows: [{ "?column?": 1 }] };
+      if (qLower.includes("from _migrations")) return { rows: [{ count: 0 }] };
+      if (qLower.includes("from pg_extension")) return { rows: [] };
+
+      return { rows: [] };
+    },
+  };
+
+  return api;
+}
+
+export function createMockDb(): NodePgDatabase<typeof schema> {
+  const store = getStore();
+  return createDbInstance(store, { id: null, email: null }) as unknown as NodePgDatabase<typeof schema>;
+}

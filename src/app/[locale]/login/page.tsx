@@ -45,7 +45,7 @@ export default async function LoginPage({
   }
 
   return (
-    <div className="grid min-h-screen lg:grid-cols-2">
+    <div className="grid min-h-screen items-stretch bg-[color:var(--bg)] lg:grid-cols-2">
       <BrandPanel locale={locale} messages={messages} />
       <main className="flex items-center justify-center p-4 sm:p-8 lg:p-12">
         <LoginForm

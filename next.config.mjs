@@ -4,6 +4,7 @@ const nextConfig = {
   // Basics
   // ---------------------------------------------------------------
   reactStrictMode: true,
+  output: "standalone",
   poweredByHeader: false,
   compress: true,
 
@@ -32,11 +33,6 @@ const nextConfig = {
   images: { unoptimized: true },
 
   // ---------------------------------------------------------------
-  // Dev-only: allow LAN machines to load /_next/* assets.
-  // ---------------------------------------------------------------
-  allowedDevOrigins: ["10.1.12.21", "localhost", "127.0.0.1"],
-
-  // ---------------------------------------------------------------
   // Build must fail loudly on real problems
   // ---------------------------------------------------------------
   eslint: {
@@ -57,7 +53,6 @@ const nextConfig = {
         source: "/:path*",
         headers: [
           { key: "X-Content-Type-Options", value: "nosniff" },
-          { key: "X-Frame-Options", value: "SAMEORIGIN" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           {
             key: "Permissions-Policy",

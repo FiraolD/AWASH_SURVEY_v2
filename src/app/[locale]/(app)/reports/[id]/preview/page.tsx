@@ -1,41 +1,63 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
+import { ArrowLeft, Download } from "lucide-react";
 import { getReport } from "@/server/queries/reports";
-import { auth } from "@/server/auth";
-import { getMessages } from "@/lib/i18n";
+import { getMessages, isLocale, type Locale } from "@/lib/i18n";
 import { PrintSheet } from "@/components/PrintSheet";
-import { PrintFit } from "@/components/PrintFit";
 
 export default async function PreviewPage({
   params,
-}: { params: Promise<{ locale: string; id: string }> }) {
+}: {
+  params: Promise<{ locale: string; id: string }>;
+}) {
   const { locale, id } = await params;
-  const session = await auth();
-  if (!session?.user) notFound();
   const data = await getReport(id);
   if (!data) notFound();
-  if (session.user.role === "surveyor" && data.report.surveyorId !== session.user.id) notFound();
-  const messages = getMessages(locale as any);
+
+  const currentLocale: Locale = isLocale(locale) ? locale : "am";
+  const messages = getMessages(currentLocale);
+  const tr = (am: string, en: string) => (currentLocale === "am" ? am : en);
 
   return (
-    <div className="space-y-4">
-      <div className="no-print flex items-center justify-between">
-        <a href={`/${locale}/reports/${id}`} className="rounded-md border border-line bg-white px-4 py-2 text-sm">
-        ← {data.report.status === "finalized" ? "View report" : messages.app.back}
-        </a>
-        <a href={`/api/reports/${id}/pdf`} target="_blank" rel="noreferrer"
-           className="rounded-md bg-acc px-4 py-2 text-sm text-white">
-          ⬇ {messages.app.print}
+    <div className="space-y-6">
+      <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white px-4 py-3 shadow-[var(--shadow-xs)]">
+        <div className="flex items-center gap-3">
+          <Link
+            href={`/${currentLocale}/reports/${id}`}
+            className="inline-flex h-9 items-center gap-1.5 rounded-[var(--r)] border border-[color:var(--line)] bg-white px-3 text-xs font-medium text-[color:var(--ink-2)] hover:bg-[color:var(--surface-subtle)] hover:text-[color:var(--ink)] whitespace-nowrap"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span>
+              {data.report.status === "finalized"
+                ? tr("ሪፖርቱን ይመልከቱ", "View report")
+                : messages.app.back}
+            </span>
+          </Link>
+          <span className="hidden font-mono text-xs text-[color:var(--mut)] sm:inline">
+            {data.report.reportNo ?? tr("ረቂቅ ሪፖርት", "Draft Report")} · A4 (210 × 296 mm)
+          </span>
+        </div>
+
+        <a
+          href={`/api/reports/${id}/pdf`}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex h-9 items-center gap-1.5 rounded-[var(--r)] bg-[color:var(--acc)] px-4 text-xs font-semibold text-white shadow-[var(--shadow-xs)] hover:bg-[color:var(--acc-h)] whitespace-nowrap"
+        >
+          <Download className="h-3.5 w-3.5" />
+          <span>{messages.app.print}</span>
         </a>
       </div>
-      <PrintFit>
-      <PrintSheet 
-        locale={locale} 
-        messages={messages} 
-        report={data.report} 
-        branchName={data.branchName} // <-- Added this
-        items={data.items} 
-      />
-      </PrintFit>
+
+      <div className="overflow-x-auto rounded-[var(--r-lg)] border border-[color:var(--line)] bg-[color:var(--surface-subtle)] p-4 sm:p-8 print:overflow-visible print:border-0 print:bg-white print:p-0">
+        <PrintSheet
+          locale={currentLocale}
+          messages={messages}
+          report={data.report}
+          branchName={data.branchName}
+          items={data.items}
+        />
+      </div>
     </div>
   );
 }

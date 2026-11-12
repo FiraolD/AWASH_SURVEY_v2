@@ -385,6 +385,24 @@ export function SurveyReportPdf({
                   <Field label="የሻንሲ ቁጥር" value={report.chassisNo} />
                   <Field label="ሞዴል" value={report.model} />
                 </View>
+<<<<<<< HEAD
+=======
+                {/* FIX: Corrected typos in labels */}
+                <Field label="የተሽከርካሪ ዓይነት" value={report.vehicleType} />
+                <Field label="የሠሌዳ ቁጥር" value={report.plateNo} />
+                <Field
+                  label="የተሠራበት ዓ.ም"
+                  value={report.manufactureYear?.toString() ?? ""}
+                />
+              </View>
+              <View style={S.col}>
+                <Field label="ቀን" value={report.reportDate} />
+                {/* FIX: Corrected typo ቅርጣጫር -> ቅርንጫፍ and use branchName */}
+                <Field label="ቅርንጫፍ" value={branchName || String(report.branchId)} />
+                <Field label="የሞተር ቁጥር" value={report.engineNo} />
+                <Field label="የሻንሲ ቁጥር" value={report.chassisNo} />
+                <Field label="ሞዴል" value={report.model} />
+>>>>>>> fc59006e169cab5f3045cc0925af9670426a96d2
               </View>
             </View>
 

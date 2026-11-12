@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Check } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { toast } from "@/components/ui/Toast";
@@ -69,11 +70,11 @@ export function PartConditionModal({
       toast.error(tr("አዲስ ወይም ያገለገለ ይምረጡ", "Please choose New or Used"));
       return;
     }
-    onSubmit({ 
-      condition: action === "replace" ? condition : null, 
-      origin: action === "replace" ? origin : null, 
-      isSalvage: action === "replace" ? isSalvage : false, 
-      remark: remark.trim() 
+    onSubmit({
+      condition: action === "replace" ? condition : null,
+      origin: action === "replace" ? origin : null,
+      isSalvage: action === "replace" ? isSalvage : false,
+      remark: remark.trim(),
     });
     onClose();
   };
@@ -82,31 +83,43 @@ export function PartConditionModal({
     <Modal
       open={open}
       onClose={onClose}
-      title={title ?? (action === "replace" ? messages.form.partDetails : tr("የጥገና ዝርዝር", "Repair details"))}
+      title={
+        title ??
+        (action === "replace"
+          ? messages.form.partDetails
+          : tr("የጥገና ዝርዝር", "Repair details"))
+      }
       width="max-w-md"
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="secondary" size="sm" onClick={onClose}>
             {tr("ሰርዝ", "Cancel")}
           </Button>
-          <Button variant="primary" onClick={submit} disabled={action === "replace" && !condition}>
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={submit}
+            disabled={action === "replace" && !condition}
+          >
             {submitLabel ?? tr("አክል", "Add part")}
           </Button>
         </>
       }
     >
-      <p className="mb-4 text-sm font-semibold text-[color:var(--ink)] font-ethiopic">
+      <p className="mb-5 text-sm font-semibold text-[color:var(--ink)] font-ethiopic">
         {partName}
       </p>
 
       {action === "replace" && (
-        <>
-          <div className="mb-4">
-            <div className="mb-2 flex items-center gap-1 text-xs font-medium text-[color:var(--mut)]">
-              {messages.form.condition}
-              <span className="text-[color:var(--rep)]">*</span>
+        <div className="space-y-4 mb-4">
+          <div>
+            <div className="mb-2 flex items-center gap-1 text-xs font-medium text-[color:var(--ink-2)]">
+              <span>{messages.form.condition}</span>
+              <span className="text-[color:var(--rep)]" aria-hidden="true">
+                *
+              </span>
             </div>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-2.5">
               <ChoiceButton
                 selected={condition === "new"}
                 onClick={() => setCondition("new")}
@@ -124,10 +137,10 @@ export function PartConditionModal({
             </div>
           </div>
 
-          <div className="mb-4">
-            <div className="mb-2 flex items-center gap-1 text-xs font-medium text-[color:var(--mut)]">
-              {messages.form.origin}
-              <span className="text-[10px] font-normal">
+          <div>
+            <div className="mb-2 flex items-center gap-1.5 text-xs font-medium text-[color:var(--ink-2)]">
+              <span>{messages.form.origin}</span>
+              <span className="text-[11px] font-normal text-[color:var(--mut)]">
                 ({tr("አማራጭ", "optional")})
               </span>
             </div>
@@ -159,12 +172,14 @@ export function PartConditionModal({
             </div>
           </div>
 
-          <div className="mb-4">
-            <div className="mb-2 flex items-center gap-1 text-xs font-medium text-[color:var(--mut)]">
-              {tr("ቅሪት ነው?", "Is it salvage?")}
-              <span className="text-[color:var(--rep)]">*</span>
+          <div>
+            <div className="mb-2 flex items-center gap-1 text-xs font-medium text-[color:var(--ink-2)]">
+              <span>{tr("ቅሪት ነው?", "Is it salvage?")}</span>
+              <span className="text-[color:var(--rep)]" aria-hidden="true">
+                *
+              </span>
             </div>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-2.5">
               <ChoiceButton
                 selected={!isSalvage}
                 onClick={() => setIsSalvage(false)}
@@ -181,7 +196,7 @@ export function PartConditionModal({
               />
             </div>
             {isSalvage && (
-              <p className="mt-2 rounded-[var(--r)] bg-[color:var(--warn-2)] px-3 py-2 text-xs text-[color:var(--warn)]">
+              <p className="mt-2.5 rounded-[var(--r)] border border-[#fde68a] bg-[color:var(--warn-2)] px-3 py-2 text-xs text-[#b45309]">
                 {tr(
                   "የዚህ እቃ ተ.ቁ በሪፖርቱ ማሳሰቢያ ቁጥር 4 ላይ ይዘረዘራል።",
                   "This item's serial number will be listed in note 4 of the report.",
@@ -189,25 +204,27 @@ export function PartConditionModal({
               </p>
             )}
           </div>
-        </>
+        </div>
       )}
 
       <div>
-        <div className="mb-2 flex items-center gap-1 text-xs font-medium text-[color:var(--mut)]">
-          {tr("ተጨማሪ መግለጫ", "Additional description")}
-          <span className="text-[10px] font-normal">
+        <label className="mb-2 flex items-center gap-1.5 text-xs font-medium text-[color:var(--ink-2)]">
+          <span>{tr("ተጨማሪ መግለጫ", "Additional description")}</span>
+          <span className="text-[11px] font-normal text-[color:var(--mut)]">
             ({tr("አማራጭ", "optional")})
           </span>
-        </div>
+        </label>
         <textarea
-  value={remark}
-  onChange={(e) => setRemark(e.target.value)}
-  rows={2}
-  maxLength={500}
-  placeholder={tr("ለምሳሌ፡ በግራ በኩል የተሰበረ (በአማርኛ መጻፍ ይችላሉ)...", "e.g. Scratched on left side...")}
-  // ENSURE font-ethiopic is in the className
-  className="w-full resize-none rounded-[var(--r)] border border-[color:var(--line-2)] bg-white p-2 text-sm font-ethiopic placeholder:text-[color:var(--mut)] focus:border-[color:var(--acc)] focus:outline-none focus:ring-2 focus:ring-[color:var(--acc-ring)]"
-/>
+          value={remark}
+          onChange={(e) => setRemark(e.target.value)}
+          rows={2}
+          maxLength={500}
+          placeholder={tr(
+            "ለምሳሌ፡ በግራ በኩል የተሰበረ (በአማርኛ መጻፍ ይችላሉ)...",
+            "e.g. Scratched on left side...",
+          )}
+          className="w-full resize-none rounded-[var(--r)] border border-[color:var(--line-2)] bg-white p-2.5 text-sm font-ethiopic text-[color:var(--ink)] placeholder:text-[color:var(--mut)] focus:border-[color:var(--acc)] focus:outline-none focus:ring-2 focus:ring-[color:var(--acc-ring)]"
+        />
       </div>
     </Modal>
   );
@@ -229,26 +246,31 @@ function ChoiceButton({
   small?: boolean;
 }) {
   const ring: Record<typeof tone, string> = {
-    acc: "border-[color:var(--acc)] bg-[color:var(--acc-2)] text-[color:var(--acc)]",
-    warn: "border-[color:var(--warn)] bg-[color:var(--warn-2)] text-[color:var(--warn)]",
-    fix: "border-[color:var(--fix)] bg-[color:var(--fix-2)] text-[color:var(--fix)]",
-    mut: "border-[color:var(--mut)] bg-[color:var(--bg)] text-[color:var(--ink-2)]",
+    acc: "border-[color:var(--acc)] bg-[color:var(--acc-2)] text-[color:var(--acc)] ring-1 ring-[color:var(--acc)]/20",
+    warn: "border-[color:var(--warn)] bg-[color:var(--warn-2)] text-[#b45309] ring-1 ring-[color:var(--warn)]/20",
+    fix: "border-[color:var(--fix)] bg-[color:var(--fix-2)] text-[color:var(--fix)] ring-1 ring-[color:var(--fix)]/20",
+    mut: "border-[color:var(--ink-2)] bg-[color:var(--surface-subtle)] text-[color:var(--ink)] ring-1 ring-[color:var(--ink-2)]/10",
   };
   return (
     <button
       type="button"
       onClick={onClick}
       className={
-        "flex flex-col items-start rounded-[var(--r)] border-2 text-left transition-all " +
+        "relative flex flex-col items-start rounded-[var(--r)] border text-left transition-all " +
         (small ? "px-2.5 py-2" : "px-3 py-2.5") +
         " " +
         (selected
           ? ring[tone]
-          : "border-[color:var(--line)] bg-white hover:border-[color:var(--line-2)]")
+          : "border-[color:var(--line-2)] bg-white text-[color:var(--ink)] hover:bg-[color:var(--bg)]")
       }
     >
-      <span className={"font-semibold " + (small ? "text-sm" : "")}>{title}</span>
-      <span className="text-[11px] opacity-70">{subtitle}</span>
+      <div className="flex w-full items-center justify-between gap-1">
+        <span className={"font-semibold " + (small ? "text-xs" : "text-sm")}>
+          {title}
+        </span>
+        {selected && <Check className="h-3.5 w-3.5 shrink-0" />}
+      </div>
+      <span className="mt-0.5 text-[11px] opacity-75 leading-tight">{subtitle}</span>
     </button>
   );
 }

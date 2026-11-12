@@ -1,33 +1,47 @@
+import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
+import { isLocale, type Locale } from "@/lib/i18n";
 import { requireRole } from "@/server/permissions";
 import { listUnmatchedCustomParts } from "@/server/queries/parts";
+import { CustomPartsTable } from "@/components/CustomPartsTable";
 
-export default async function CustomParts({ params }: { params: Promise<{ locale: string }> }) {
-  await params;
+export default async function BranchCustomParts({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}) {
+  const { locale } = await params;
   await requireRole("admin");
+
+  const currentLocale: Locale = isLocale(locale) ? locale : "am";
+  const tr = (am: string, en: string) => (currentLocale === "am" ? am : en);
   const rows = await listUnmatchedCustomParts();
+
   return (
-    <section className="space-y-4">
-      <h1 className="text-xl font-semibold">Manually typed parts awaiting promotion</h1>
-      <div className="overflow-hidden rounded-lg border border-line bg-white">
-        <table className="w-full text-sm">
-          <thead className="bg-bg text-left text-xs uppercase text-mut">
-            <tr><th className="p-3">English</th><th className="p-3">አማርኛ</th><th className="p-3">Times used</th><th className="p-3">Last used</th></tr>
-          </thead>
-          <tbody>
-            {rows.length === 0 && (
-              <tr><td colSpan={4} className="p-6 text-center text-mut">Nothing to review.</td></tr>
+    <section className="space-y-6">
+      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-[color:var(--line)] pb-5">
+        <div className="space-y-1">
+          <h1 className="text-balance text-2xl font-bold tracking-tight text-[color:var(--ink)] sm:text-3xl">
+            {tr("በእጅ የተጨመሩ እቃዎች", "Custom parts review")}
+          </h1>
+          <p className="text-sm text-[color:var(--mut)]">
+            {tr(
+              `${rows.length} በዝርዝሩ ያልተካተቱ እቃዎች · ወደ ዋናው ዝርዝር ለማካተት ይገምግሙ`,
+              `${rows.length} manually typed entries awaiting promotion to the parts catalogue`,
             )}
-            {rows.map((r, i) => (
-              <tr key={i} className="border-t border-line">
-                <td className="p-3">{r.en ?? ""}</td>
-                <td className="p-3">{r.am ?? ""}</td>
-                <td className="p-3">{r.timesUsed}</td>
-                <td className="p-3">{String(r.lastUsed ?? "")}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+          </p>
+        </div>
+
+        <Link
+          href={`/${currentLocale}/admin/parts`}
+          className="inline-flex h-9 items-center gap-1.5 rounded-[var(--r)] border border-[color:var(--line)] bg-white px-3 text-xs font-medium text-[color:var(--ink-2)] hover:bg-[color:var(--surface-subtle)] hover:text-[color:var(--ink)] whitespace-nowrap"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          <span>{tr("ወደ እቃዎች ዝርዝር", "Back to parts")}</span>
+        </Link>
+      </header>
+
+      <CustomPartsTable rows={rows} locale={currentLocale} />
     </section>
   );
 }

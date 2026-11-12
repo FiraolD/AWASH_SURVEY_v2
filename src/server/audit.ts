@@ -12,12 +12,12 @@ export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
  * so a pooled connection can't leak one request's actor into the next.
  */
 export async function withActor<T>(
-  actor: { id: string; email: string },
+  actor: { id: string; email?: string | null },
   fn: (tx: Tx) => Promise<T>,
 ): Promise<T> {
   return db.transaction(async (tx) => {
     await tx.execute(sql`SELECT set_config('app.user_id',    ${actor.id},    true)`);
-    await tx.execute(sql`SELECT set_config('app.user_email', ${actor.email}, true)`);
+    await tx.execute(sql`SELECT set_config('app.user_email', ${actor.email ?? ""}, true)`);
     return fn(tx);
   });
 }

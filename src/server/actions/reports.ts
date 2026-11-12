@@ -75,6 +75,7 @@ export async function saveReportHeader(reportId: string, input: unknown) {
         .where(eq(surveyReports.id, reportId))
         .limit(1);
 
+<<<<<<< HEAD
       if (!existing) throw new UserError("Report not found");
       if (existing.status !== "draft")
         throw new UserError("This report is finalized and can no longer be edited.");
@@ -99,6 +100,31 @@ export async function saveReportHeader(reportId: string, input: unknown) {
       // drop keys that were not sent so we never overwrite data with "undefined"
       const set = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined));
       if (Object.keys(set).length === 0) return;
+=======
+      if (!existing) throw new Error("Not found");
+      if (existing.status !== "draft") throw new Error("Report is not editable");
+      if (existing.surveyorId !== user.id && user.role === "surveyor") {
+        throw new Error("Forbidden");
+      }
+
+      await tx
+        .update(surveyReports)
+        .set({
+          coverage:        parsed.coverage ?? null,
+          reportDate:      parsed.reportDate,
+          branchId:        user.role === "admin" ? parsed.branchId : existing.branchId,
+          vehicleType:     parsed.vehicleType || null,
+          plateNo:         parsed.plateNo || null,
+          manufactureYear: parsed.manufactureYear ?? null,
+          engineNo:        parsed.engineNo || null,
+          chassisNo:       parsed.chassisNo || null,
+          model:           parsed.model || null,
+          printLang:       parsed.printLang,
+          remarks:         parsed.remarks || null,
+          claimRef:        parsed.claimRef || null,
+        })
+        .where(eq(surveyReports.id, reportId));
+>>>>>>> fc59006e169cab5f3045cc0925af9670426a96d2
 
       await tx.update(surveyReports).set(set).where(eq(surveyReports.id, reportId));
     });
@@ -118,6 +144,7 @@ export async function finalizeReport(reportId: string) {
         .where(eq(surveyReports.id, reportId))
         .limit(1);
 
+<<<<<<< HEAD
       if (!r) throw new UserError("Report not found");
       if (r.status !== "draft") throw new UserError("This report is not a draft.");
       if (user.role === "surveyor" && r.surveyorId !== user.id)
@@ -128,6 +155,12 @@ export async function finalizeReport(reportId: string) {
         throw new UserError(
           "Complete the vehicle details first: " + missing.map((k) => HEADER_LABELS[k]).join(", "),
         );
+=======
+      if (!r) throw new Error("Not found");
+      if (r.status !== "draft") throw new Error("Report is not draft");
+      if (user.role === "surveyor" && r.surveyorId !== user.id) {
+        throw new Error("Forbidden");
+>>>>>>> fc59006e169cab5f3045cc0925af9670426a96d2
       }
 
       // The PL/pgSQL function inherits app.user_id from this transaction,
