@@ -1,8 +1,8 @@
 import { requireRole } from "@/server/permissions";
 import { listAuditEntries } from "@/server/queries/audit";
+import { AuditFiltersBar } from "@/components/AuditFiltersBar";
 import { AuditLogTable } from "@/components/AuditLogTable";
-import { Pagination } from "@/components/ui/Pagination";
-import { getMessages } from "@/lib/i18n";
+import { getMessages, isLocale, type Locale } from "@/lib/i18n";
 
 export default async function AuditPage({
   params,
@@ -19,7 +19,10 @@ export default async function AuditPage({
   const { locale } = await params;
   await requireRole("admin");
   const sp = await searchParams;
-  const messages = getMessages(locale);
+
+  const currentLocale: Locale = isLocale(locale) ? locale : "am";
+  const messages = getMessages(currentLocale);
+  const tr = (am: string, en: string) => (currentLocale === "am" ? am : en);
 
   const { rows, total, page, pageSize } = await listAuditEntries({
     entity: sp.entity,
@@ -29,56 +32,38 @@ export default async function AuditPage({
   });
 
   return (
-    <section className="space-y-5">
-      <header>
-        <h1 className="text-2xl font-semibold tracking-tight">
-          {messages.audit.title}
-        </h1>
-        <p className="text-sm text-[color:var(--mut)]">
-          {messages.audit.subtitle}
-        </p>
+    <section className="space-y-6">
+      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-[color:var(--line)] pb-5">
+        <div className="space-y-1">
+          <h1 className="text-balance text-2xl font-bold tracking-tight text-[color:var(--ink)] sm:text-3xl">
+            {messages.audit.title}
+          </h1>
+          <p className="text-sm text-[color:var(--mut)]">
+            {messages.audit.subtitle}
+          </p>
+        </div>
+        <span className="text-xs font-medium tabular-nums text-[color:var(--mut)]">
+          {total.toLocaleString()} {tr("መዝገቦች", total === 1 ? "entry" : "entries")}
+        </span>
       </header>
 
-      <form className="grid grid-cols-1 gap-3 rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white p-3 shadow-[var(--shadow-sm)] md:grid-cols-4">
-        <select
-          name="entity"
-          defaultValue={sp.entity ?? ""}
-          className="rounded-[var(--r)] border border-[color:var(--line-2)] bg-white px-3 py-2 text-sm"
-        >
-          <option value="">{messages.audit.filterEntity}</option>
-          <option value="survey_reports">survey_reports</option>
-          <option value="report_items">report_items</option>
-          <option value="parts">parts</option>
-          <option value="part_translations">part_translations</option>
-          <option value="users">users</option>
-          <option value="branches">branches</option>
-        </select>
-        <input
-          name="actor"
-          defaultValue={sp.actor ?? ""}
-          placeholder={messages.audit.filterActor}
-          className="rounded-[var(--r)] border border-[color:var(--line-2)] bg-white px-3 py-2 text-sm"
-        />
-        <select
-          name="action"
-          defaultValue={sp.action ?? ""}
-          className="rounded-[var(--r)] border border-[color:var(--line-2)] bg-white px-3 py-2 text-sm"
-        >
-          <option value="">{messages.audit.filterAction}</option>
-          <option value="INSERT">INSERT</option>
-          <option value="UPDATE">UPDATE</option>
-          <option value="DELETE">DELETE</option>
-        </select>
-        <button className="rounded-[var(--r)] bg-[color:var(--acc)] px-4 py-2 text-sm font-medium text-white">
-          {messages.audit.recent}
-        </button>
-      </form>
+      <AuditFiltersBar
+        labels={{
+          filterEntity: messages.audit.filterEntity,
+          filterActor: messages.audit.filterActor,
+          filterAction: messages.audit.filterAction,
+          apply: messages.audit.recent,
+          clear: tr("አጽዳ", "Clear"),
+        }}
+      />
 
-      <AuditLogTable rows={rows} locale={locale} />
-
-      <div className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white shadow-[var(--shadow-sm)]">
-        <Pagination page={page} pageSize={pageSize} total={total} />
-      </div>
+      <AuditLogTable
+        rows={rows}
+        locale={currentLocale}
+        page={page}
+        pageSize={pageSize}
+        total={total}
+      />
     </section>
   );
 }

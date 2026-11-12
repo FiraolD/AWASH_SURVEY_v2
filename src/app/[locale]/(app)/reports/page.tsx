@@ -1,11 +1,20 @@
 import Link from "next/link";
-import { getMessages } from "@/lib/i18n";
-import { formatDate } from "@/lib/format";
+import {
+  ArrowUpRight,
+  Ban,
+  CheckCircle2,
+  FileEdit,
+  FileText,
+  Plus,
+  Printer,
+} from "lucide-react";
+import { getMessages, isLocale, type Locale } from "@/lib/i18n";
 import { listReportsPaged } from "@/server/queries/reports";
 import { listBranches } from "@/server/queries/branches";
 import { auth } from "@/server/auth";
 import { Button } from "@/components/ui/Button";
 import { Pagination } from "@/components/ui/Pagination";
+import { StatusTag, type StatusTone } from "@/components/ui/StatusTag";
 import { ReportsFilterBar } from "@/components/ReportsFilterBar";
 
 export default async function ReportsPage({
@@ -17,229 +26,253 @@ export default async function ReportsPage({
 }) {
   const { locale } = await params;
   const sp = await searchParams;
-  const tr = (am: string, en: string) => (locale === "am" ? am : en);
-  const messages = getMessages(locale); // the URL's locale (getLocale() always returned "am")
+  const currentLocale: Locale = isLocale(locale) ? locale : "am";
+  const messages = getMessages(currentLocale);
   const session = await auth();
+  const branches = await listBranches();
 
-  // Safely extract the role and check if user is Admin or Supervisor
+  const tr = (am: string, en: string) => (currentLocale === "am" ? am : en);
+
   const role = session?.user?.role;
   const showSurveyor = role === "admin" || role === "supervisor";
+
   const pageSize = sp.size ? Number(sp.size) : 10;
 
-  // Branches and reports are independent: fetch them in parallel
-  const [branches, { rows, total, page }] = await Promise.all([
-    listBranches(),
-    listReportsPaged({
-      plate: sp.plate,
-      chassis: sp.chassis,
-      status: (sp.status as "draft" | "finalized" | "void" | undefined) || undefined,
-      branchId: sp.branch ? Number(sp.branch) : undefined,
-      dateFrom: sp.from,
-      dateTo: sp.to,
-      surveyorId: role === "surveyor" ? session?.user?.id : undefined,
-      page: sp.page ? Number(sp.page) : 1,
-      pageSize,
-    }),
-  ]);
+  const { rows, total, page } = await listReportsPaged({
+    plate: sp.plate,
+    chassis: sp.chassis,
+    status: (sp.status as "draft" | "finalized" | "void" | undefined) || undefined,
+    branchId: sp.branch ? Number(sp.branch) : undefined,
+    dateFrom: sp.from,
+    dateTo: sp.to,
+    surveyorId: role === "surveyor" ? session?.user?.id : undefined,
+    page: sp.page ? Number(sp.page) : 1,
+    pageSize,
+  });
 
-  const statusStyles: Record<string, string> = {
-    draft: "bg-[color:var(--warn-2)] text-[color:var(--warn)]",
-    finalized: "bg-[color:var(--success-2)] text-[color:var(--success)]",
-    void: "bg-[color:var(--bg)] text-[color:var(--mut)]",
+  const statusMeta: Record<
+    string,
+    { label: string; tone: StatusTone; icon: React.ReactNode }
+  > = {
+    draft: {
+      label: tr("ረቂቅ", "Draft"),
+      tone: "warn",
+      icon: <FileEdit className="h-3 w-3" />,
+    },
+    finalized: {
+      label: tr("ተጠናቅቋል", "Finalized"),
+      tone: "success",
+      icon: <CheckCircle2 className="h-3 w-3" />,
+    },
+    void: {
+      label: tr("ተሰርዟል", "Void"),
+      tone: "neutral",
+      icon: <Ban className="h-3 w-3" />,
+    },
   };
-  const statusLabel: Record<string, string> = {
-    draft: tr("ረቂቅ", "Draft"),
-    finalized: tr("የተጠናቀቀ", "Finalized"),
-    void: tr("የተሰረዘ", "Void"),
-  };
+
   const coverageLabel: Record<string, string> = {
-    comprehensive: tr("ሙሉ", "Full"),
-    third_party: tr("ሦስተኛ ወገን", "3rd party"),
-  };
-  const coverageStyles: Record<string, string> = {
-    comprehensive: "bg-[color:var(--acc-2)] text-[color:var(--acc)] border-[#b3d4f0]",
-    third_party: "bg-[color:var(--warn-2)] text-[color:var(--warn)] border-[#fde68a]",
+    comprehensive: currentLocale === "am" ? "ሙሉ · Full" : "Comprehensive",
+    third_party: currentLocale === "am" ? "ሦስተኛ · 3rd" : "Third party",
   };
 
-  const coverageBadge = (c: string | null) =>
-    c ? (
-      <span
-        className={
-          "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium " + coverageStyles[c]
-        }
-      >
-        <span
-          className={"h-1.5 w-1.5 rounded-full " + (c === "comprehensive" ? "bg-[color:var(--acc)]" : "bg-[color:var(--warn)]")}
-        />
-        {coverageLabel[c]}
-      </span>
-    ) : null;
-
-  const isSearching = !!(sp.plate || sp.chassis || sp.status || sp.branch || sp.from || sp.to);
+  const isSearching = !!(
+    sp.plate ||
+    sp.chassis ||
+    sp.status ||
+    sp.branch ||
+    sp.from ||
+    sp.to
+  );
 
   return (
-    <section className="space-y-5">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">
-            {isSearching ? tr("የፍለጋ ውጤቶች", "Search results") : tr("የቅርብ ጊዜ ሪፖርቶች", "Recent reports")}
+    <section className="space-y-6">
+      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-[color:var(--line)] pb-5">
+        <div className="space-y-1">
+          <h1 className="text-balance text-2xl font-bold tracking-tight text-[color:var(--ink)] sm:text-3xl">
+            {isSearching
+              ? tr("የፍለጋ ውጤቶች", "Search Results")
+              : tr("የዳሰሳ ሪፖርቶች", "Survey Reports")}
           </h1>
           <p className="text-sm text-[color:var(--mut)]">
             {tr(
-              `ከ${total.toLocaleString()} ሪፖርቶች ${rows.length} እየታዩ ነው`,
-              `Showing ${rows.length} of ${total.toLocaleString()} reports`,
+              `ከ ${total.toLocaleString()} ሪፖርቶች ${rows.length} በማሳየት ላይ`,
+              `Showing ${rows.length} of ${total.toLocaleString()} total reports`,
             )}
           </p>
         </div>
-        {/* prefetch off: /reports/new creates a draft when it is opened */}
-        <Link href={`/${locale}/reports/new`} prefetch={false}>
-          <Button
-            variant="primary"
-            icon={
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M12 5v14M5 12h14" />
-              </svg>
-            }
-          >
+        <Link href={`/${currentLocale}/reports/new`}>
+          <Button variant="primary" icon={<Plus className="h-4 w-4" />}>
             {messages.reports.new}
           </Button>
         </Link>
       </header>
 
-      <ReportsFilterBar branches={branches} messages={messages} locale={locale} />
+      <ReportsFilterBar branches={branches} messages={messages} />
 
-      {/* Phones: one card per report (whole card is the link) */}
-      <div className="space-y-3 md:hidden">
-        {rows.length === 0 ? (
-          <div className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white px-4 py-10 text-center">
-            <p className="text-[color:var(--mut)]">{messages.reports.empty}</p>
-            <Link
-              href={`/${locale}/reports/new`}
-              prefetch={false}
-              className="mt-2 inline-block text-sm font-medium text-[color:var(--acc)]"
-            >
-              {tr("የመጀመሪያ ሪፖርትዎን ይፍጠሩ →", "Create your first report →")}
-            </Link>
-          </div>
-        ) : (
-          rows.map((r) => (
-            <Link
-              key={r.id}
-              href={`/${locale}/reports/${r.id}`}
-              className="block rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white p-4 shadow-[var(--shadow-sm)] active:bg-[color:var(--bg)]"
-            >
-              <div className="flex items-start justify-between gap-2">
-                <span className="font-semibold text-[color:var(--acc)]">{r.report_no ?? tr("ረቂቅ", "Draft")}</span>
-                <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${statusStyles[r.status]}`}>
-                  {statusLabel[r.status] ?? r.status}
-                </span>
-              </div>
-              <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                <span className="font-mono text-sm font-medium">{r.plate_no ?? "—"}</span>
-                {coverageBadge(r.coverage)}
-              </div>
-              <div className="mt-1 truncate font-mono text-xs text-[color:var(--mut)]">{r.chassis_no ?? "—"}</div>
-              <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-xs text-[color:var(--mut)]">
-                <span className="tabular-nums">{formatDate(r.report_date)}</span>
-                <span className="truncate" title={r.branch_code}>
-                  {r.branch_names?.[locale] ?? r.branch_names?.en ?? r.branch_code}
-                </span>
-                {showSurveyor && <span className="truncate">{r.surveyor_name ?? "—"}</span>}
-              </div>
-            </Link>
-          ))
-        )}
-        <div className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white">
-          <Pagination page={page} pageSize={pageSize} total={total} />
-        </div>
-      </div>
-
-      {/* Tablets and desktops: table */}
-      <div className="hidden overflow-x-auto rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white shadow-[var(--shadow-sm)] md:block">
-        <table className="w-full text-sm">
-          <thead className="bg-[color:var(--bg)] text-left text-xs uppercase tracking-wide text-[color:var(--mut)]">
-            <tr>
-              <th className="px-4 py-3">{tr("የሪፖርት ቁጥር", "Report no.")}</th>
-              <th className="px-4 py-3">{tr("ቀን", "Date")}</th>
-              <th className="px-4 py-3">{messages.reports.plate}</th>
-              <th className="hidden px-4 py-3 md:table-cell">{messages.reports.chassis}</th>
-              <th className="hidden px-4 py-3 md:table-cell">{tr("ሽፋን", "Coverage")}</th>
-              <th className="hidden px-4 py-3 lg:table-cell">{tr("ቅርንጫፍ", "Branch")}</th>
-              {showSurveyor && <th className="hidden px-4 py-3 xl:table-cell">{tr("ሰርቬየር", "Surveyor")}</th>}
-              <th className="px-4 py-3">{messages.reports.status}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.length === 0 && (
+      <div className="overflow-hidden rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white shadow-[var(--shadow-xs)]">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="border-b border-[color:var(--line)] bg-[color:var(--bg)] text-left text-[11px] font-semibold uppercase tracking-wider text-[color:var(--mut)]">
               <tr>
-                <td colSpan={showSurveyor ? 8 : 7} className="px-4 py-16 text-center">
-                  <div className="mx-auto max-w-sm space-y-2">
-                    <p className="text-[color:var(--mut)]">{messages.reports.empty}</p>
-                    <Link
-                      href={`/${locale}/reports/new`}
-                      prefetch={false}
-                      className="inline-block text-sm font-medium text-[color:var(--acc)] hover:underline"
-                    >
-                      {tr("የመጀመሪያ ሪፖርትዎን ይፍጠሩ →", "Create your first report →")}
-                    </Link>
-                  </div>
-                </td>
-              </tr>
-            )}
-
-            {rows.map((r) => (
-              <tr key={r.id} className="border-t border-[color:var(--line)] hover:bg-[color:var(--bg)]/50">
-                <td className="px-4 py-3">
-                  <Link
-                    href={`/${locale}/reports/${r.id}`}
-                    className="font-medium text-[color:var(--acc)] hover:underline"
-                  >
-                    {r.report_no ?? tr("ረቂቅ", "Draft")}
-                  </Link>
-                </td>
-                <td className="px-4 py-3 tabular-nums">{formatDate(r.report_date)}</td>
-                <td className="px-4 py-3 font-mono text-xs">{r.plate_no ?? "—"}</td>
-                <td className="hidden px-4 py-3 font-mono text-xs md:table-cell">{r.chassis_no ?? "—"}</td>
-                <td className="hidden px-4 py-3 md:table-cell">
-                  {r.coverage ? (
-                    <span
-                      className={
-                        "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium " +
-                        coverageStyles[r.coverage]
-                      }
-                    >
-                      <span
-                        className={
-                          "h-1.5 w-1.5 rounded-full " +
-                          (r.coverage === "comprehensive" ? "bg-[color:var(--acc)]" : "bg-[color:var(--warn)]")
-                        }
-                      />
-                      {coverageLabel[r.coverage]}
-                    </span>
-                  ) : (
-                    <span className="text-xs text-[color:var(--mut)]">—</span>
-                  )}
-                </td>
-                <td
-                  className="hidden max-w-[14rem] truncate px-4 py-3 text-xs text-[color:var(--mut)] lg:table-cell"
-                  title={r.branch_code}
-                >
-                  {r.branch_names?.[locale] ?? r.branch_names?.en ?? r.branch_code}
-                </td>
+                <th className="px-4 py-3 whitespace-nowrap">
+                  {tr("መለያ ቁጥር", "Report no.")}
+                </th>
+                <th className="px-4 py-3 whitespace-nowrap">
+                  {messages.form.reportDate}
+                </th>
+                <th className="px-4 py-3 whitespace-nowrap">
+                  {messages.reports.plate}
+                </th>
+                <th className="hidden px-4 py-3 whitespace-nowrap md:table-cell">
+                  {messages.reports.chassis}
+                </th>
+                <th className="hidden px-4 py-3 whitespace-nowrap md:table-cell">
+                  {messages.form.coverage}
+                </th>
+                <th className="hidden px-4 py-3 whitespace-nowrap lg:table-cell">
+                  {messages.form.branch}
+                </th>
                 {showSurveyor && (
-                  <td className="hidden px-4 py-3 text-xs xl:table-cell">{r.surveyor_name ?? "—"}</td>
+                  <th className="hidden px-4 py-3 whitespace-nowrap xl:table-cell">
+                    {tr("ሰርቬየር", "Surveyor")}
+                  </th>
                 )}
-                <td className="px-4 py-3">
-                  <span
-                    className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${statusStyles[r.status]}`}
-                  >
-                    {statusLabel[r.status] ?? r.status}
-                  </span>
-                </td>
+                <th className="px-4 py-3 whitespace-nowrap">
+                  {messages.reports.status}
+                </th>
+                <th className="w-28 px-4 py-3 text-right whitespace-nowrap">
+                  {tr("እርምጃ", "Actions")}
+                </th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody className="divide-y divide-[color:var(--line)]">
+              {rows.length === 0 && (
+                <tr>
+                  <td
+                    colSpan={showSurveyor ? 9 : 8}
+                    className="px-4 py-16 text-center"
+                  >
+                    <div className="mx-auto flex max-w-sm flex-col items-center space-y-2.5">
+                      <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-[color:var(--line)] bg-[color:var(--surface-subtle)] text-[color:var(--mut)]">
+                        <FileText className="h-5 w-5" />
+                      </div>
+                      <p className="text-sm font-medium text-[color:var(--ink)]">
+                        {messages.reports.empty}
+                      </p>
+                      <p className="text-xs text-[color:var(--mut)]">
+                        {isSearching
+                          ? tr(
+                              "ማጣሪያዎቹን በማስተካከል እንደገና ይሞክሩ።",
+                              "Try adjusting or clearing your search filters.",
+                            )
+                          : tr(
+                              "የመጀመሪያውን የዳሰሳ ሪፖርት በመፍጠር ይጀምሩ።",
+                              "Start a motor damage assessment report to log parts and print forms.",
+                            )}
+                      </p>
+                      {!isSearching && (
+                        <Link
+                          href={`/${currentLocale}/reports/new`}
+                          className="pt-1"
+                        >
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            icon={<Plus className="h-3.5 w-3.5" />}
+                          >
+                            {messages.reports.new}
+                          </Button>
+                        </Link>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              )}
+
+              {rows.map((r) => {
+                const sm = statusMeta[r.status] ?? {
+                  label: r.status,
+                  tone: "neutral" as StatusTone,
+                  icon: null,
+                };
+                return (
+                  <tr
+                    key={r.id}
+                    className="transition-colors hover:bg-[color:var(--bg)]/60"
+                  >
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      <Link
+                        href={`/${currentLocale}/reports/${r.id}`}
+                        className="font-mono text-xs font-semibold text-[color:var(--acc)] hover:underline"
+                      >
+                        {r.report_no ?? tr("ረቂቅ", "Draft")}
+                      </Link>
+                    </td>
+                    <td className="px-4 py-3 font-mono text-xs tabular-nums text-[color:var(--ink-2)] whitespace-nowrap">
+                      {r.report_date}
+                    </td>
+                    <td className="px-4 py-3 font-mono text-xs text-[color:var(--ink)] whitespace-nowrap">
+                      {r.plate_no ?? "—"}
+                    </td>
+                    <td className="hidden px-4 py-3 font-mono text-xs text-[color:var(--mut)] whitespace-nowrap md:table-cell">
+                      {r.chassis_no ?? "—"}
+                    </td>
+                    <td className="hidden px-4 py-3 text-xs font-medium whitespace-nowrap md:table-cell">
+                      {r.coverage ? (
+                        <span
+                          className={
+                            r.coverage === "comprehensive"
+                              ? "text-[color:var(--acc)]"
+                              : "text-[color:var(--ink-2)]"
+                          }
+                        >
+                          {coverageLabel[r.coverage] ?? r.coverage}
+                        </span>
+                      ) : (
+                        <span className="text-[color:var(--mut)]">—</span>
+                      )}
+                    </td>
+                    <td className="hidden px-4 py-3 font-mono text-xs text-[color:var(--mut)] whitespace-nowrap lg:table-cell">
+                      {r.branch_code}
+                    </td>
+                    {showSurveyor && (
+                      <td className="hidden px-4 py-3 text-xs text-[color:var(--ink-2)] whitespace-nowrap xl:table-cell">
+                        {r.surveyor_name ?? "—"}
+                      </td>
+                    )}
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      <StatusTag tone={sm.tone} icon={sm.icon}>
+                        {sm.label}
+                      </StatusTag>
+                    </td>
+                    <td className="px-4 py-3 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center justify-end gap-1.5">
+                        <Link
+                          href={`/${currentLocale}/reports/${r.id}/preview`}
+                          title={messages.app.print}
+                          className="inline-flex h-7 items-center gap-1 rounded-md border border-[color:var(--line)] bg-white px-2 text-xs font-medium text-[color:var(--ink-2)] hover:bg-[color:var(--surface-subtle)] hover:text-[color:var(--ink)]"
+                        >
+                          <Printer className="h-3 w-3" />
+                          <span className="hidden sm:inline">
+                            {tr("እይታ", "Preview")}
+                          </span>
+                        </Link>
+                        <Link
+                          href={`/${currentLocale}/reports/${r.id}`}
+                          className="inline-flex h-7 items-center gap-1 rounded-md border border-[#bfdbfe] bg-[color:var(--acc-2)] px-2 text-xs font-medium text-[color:var(--acc)] hover:bg-[#dbeafe]"
+                        >
+                          <span>{tr("ክፈት", "Open")}</span>
+                          <ArrowUpRight className="h-3 w-3" />
+                        </Link>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
 
         <div className="border-t border-[color:var(--line)]">
           <Pagination page={page} pageSize={pageSize} total={total} />

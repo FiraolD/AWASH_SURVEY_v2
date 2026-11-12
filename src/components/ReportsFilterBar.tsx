@@ -1,26 +1,22 @@
 "use client";
-import { useEffect, useRef, useState, useTransition } from "react";
+
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
+import { useState } from "react";
+import { RotateCcw, Search } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input, Select } from "@/components/ui/Input";
 import type { Messages } from "@/lib/i18n";
 
-const EMPTY = { plate: "", chassis: "", status: "", branch: "", from: "", to: "" };
-
 export function ReportsFilterBar({
   branches,
   messages,
-  locale,
 }: {
   branches: { id: number; code: string; names: Record<string, string> }[];
   messages: Messages;
-  locale?: string;
 }) {
   const router = useRouter();
   const path = usePathname();
   const sp = useSearchParams();
-  const lang = locale ?? path.split("/")[1] ?? "en";
-  const tr = (am: string, en: string) => (lang === "am" ? am : en);
 
   const [v, setV] = useState({
     plate: sp?.get("plate") ?? "",
@@ -30,114 +26,129 @@ export function ReportsFilterBar({
     from: sp?.get("from") ?? "",
     to: sp?.get("to") ?? "",
   });
-  const [open, setOpen] = useState(false); // phones: collapsed by default
-  const [pending, start] = useTransition();
+
   const activeCount = Object.values(v).filter(Boolean).length;
 
-  const push = (next: typeof v) => {
-    const q = new URLSearchParams();
-    for (const [k, val] of Object.entries(next)) if (val) q.set(k, String(val));
-    const size = sp?.get("size");
-    if (size) q.set("size", size);
-    const qs = q.toString();
-    start(() => router.replace(qs ? `${path}?${qs}` : path)); // replace: filtering shouldn't fill the back-button history
+  const apply = () => {
+    const next = new URLSearchParams();
+    for (const [k, val] of Object.entries(v || {})) {
+      if (val) next.set(k, val);
+    }
+    next.set("page", "1");
+    router.push(`${path}?${next.toString()}`);
   };
 
-  // Filters apply by themselves ~0.4 s after the last change (Enter applies immediately)
-  const first = useRef(true);
-  useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
-    }
-    const t = setTimeout(() => push(v), 400);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [v]);
-
-  const apply = () => push(v);
-  const clear = () => setV(EMPTY);
+  const clear = () => {
+    setV({ plate: "", chassis: "", status: "", branch: "", from: "", to: "" });
+    router.push(path);
+  };
 
   return (
-    <div className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white p-3 shadow-[var(--shadow-sm)]">
-      <div className="flex items-center justify-between gap-2 md:hidden">
-        <button
-          type="button"
-          onClick={() => setOpen((o) => !o)}
-          aria-expanded={open}
-          className="flex items-center gap-2 rounded-[var(--r)] px-1 py-1 text-sm font-medium"
-        >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <path d="M3 5h18l-7 8v6l-4-2v-4z" />
-          </svg>
-          {tr("አጣራ", "Filters")}
-          {activeCount > 0 && (
-            <span className="rounded-full bg-[color:var(--acc)] px-1.5 text-[11px] font-bold text-white">{activeCount}</span>
-          )}
-          <span className="text-[color:var(--mut)]">{open ? "▲" : "▼"}</span>
-        </button>
-        {pending && <span className="text-xs text-[color:var(--mut)]">{tr("በመፈለግ ላይ…", "Searching…")}</span>}
-      </div>
-
-      <div className={(open ? "mt-3 block" : "hidden") + " md:mt-0 md:block"}>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6">
+    <div className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white p-4 shadow-[var(--shadow-xs)]">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
+        <div>
+          <label className="mb-1 block text-[11px] font-medium text-[color:var(--mut)]">
+            {messages.reports.plate}
+          </label>
           <Input
-            placeholder={messages.reports.plate}
+            placeholder="e.g. AA-2-B12345"
             value={v.plate}
             onChange={(e) => setV({ ...v, plate: e.target.value })}
             onKeyDown={(e) => e.key === "Enter" && apply()}
           />
+        </div>
+
+        <div>
+          <label className="mb-1 block text-[11px] font-medium text-[color:var(--mut)]">
+            {messages.reports.chassis}
+          </label>
           <Input
-            placeholder={messages.reports.chassis}
+            placeholder="Chassis no."
             value={v.chassis}
             onChange={(e) => setV({ ...v, chassis: e.target.value })}
             onKeyDown={(e) => e.key === "Enter" && apply()}
           />
+        </div>
+
+        <div>
+          <label className="mb-1 block text-[11px] font-medium text-[color:var(--mut)]">
+            {messages.reports.status}
+          </label>
           <Select
             value={v.status}
             onChange={(e) => setV({ ...v, status: e.target.value })}
-            className="font-medium"
-            aria-label={messages.reports.status}
           >
-            <option value="">{tr("ሁሉም ሁኔታዎች", "All statuses")}</option>
-            <option value="finalized">{tr("የተጠናቀቀ", "Finalized")}</option>
-            <option value="draft">{tr("ረቂቅ", "Draft")}</option>
-            <option value="void">{tr("የተሰረዘ", "Void")}</option>
+            <option value="">All statuses</option>
+            <option value="finalized">Finalized</option>
+            <option value="draft">Draft</option>
+            <option value="void">Void</option>
           </Select>
+        </div>
+
+        <div>
+          <label className="mb-1 block text-[11px] font-medium text-[color:var(--mut)]">
+            {messages.form.branch}
+          </label>
           <Select
             value={v.branch}
             onChange={(e) => setV({ ...v, branch: e.target.value })}
-            aria-label={tr("ቅርንጫፍ", "Branch")}
           >
-            <option value="">{tr("ሁሉም ቅርንጫፎች", "All branches")}</option>
+            <option value="">All branches</option>
             {branches?.map((b) => (
               <option key={b.id} value={b.id}>
-                {b.names?.[lang] ?? b.names?.en ?? b.code}
+                {b.names?.en ?? b.code}
               </option>
             ))}
           </Select>
+        </div>
+
+        <div>
+          <label className="mb-1 block text-[11px] font-medium text-[color:var(--mut)]">
+            From date
+          </label>
           <Input
             type="date"
             value={v.from}
             onChange={(e) => setV({ ...v, from: e.target.value })}
-            title={tr("ከቀን", "From date")}
-            aria-label={tr("ከቀን", "From date")}
           />
+        </div>
+
+        <div>
+          <label className="mb-1 block text-[11px] font-medium text-[color:var(--mut)]">
+            To date
+          </label>
           <Input
             type="date"
             value={v.to}
             onChange={(e) => setV({ ...v, to: e.target.value })}
-            title={tr("እስከ ቀን", "To date")}
-            aria-label={tr("እስከ ቀን", "To date")}
           />
         </div>
-        <div className="mt-3 flex items-center justify-end gap-3">
-          {pending && <span className="hidden text-xs text-[color:var(--mut)] md:inline">{tr("በመፈለግ ላይ…", "Searching…")}</span>}
-          {activeCount > 0 && (
-            <Button variant="ghost" size="sm" onClick={clear}>
-              {tr("አጽዳ", "Clear filters")}
-            </Button>
-          )}
+      </div>
+
+      <div className="mt-3.5 flex flex-wrap items-center justify-between gap-3 border-t border-[color:var(--line)] pt-3">
+        <span className="text-xs text-[color:var(--mut)] tabular-nums">
+          {activeCount > 0
+            ? `${activeCount} filter${activeCount === 1 ? "" : "s"} active`
+            : "Filter by vehicle, status, branch, or date"}
+        </span>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={clear}
+            disabled={activeCount === 0}
+            icon={<RotateCcw className="h-3.5 w-3.5" />}
+          >
+            Clear
+          </Button>
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={apply}
+            icon={<Search className="h-3.5 w-3.5" />}
+          >
+            Search
+          </Button>
         </div>
       </div>
     </div>

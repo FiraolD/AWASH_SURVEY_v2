@@ -1,23 +1,31 @@
-import NextAuth from "next-auth";
-import { authConfig } from "@/server/auth.config";
-import { NextResponse } from "next/server";
-import { locales, isLocale } from "@/lib/i18n";
+import NextAuth, { type NextAuthRequest } from "next-auth";
+import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server";
+import { createAuthConfig } from "@/server/auth.config";
+import { isLocale } from "@/lib/i18n";
 import { env } from "@/lib/env";
 
 const DEFAULT_LOCALE = env.DEFAULT_LOCALE ?? "am";
 const PUBLIC_FILE = /\.(.*)$/;
 
-// Initialize NextAuth with the Edge-safe config
-const { auth } = NextAuth(authConfig);
+function redirectTo(req: NextRequest, path: string) {
+  const fwdHost = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
+  const fwdProto =
+    req.headers.get("x-forwarded-proto") ??
+    (req.nextUrl.protocol.replace(":", "") || "http");
+  if (fwdHost) {
+    return NextResponse.redirect(new URL(path, `${fwdProto}://${fwdHost}`));
+  }
+  return NextResponse.redirect(new URL(path, req.nextUrl));
+}
 
-export default auth((req) => {
+function handleAuthMiddleware(req: NextAuthRequest) {
   const { nextUrl } = req;
   const isLoggedIn = !!req.auth;
-  
+
   const pathname = nextUrl.pathname;
   const search = nextUrl.search;
   const segs = pathname.split("/").filter(Boolean);
-  
+
   const rawLocale = segs[0];
   const locale = isLocale(rawLocale) ? rawLocale : DEFAULT_LOCALE;
 
@@ -26,7 +34,7 @@ export default auth((req) => {
   const isLoginRoute = pathname === `/${locale}/login` || pathname === "/login";
   const isChangePasswordRoute = pathname.includes("/change-password");
 
-    if (pathname.startsWith("/console")) {
+  if (pathname.startsWith("/console")) {
     return NextResponse.next();
   }
 
@@ -38,23 +46,31 @@ export default auth((req) => {
     const cookie = req.cookies.get("locale")?.value;
     const redirectLocale = cookie && isLocale(cookie) ? cookie : DEFAULT_LOCALE;
     const rest = pathname === "/" ? "" : pathname;
-    return NextResponse.redirect(new URL(`/${redirectLocale}${rest}${search}`, req.url));
+    return redirectTo(req, `/${redirectLocale}${rest}${search}`);
   }
 
   if (!isLoggedIn && !isLoginRoute) {
-    return NextResponse.redirect(new URL(`/${locale}/login`, nextUrl));
+    return redirectTo(req, `/${locale}/login`);
   }
 
   if (isLoggedIn && req.auth?.user?.mustChangePassword && !isChangePasswordRoute) {
-    return NextResponse.redirect(new URL(`/${locale}/change-password`, nextUrl));
-  }
-
-  if (isLoggedIn && !req.auth?.user?.mustChangePassword && isChangePasswordRoute) {
-    return NextResponse.redirect(new URL(`/${locale}/reports`, nextUrl));
+    return redirectTo(req, `/${locale}/change-password`);
   }
 
   return NextResponse.next();
-});
+}
+
+const handleHttp = NextAuth(createAuthConfig(false)).auth(handleAuthMiddleware);
+const handleHttps = NextAuth(createAuthConfig(true)).auth(handleAuthMiddleware);
+
+export default function middleware(req: NextRequest, event: NextFetchEvent) {
+  const isHttps =
+    req.headers.get("x-forwarded-proto") === "https" ||
+    req.nextUrl?.protocol === "https:" ||
+    Boolean(env.AUTH_URL?.startsWith("https://"));
+
+  return (isHttps ? handleHttps : handleHttp)(req, event as any);
+}
 
 export const config = {
   matcher: ["/((?!api|_next/static|_next/image|favicon.ico).*)"],

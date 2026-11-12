@@ -1,8 +1,22 @@
-import type { Viewport } from "next";
 import localFont from "next/font/local";
+import { Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
 import { ToastHost } from "@/components/ui/Toast";
 import { Providers } from "./providers";
 import "./globals.css";
+
+const plusJakarta = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-sans",
+  display: "swap",
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  variable: "--font-mono",
+  display: "swap",
+});
 
 const ethiopic = localFont({
   src: [
@@ -21,13 +35,6 @@ const ethiopic = localFont({
   display: "swap",
 });
 
-export const viewport: Viewport = {
-  width: "device-width",
-  initialScale: 1,
-  viewportFit: "cover", // lets env(safe-area-inset-*) work on notched phones
-  themeColor: "#005baa",
-};
-
 export const metadata = {
   title: "Awash Survey",
   description: "Motor damage survey · Awash Insurance",
@@ -36,10 +43,10 @@ export const metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="am" suppressHydrationWarning>
-      <body className={`${ethiopic.variable} font-sans`}>
-        <Providers>
-          {children}
-        </Providers>
+      <body
+        className={`${plusJakarta.variable} ${jetbrainsMono.variable} ${ethiopic.variable} font-sans`}
+      >
+        <Providers>{children}</Providers>
         <ToastHost />
       </body>
     </html>

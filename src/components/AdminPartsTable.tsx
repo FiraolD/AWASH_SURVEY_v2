@@ -2,10 +2,22 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
+import {
+  Ban,
+  CheckCircle2,
+  Pencil,
+  Plus,
+  Power,
+  RotateCcw,
+  Search,
+  Trash2,
+  Wrench,
+} from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog, Modal } from "@/components/ui/Modal";
 import { Field, Input, Select } from "@/components/ui/Input";
 import { Pagination } from "@/components/ui/Pagination";
+import { StatusTag } from "@/components/ui/StatusTag";
 import { toast } from "@/components/ui/Toast";
 import { deletePart, setPartActive, upsertPart } from "@/server/actions/parts";
 
@@ -20,12 +32,20 @@ type Row = {
 };
 
 export function AdminPartsTable({
-  rows, total, page, pageSize,
-}: { rows: Row[]; total: number; page: number; pageSize: number }) {
+  rows,
+  total,
+  page,
+  pageSize,
+}: {
+  rows: Row[];
+  total: number;
+  page: number;
+  pageSize: number;
+}) {
   const router = useRouter();
   const path = usePathname();
   const sp = useSearchParams();
-  const [pending, start] = useTransition();
+  const [, start] = useTransition();
 
   const [q, setQ] = useState(sp?.get("q") ?? "");
   const [active, setActive] = useState(sp?.get("active") ?? "all");
@@ -34,12 +54,22 @@ export function AdminPartsTable({
   const [creating, setCreating] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<Row | null>(null);
 
+  const hasFilters = Boolean(q.trim() || (active && active !== "all"));
+
   const submitFilters = () => {
     const next = new URLSearchParams(sp?.toString() || "");
-    if (q) next.set("q", q); else next.delete("q");
-    if (active && active !== "all") next.set("active", active); else next.delete("active");
+    if (q.trim()) next.set("q", q.trim());
+    else next.delete("q");
+    if (active && active !== "all") next.set("active", active);
+    else next.delete("active");
     next.set("page", "1");
     router.push(`${path}?${next.toString()}`);
+  };
+
+  const clearFilters = () => {
+    setQ("");
+    setActive("all");
+    router.push(path);
   };
 
   const toggleActive = (row: Row) => {
@@ -60,133 +90,169 @@ export function AdminPartsTable({
 
   return (
     <>
-      {/* Filter bar */}
-      <div className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white p-3 shadow-[var(--shadow-sm)]">
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-[1fr_180px_auto_auto]">
-          <Input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && submitFilters()}
-            placeholder="Search English or Amharic…"
-          />
+      <div className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white p-4 shadow-[var(--shadow-xs)]">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-[1fr_180px_auto_auto_auto]">
+          <div className="relative">
+            <Search
+              aria-hidden="true"
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[color:var(--mut)]"
+            />
+            <Input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && submitFilters()}
+              placeholder="Search English or Amharic…"
+              className="pl-9"
+            />
+          </div>
           <Select value={active} onChange={(e) => setActive(e.target.value)}>
             <option value="all">All statuses</option>
             <option value="active">Active only</option>
             <option value="inactive">Inactive only</option>
           </Select>
-          <Button variant="secondary" onClick={submitFilters}>Apply filters</Button>
+          {hasFilters && (
+            <Button
+              variant="ghost"
+              onClick={clearFilters}
+              icon={<RotateCcw className="h-3.5 w-3.5" />}
+            >
+              Clear
+            </Button>
+          )}
+          <Button variant="secondary" onClick={submitFilters}>
+            Apply filters
+          </Button>
           <Button
             variant="primary"
             onClick={() => setCreating(true)}
-            icon={
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M12 5v14M5 12h14" />
-              </svg>
-            }
+            icon={<Plus className="h-4 w-4" />}
           >
             Add part
           </Button>
         </div>
       </div>
 
-      {/* Table */}
-      <div className="overflow-x-auto rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white shadow-[var(--shadow-sm)]">
-        <table className="w-full text-sm">
-          <thead className="bg-[color:var(--bg)] text-left text-xs uppercase tracking-wide text-[color:var(--mut)]">
-            <tr>
-              <th className="px-4 py-3">English</th>
-              <th className="px-4 py-3">አማርኛ</th>
-              <th className="hidden px-4 py-3 md:table-cell">Code</th>
-              <th className="px-4 py-3 text-right">Uses</th>
-              <th className="px-4 py-3">Status</th>
-              <th className="w-24 px-4 py-3"></th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.length === 0 && (
+      <div className="overflow-hidden rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white shadow-[var(--shadow-xs)]">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="border-b border-[color:var(--line)] bg-[color:var(--bg)] text-left text-[11px] font-semibold uppercase tracking-wider text-[color:var(--mut)]">
               <tr>
-                <td colSpan={6} className="px-4 py-12 text-center text-[color:var(--mut)]">
-                  No parts match these filters.
-                </td>
+                <th className="px-4 py-3 whitespace-nowrap">English</th>
+                <th className="px-4 py-3 whitespace-nowrap">አማርኛ</th>
+                <th className="hidden px-4 py-3 whitespace-nowrap md:table-cell">Code</th>
+                <th className="px-4 py-3 text-right whitespace-nowrap">Uses</th>
+                <th className="px-4 py-3 whitespace-nowrap">Status</th>
+                <th className="w-28 px-4 py-3 text-right whitespace-nowrap">Actions</th>
               </tr>
-            )}
-            {rows.map((r) => (
-              <tr
-                key={r.id}
-                className="border-t border-[color:var(--line)] hover:bg-[color:var(--bg)]/50"
-              >
-                <td className="px-4 py-3 font-medium">{r.en || "—"}</td>
-                <td className="px-4 py-3">{r.am || "—"}</td>
-                <td className="hidden px-4 py-3 font-mono text-xs text-[color:var(--mut)] md:table-cell">
-                  {r.code || "—"}
-                </td>
-                <td className="px-4 py-3 text-right tabular-nums">{r.usageCount}</td>
-                <td className="px-4 py-3">
-                  <span
-                    className={
-                      "inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium " +
-                      (r.isActive
-                        ? "bg-[color:var(--success-2)] text-[color:var(--success)]"
-                        : "bg-[color:var(--bg)] text-[color:var(--mut)]")
-                    }
-                  >
-                    <span className={"h-1.5 w-1.5 rounded-full " + (r.isActive ? "bg-[color:var(--success)]" : "bg-[color:var(--mut)]")} />
-                    {r.isActive ? "Active" : "Inactive"}
-                  </span>
-                </td>
-                <td className="px-4 py-3">
-                  <div className="flex items-center justify-end gap-1">
-                    <Button variant="icon" size="xs" onClick={() => setEditing(r)} title="Edit">
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                        <path d="M12 20h9M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z" />
-                      </svg>
-                    </Button>
-                    <Button
-                      variant="icon"
-                      size="xs"
-                      onClick={() => toggleActive(r)}
-                      title={r.isActive ? "Deactivate" : "Activate"}
-                    >
-                      {r.isActive ? (
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                          <path d="M18.36 6.64A9 9 0 1 1 5.64 6.64M12 2v10" />
-                        </svg>
-                      ) : (
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                          <path d="M5 12h14M12 5v14" />
-                        </svg>
-                      )}
-                    </Button>
-                    <Button
-                      variant="icon"
-                      size="xs"
-                      onClick={() => setConfirmDelete(r)}
-                      title="Deactivate permanently"
-                    >
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                        <path d="M3 6h18M8 6v14a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2V6M10 11v6M14 11v6" />
-                      </svg>
-                    </Button>
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody className="divide-y divide-[color:var(--line)]">
+              {rows.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="px-4 py-14 text-center">
+                    <div className="mx-auto flex max-w-sm flex-col items-center space-y-2">
+                      <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-[color:var(--line)] bg-[color:var(--surface-subtle)] text-[color:var(--mut)]">
+                        <Wrench className="h-5 w-5" />
+                      </div>
+                      <p className="text-sm font-medium text-[color:var(--ink)]">
+                        No parts match these filters
+                      </p>
+                      <p className="text-xs text-[color:var(--mut)]">
+                        Try clearing your search query or adding a new part.
+                      </p>
+                    </div>
+                  </td>
+                </tr>
+              )}
+              {rows.map((r) => (
+                <tr
+                  key={r.id}
+                  className="transition-colors hover:bg-[color:var(--bg)]/60"
+                >
+                  <td className="px-4 py-3 font-medium text-[color:var(--ink)]">
+                    {r.en || "—"}
+                  </td>
+                  <td className="px-4 py-3 font-ethiopic text-[color:var(--ink-2)]">
+                    {r.am || "—"}
+                  </td>
+                  <td className="hidden px-4 py-3 font-mono text-xs text-[color:var(--mut)] md:table-cell">
+                    {r.code || "—"}
+                  </td>
+                  <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-[color:var(--ink-2)]">
+                    {r.usageCount}
+                  </td>
+                  <td className="px-4 py-3 whitespace-nowrap">
+                    {r.isActive ? (
+                      <StatusTag
+                        tone="success"
+                        icon={<CheckCircle2 className="h-3 w-3" />}
+                      >
+                        Active
+                      </StatusTag>
+                    ) : (
+                      <StatusTag tone="neutral" icon={<Ban className="h-3 w-3" />}>
+                        Inactive
+                      </StatusTag>
+                    )}
+                  </td>
+                  <td className="px-4 py-3 text-right whitespace-nowrap">
+                    <div className="inline-flex items-center justify-end gap-1">
+                      <Button
+                        variant="icon"
+                        size="xs"
+                        onClick={() => setEditing(r)}
+                        title="Edit part"
+                        aria-label="Edit part"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button
+                        variant="icon"
+                        size="xs"
+                        onClick={() => toggleActive(r)}
+                        title={r.isActive ? "Deactivate" : "Activate"}
+                        aria-label={r.isActive ? "Deactivate part" : "Activate part"}
+                      >
+                        {r.isActive ? (
+                          <Power className="h-3.5 w-3.5" />
+                        ) : (
+                          <Plus className="h-3.5 w-3.5" />
+                        )}
+                      </Button>
+                      <Button
+                        variant="icon"
+                        size="xs"
+                        onClick={() => setConfirmDelete(r)}
+                        title="Deactivate permanently"
+                        aria-label="Deactivate permanently"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
         <div className="border-t border-[color:var(--line)]">
           <Pagination page={page} pageSize={pageSize} total={total} />
         </div>
       </div>
 
-      {/* Add / edit modal */}
       <PartFormModal
         open={creating || editing !== null}
-        onClose={() => { setCreating(false); setEditing(null); }}
+        onClose={() => {
+          setCreating(false);
+          setEditing(null);
+        }}
         initial={editing}
-        onSaved={() => { setCreating(false); setEditing(null); router.refresh(); }}
+        onSaved={() => {
+          setCreating(false);
+          setEditing(null);
+          router.refresh();
+        }}
       />
 
-      {/* Delete confirmation */}
       <ConfirmDialog
         open={confirmDelete !== null}
         onClose={() => setConfirmDelete(null)}
@@ -205,7 +271,10 @@ export function AdminPartsTable({
 }
 
 function PartFormModal({
-  open, onClose, initial, onSaved,
+  open,
+  onClose,
+  initial,
+  onSaved,
 }: {
   open: boolean;
   onClose: () => void;
@@ -218,7 +287,6 @@ function PartFormModal({
   const [isActive, setIsActive] = useState(initial?.isActive ?? true);
   const [saving, setSaving] = useState(false);
 
-  // FIX: Changed from useMemo to useEffect
   useEffect(() => {
     if (open) {
       setEn(initial?.en ?? "");
@@ -258,31 +326,51 @@ function PartFormModal({
       title={initial ? "Edit part" : "Add a new part"}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button variant="primary" onClick={submit} loading={saving}>
+          <Button variant="secondary" size="sm" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="primary" size="sm" onClick={submit} loading={saving}>
             {initial ? "Save changes" : "Create part"}
           </Button>
         </>
       }
     >
       <div className="space-y-4">
-        <Field label="English name" hint="Shown to surveyors when searching in English">
-          <Input value={en} onChange={(e) => setEn(e.target.value)} placeholder="e.g. Front bumper" autoFocus />
+        <Field
+          label="English name"
+          hint="Shown to surveyors when searching in English"
+          required
+        >
+          <Input
+            value={en}
+            onChange={(e) => setEn(e.target.value)}
+            placeholder="e.g. Front bumper"
+            autoFocus
+          />
         </Field>
-        <Field label="Amharic name" hint="Shown on the printed report">
-          <Input value={am} onChange={(e) => setAm(e.target.value)} placeholder="e.g. የፊት ፓራውልት" />
+        <Field label="Amharic name" hint="Shown on the printed report" required>
+          <Input
+            value={am}
+            onChange={(e) => setAm(e.target.value)}
+            placeholder="e.g. የፊት ፓራውልት"
+            className="font-ethiopic"
+          />
         </Field>
         <Field label="Internal code (optional)">
-          <Input value={code} onChange={(e) => setCode(e.target.value)} placeholder="e.g. TOY-52119-0K010" />
+          <Input
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            placeholder="e.g. TOY-52119-0K010"
+          />
         </Field>
-        <label className="flex items-center gap-2 text-sm">
+        <label className="flex items-center gap-2 text-sm text-[color:var(--ink)]">
           <input
             type="checkbox"
             checked={isActive}
             onChange={(e) => setIsActive(e.target.checked)}
-            className="h-4 w-4 rounded border-[color:var(--line-2)]"
+            className="h-4 w-4 rounded border-[color:var(--line-2)] accent-[color:var(--acc)]"
           />
-          Active — visible to surveyors
+          <span>Active — visible to surveyors</span>
         </label>
       </div>
     </Modal>

@@ -6,7 +6,7 @@ import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { revalidatePath } from "next/cache";
 import { sql as drizzleSql } from "drizzle-orm";
-import { db } from "~db/index";
+import { db, isUsingMockDb } from "~db/index";
 import { auditLog } from "~db/schema";
 import { requireRole } from "@/server/permissions";
 import { env } from "@/lib/env";
@@ -18,6 +18,9 @@ import { readdir } from "fs/promises";
 /* ------------------------------------------------------------------ */
 
 async function withConnection<T>(fn: (client: import("pg").PoolClient) => Promise<T>): Promise<T> {
+  if (!env.DATABASE_URL || isUsingMockDb()) {
+    throw new Error("SQL console requires a connected PostgreSQL database (currently running in in-memory mock mode).");
+  }
   const pool = new Pool({
     connectionString: env.DATABASE_URL,
     max: 1,

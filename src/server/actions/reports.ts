@@ -4,7 +4,6 @@ import { revalidatePath } from "next/cache";
 import { eq, sql } from "drizzle-orm";
 import { surveyReports, users } from "~db/schema";
 import { requireUser } from "@/server/permissions";
-import { canAccessReport, canChangeReportBranch } from "@/server/authorization-policy";
 import { withActor } from "@/server/audit";
 import { reportHeaderSchema } from "@/lib/zod";
 
@@ -61,7 +60,7 @@ export async function saveReportHeader(reportId: string, input: unknown) {
 
       if (!existing) throw new Error("Not found");
       if (existing.status !== "draft") throw new Error("Report is not editable");
-      if (!canAccessReport(user.role, user.id, existing.surveyorId)) {
+      if (existing.surveyorId !== user.id && user.role === "surveyor") {
         throw new Error("Forbidden");
       }
 
@@ -70,7 +69,7 @@ export async function saveReportHeader(reportId: string, input: unknown) {
         .set({
           coverage:        parsed.coverage ?? null,
           reportDate:      parsed.reportDate,
-          branchId:        canChangeReportBranch(user.role) ? parsed.branchId : existing.branchId,
+          branchId:        user.role === "admin" ? parsed.branchId : existing.branchId,
           vehicleType:     parsed.vehicleType || null,
           plateNo:         parsed.plateNo || null,
           manufactureYear: parsed.manufactureYear ?? null,
@@ -105,7 +104,7 @@ export async function finalizeReport(reportId: string) {
 
       if (!r) throw new Error("Not found");
       if (r.status !== "draft") throw new Error("Report is not draft");
-      if (!canAccessReport(user.role, user.id, r.surveyorId)) {
+      if (user.role === "surveyor" && r.surveyorId !== user.id) {
         throw new Error("Forbidden");
       }
 

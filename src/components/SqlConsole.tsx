@@ -2,10 +2,20 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import {
+  AlertCircle,
+  CheckCircle2,
+  Clock,
+  Lock,
+  Play,
+  RefreshCw,
+  Trash2,
+  Unlock,
+} from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
 import { toast } from "@/components/ui/Toast";
 import { Modal } from "@/components/ui/Modal";
+import { StatusTag } from "@/components/ui/StatusTag";
 import {
   analyzeSql,
   runSql,
@@ -46,10 +56,7 @@ export function SqlConsole({
         setResult(r);
         if (r.ok) {
           toast.success(
-            tr(
-              `ተጠናቅቋል · ${r.durationMs}ms`,
-              `Done · ${r.durationMs}ms`,
-            ),
+            tr(`ተጠናቅቋል · ${r.durationMs}ms`, `Done · ${r.durationMs}ms`),
           );
         } else {
           toast.error(tr("ጥያቄው አልተሳካም", "Query failed"));
@@ -68,7 +75,6 @@ export function SqlConsole({
       toast.error(tr("SQL ያስገቡ", "Enter SQL"));
       return;
     }
-    // Pre-flight: check whether this needs a confirmation
     const analysis = await analyzeSql(sql);
     if (!readOnly && (analysis.destructive || analysis.deleteAll)) {
       setConfirming({
@@ -107,43 +113,42 @@ export function SqlConsole({
 
   return (
     <div className="space-y-6">
-      {/* Migrations panel */}
-      <section className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white p-5 shadow-[var(--shadow-sm)]">
-        <div className="mb-3 flex items-center justify-between">
+      <section className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white p-6 shadow-[var(--shadow-xs)]">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-sm font-semibold">
-              {tr("ማይግሬሽኖች", "Migrations")}
+            <h2 className="text-sm font-semibold text-[color:var(--ink)]">
+              {tr("ማይግሬሽኖች", "Schema Migrations")}
             </h2>
-            <p className="text-xs text-[color:var(--mut)]">
+            <p className="mt-0.5 text-xs text-[color:var(--mut)]">
               {tr(
                 "ከdb/migrations የተነበቡ። ያልተጠቀሙትን ብቻ ከዚህ ማስኬድ ይችላሉ።",
-                "Read from db/migrations. Only pending migrations can be applied.",
+                "Loaded from db/migrations. Only pending migrations can be applied.",
               )}
             </p>
           </div>
           <Button
             variant="secondary"
             size="sm"
+            icon={<RefreshCw className="h-3.5 w-3.5" />}
             onClick={() => router.refresh()}
           >
             {tr("አድስ", "Refresh")}
           </Button>
         </div>
 
-        <ul className="divide-y divide-[color:var(--line)]">
+        <ul className="divide-y divide-[color:var(--line)] border-t border-[color:var(--line)]">
           {migrations.map((m) => (
-            <li key={m.name} className="flex items-center gap-3 py-2 text-sm">
-              <span
-                className={
-                  "h-2 w-2 flex-none rounded-full " +
-                  (m.applied
-                    ? "bg-[color:var(--success)]"
-                    : "bg-[color:var(--warn)]")
-                }
-              />
-              <span className="flex-1 font-mono text-xs">{m.name}</span>
+            <li key={m.name} className="flex items-center gap-3 py-2.5 text-sm">
               {m.applied ? (
-                <span className="text-[10px] text-[color:var(--mut)]">
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-[color:var(--success)]" />
+              ) : (
+                <Clock className="h-4 w-4 shrink-0 text-[color:var(--warn)]" />
+              )}
+              <span className="flex-1 font-mono text-xs text-[color:var(--ink)]">
+                {m.name}
+              </span>
+              {m.applied ? (
+                <span className="font-mono text-xs tabular-nums text-[color:var(--mut)]">
                   {m.appliedAt
                     ? new Date(m.appliedAt).toLocaleString(
                         locale === "am" ? "am-ET" : "en-GB",
@@ -163,13 +168,14 @@ export function SqlConsole({
             </li>
           ))}
           {migrations.length === 0 && (
-            <li className="py-6 text-center text-sm text-[color:var(--mut)]">
+            <li className="py-8 text-center text-sm text-[color:var(--mut)]">
               {tr("ምንም ማይግሬሽን አልተገኘም", "No migrations found")}
             </li>
           )}
         </ul>
+
         {pending.length > 0 && (
-          <p className="mt-3 rounded-[var(--r)] bg-[color:var(--warn-2)] px-3 py-2 text-xs text-[color:var(--warn)]">
+          <p className="mt-3 rounded-[var(--r)] border border-[#fde68a] bg-[color:var(--warn-2)] px-3 py-2 text-xs font-medium tabular-nums text-[#b45309]">
             {tr(
               `${pending.length} ማይግሬሽኖች በመጠበቅ ላይ ናቸው።`,
               `${pending.length} migration${pending.length === 1 ? "" : "s"} pending.`,
@@ -178,31 +184,30 @@ export function SqlConsole({
         )}
       </section>
 
-      {/* SQL console */}
-      <section className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white p-5 shadow-[var(--shadow-sm)]">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+      <section className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white p-6 shadow-[var(--shadow-xs)]">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-sm font-semibold">
-              {tr("SQL ኮንሶል", "SQL console")}
+            <h2 className="text-sm font-semibold text-[color:var(--ink)]">
+              {tr("SQL ኮንሶል", "SQL Query Editor")}
             </h2>
-            <p className="text-xs text-[color:var(--mut)]">
+            <p className="mt-0.5 text-xs text-[color:var(--mut)]">
               {readOnly
                 ? tr(
                     "በንባብ-ብቻ ሁኔታ። ምንም ለውጥ አይቀመጥም።",
-                    "Read-only mode. Nothing is persisted.",
+                    "Read-only mode. Mutations are rolled back or rejected.",
                   )
                 : tr(
                     "የመጻፍ ሁኔታ። ለውጦች ይቀመጣሉ።",
-                    "Write mode. Changes are committed.",
+                    "Write mode enabled. Changes are committed to the database.",
                   )}
             </p>
           </div>
           <label
             className={
-              "inline-flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors " +
+              "inline-flex cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors " +
               (readOnly
-                ? "border-[color:var(--line-2)] text-[color:var(--mut)]"
-                : "border-[color:var(--rep)] bg-[color:var(--rep-2)] text-[color:var(--rep)]")
+                ? "border-[color:var(--line-2)] bg-[color:var(--bg)] text-[color:var(--ink-2)]"
+                : "border-[#fecaca] bg-[color:var(--rep-2)] text-[color:var(--rep)]")
             }
           >
             <input
@@ -211,15 +216,16 @@ export function SqlConsole({
               onChange={(e) => setReadOnly(!e.target.checked)}
               className="sr-only"
             />
-            <span
-              className={
-                "h-2 w-2 rounded-full " +
-                (readOnly ? "bg-[color:var(--mut)]" : "bg-[color:var(--rep)]")
-              }
-            />
-            {readOnly
-              ? tr("ንባብ ብቻ", "Read-only")
-              : tr("መጻፍ ተከፍቷል", "Write enabled")}
+            {readOnly ? (
+              <Lock className="h-3.5 w-3.5" />
+            ) : (
+              <Unlock className="h-3.5 w-3.5" />
+            )}
+            <span>
+              {readOnly
+                ? tr("ንባብ ብቻ", "Read-only")
+                : tr("መጻፍ ተከፍቷል", "Write enabled")}
+            </span>
           </label>
         </div>
 
@@ -232,23 +238,24 @@ export function SqlConsole({
               tryExecute();
             }
           }}
-          rows={10}
+          rows={9}
           spellCheck={false}
           placeholder={"SELECT * FROM survey_reports LIMIT 10;"}
-          className="w-full resize-y rounded-[var(--r)] border border-[color:var(--line-2)] bg-[#0f172a] p-3 font-mono text-[13px] leading-relaxed text-emerald-50 placeholder:text-slate-500 focus:border-[color:var(--acc)] focus:outline-none focus:ring-2 focus:ring-[color:var(--acc-ring)]"
+          className="w-full resize-y rounded-[var(--r)] border border-[color:var(--line-2)] bg-[#0f172a] p-3.5 font-mono text-[13px] leading-relaxed text-slate-100 placeholder:text-slate-500 focus:border-[color:var(--acc)] focus:outline-none focus:ring-2 focus:ring-[color:var(--acc-ring)]"
         />
 
-        <div className="mt-3 flex items-center justify-between">
-          <span className="text-[11px] text-[color:var(--mut)]">
+        <div className="mt-3.5 flex flex-wrap items-center justify-between gap-3">
+          <span className="text-xs text-[color:var(--mut)]">
             {tr(
-              "Ctrl+Enter ለማስኬድ · አንድ ብቻ ጥያቄ ወይም ብዙ",
-              "Ctrl+Enter to run · single statement or many",
+              "Ctrl+Enter ለማስኬድ · አንድ ወይም ብዙ SQL ጥያቄዎች",
+              "Ctrl+Enter to run · single statement or multiple",
             )}
           </span>
-          <div className="flex gap-2">
+          <div className="flex items-center gap-2">
             <Button
               variant="ghost"
               size="sm"
+              icon={<Trash2 className="h-3.5 w-3.5" />}
               onClick={() => {
                 setSql("");
                 setResult(null);
@@ -259,6 +266,7 @@ export function SqlConsole({
             <Button
               variant={readOnly ? "primary" : "danger"}
               size="sm"
+              icon={<Play className="h-3.5 w-3.5" />}
               onClick={tryExecute}
               loading={running}
             >
@@ -270,9 +278,8 @@ export function SqlConsole({
         </div>
       </section>
 
-      {/* Results */}
       {result && (
-        <section className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white shadow-[var(--shadow-sm)]">
+        <section className="overflow-hidden rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white shadow-[var(--shadow-xs)]">
           <div
             className={
               "flex items-center justify-between border-b px-5 py-3 " +
@@ -281,30 +288,32 @@ export function SqlConsole({
                 : "border-[#fecaca] bg-[color:var(--rep-2)]")
             }
           >
-            <div className="flex items-center gap-2 text-sm">
-              <span
-                className={
-                  "flex h-6 w-6 items-center justify-center rounded-full text-white " +
-                  (result.ok
-                    ? "bg-[color:var(--success)]"
-                    : "bg-[color:var(--rep)]")
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <StatusTag
+                tone={result.ok ? "success" : "danger"}
+                icon={
+                  result.ok ? (
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                  ) : (
+                    <AlertCircle className="h-3.5 w-3.5" />
+                  )
                 }
               >
-                {result.ok ? "✓" : "✕"}
-              </span>
-              <span className="font-semibold">
                 {result.ok
-                  ? tr("ተጠናቅቋል", "Query succeeded")
-                  : tr("አልተሳካም", "Query failed")}
-              </span>
-              <span className="text-[color:var(--mut)]">
-                · {result.durationMs}ms ·{" "}
-                {result.readOnly ? tr("ንባብ ብቻ", "read-only") : tr("መጻፍ", "write")}
+                  ? tr("ተጠናቅቋል", "Succeeded")
+                  : tr("አልተሳካም", "Failed")}
+              </StatusTag>
+              <span className="font-mono text-xs tabular-nums text-[color:var(--ink-2)]">
+                {result.durationMs}ms ·{" "}
+                {result.readOnly
+                  ? tr("ንባብ ብቻ", "read-only")
+                  : tr("መጻፍ", "write")}
               </span>
             </div>
             <button
+              type="button"
               onClick={() => setResult(null)}
-              className="text-xs text-[color:var(--mut)] hover:text-ink"
+              className="text-xs font-medium text-[color:var(--mut)] hover:text-[color:var(--ink)]"
             >
               {tr("ዝጋ", "Dismiss")}
             </button>
@@ -326,12 +335,15 @@ export function SqlConsole({
 
           {result.ok &&
             result.resultSets.map((rs, i) => (
-              <div key={i} className="border-t border-[color:var(--line)] first:border-t-0">
+              <div
+                key={i}
+                className="border-t border-[color:var(--line)] first:border-t-0"
+              >
                 <div className="flex items-center gap-3 bg-[color:var(--bg)] px-5 py-2 text-xs">
-                  <span className="font-semibold text-[color:var(--acc)]">
+                  <span className="font-mono font-semibold text-[color:var(--acc)]">
                     {rs.command}
                   </span>
-                  <span className="text-[color:var(--mut)]">
+                  <span className="tabular-nums text-[color:var(--mut)]">
                     {rs.rowCount}{" "}
                     {tr("ረድፎች", rs.rowCount === 1 ? "row" : "rows")}
                   </span>
@@ -344,7 +356,7 @@ export function SqlConsole({
                           {rs.columns.map((c) => (
                             <th
                               key={c}
-                              className="border-b border-[color:var(--line)] px-3 py-2 font-mono"
+                              className="border-b border-[color:var(--line)] px-3 py-2 font-mono whitespace-nowrap"
                             >
                               {c}
                             </th>
@@ -353,10 +365,7 @@ export function SqlConsole({
                       </thead>
                       <tbody>
                         {rs.rows.map((row, ri) => (
-                          <tr
-                            key={ri}
-                            className="hover:bg-[color:var(--bg)]/50"
-                          >
+                          <tr key={ri} className="hover:bg-[color:var(--bg)]/50">
                             {rs.columns.map((c) => (
                               <td
                                 key={c}
@@ -380,7 +389,6 @@ export function SqlConsole({
         </section>
       )}
 
-      {/* Destructive confirmation */}
       <Modal
         open={confirming !== null}
         onClose={() => setConfirming(null)}
@@ -388,11 +396,16 @@ export function SqlConsole({
         width="max-w-md"
         footer={
           <>
-            <Button variant="secondary" onClick={() => setConfirming(null)}>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setConfirming(null)}
+            >
               {tr("ሰርዝ", "Cancel")}
             </Button>
             <Button
               variant="danger"
+              size="sm"
               onClick={() => execute(true)}
               loading={running}
             >
@@ -401,7 +414,7 @@ export function SqlConsole({
           </>
         }
       >
-        <p className="text-sm">{confirming?.message}</p>
+        <p className="text-sm text-[color:var(--ink-2)]">{confirming?.message}</p>
       </Modal>
     </div>
   );

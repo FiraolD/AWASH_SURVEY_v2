@@ -109,23 +109,3 @@ export async function listPartsPaged(opts: {
   
     return { rows: rows.rows, total: count, page, pageSize };
   }
-
-/** Most-used active parts – shown as "Frequently used" while the search box is empty. */
-export async function listTopParts(limit = 12): Promise<PartHit[]> {
-  const rows = await db.execute<{
-    id: string;
-    usage_count: number;
-    names: Record<string, string> | null;
-  }>(sql`
-    select p.id, p.usage_count,
-      (select jsonb_object_agg(pt.lang, pt.name)
-         from part_translations pt where pt.part_id = p.id) as names
-    from parts p
-    where p.is_active and p.usage_count > 0
-    order by p.usage_count desc, p.created_at desc
-    limit ${limit}
-  `);
-  return rows.rows
-    .filter((r) => r.names && Object.keys(r.names).length > 0)
-    .map((r) => ({ id: r.id, names: r.names as Record<string, string>, usageCount: r.usage_count }));
-}
