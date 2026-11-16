@@ -92,3 +92,82 @@ export async function getReport(id: string) {
     items 
   };
 }
+
+export type BranchReportStat = {
+  branchId: number;
+  branchCode: string;
+  branchNames: Record<string, string>;
+  totalReports: number;
+  draftCount: number;
+  finalizedCount: number;
+  voidCount: number;
+};
+
+export async function getMonthlyBranchReportStats(
+  targetDate: Date = new Date(),
+): Promise<{
+  year: number;
+  month: number;
+  monthLabel: string;
+  totalMonthReports: number;
+  stats: BranchReportStat[];
+}> {
+  const year = targetDate.getFullYear();
+  const month = targetDate.getMonth() + 1; // 1-12
+  const fromDate = `${year}-${String(month).padStart(2, "0")}-01`;
+
+  // Last day of month
+  const lastDay = new Date(year, month, 0).getDate();
+  const toDate = `${year}-${String(month).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`;
+
+  const monthLabel = targetDate.toLocaleString("en-US", {
+    month: "long",
+    year: "numeric",
+  });
+
+  const rows = await db.execute<{
+    branch_id: number;
+    branch_code: string;
+    branch_names: Record<string, string>;
+    total_reports: number;
+    draft_count: number;
+    finalized_count: number;
+    void_count: number;
+  }>(sql`
+    select
+      b.id as branch_id,
+      b.code as branch_code,
+      b.names as branch_names,
+      count(r.id)::int as total_reports,
+      count(case when r.status = 'draft' then 1 end)::int as draft_count,
+      count(case when r.status = 'finalized' then 1 end)::int as finalized_count,
+      count(case when r.status = 'void' then 1 end)::int as void_count
+    from branches b
+    left join survey_reports r on r.branch_id = b.id
+      and r.report_date >= ${fromDate}
+      and r.report_date <= ${toDate}
+    where b.is_active = true
+    group by b.id, b.code, b.names
+    order by total_reports desc, b.code asc
+  `);
+
+  const stats: BranchReportStat[] = rows.rows.map((r) => ({
+    branchId: r.branch_id,
+    branchCode: r.branch_code,
+    branchNames: r.branch_names ?? {},
+    totalReports: Number(r.total_reports ?? 0),
+    draftCount: Number(r.draft_count ?? 0),
+    finalizedCount: Number(r.finalized_count ?? 0),
+    voidCount: Number(r.void_count ?? 0),
+  }));
+
+  const totalMonthReports = stats.reduce((sum, s) => sum + s.totalReports, 0);
+
+  return {
+    year,
+    month,
+    monthLabel,
+    totalMonthReports,
+    stats,
+  };
+}
