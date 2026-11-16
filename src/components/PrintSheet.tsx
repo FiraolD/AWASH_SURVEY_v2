@@ -1,5 +1,6 @@
 import type { Messages } from "@/lib/i18n";
 import type { ReportItem, SurveyReport } from "~db/schema";
+import { formatDate } from "@/lib/format";
 
 const ROWS = 22;
 
@@ -52,6 +53,16 @@ export function PrintSheet({
             {isFinalized && (
               <Stamp report={report} finalizedByName={finalizedByName} />
             )}
+            {report.status === "void" && (
+              <div
+                className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center"
+                style={{ transform: "rotate(-28deg)", opacity: 0.18, color: "#dc2626" }}
+                aria-hidden
+              >
+                <div style={{ fontSize: "120pt", fontWeight: 800, lineHeight: 1 }}>VOID</div>
+                <div style={{ fontSize: "36pt", fontWeight: 700 }}>ተሰርዟል</div>
+              </div>
+            )}
 
             <div className="flex h-[22mm] items-center justify-center">
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -85,7 +96,7 @@ export function PrintSheet({
                 />
               </div>
               <div className="flex flex-col gap-[1mm]">
-                <PrintField label="ቀን" value={report.reportDate} />
+                <PrintField label="ቀን" value={formatDate(report.reportDate)} />
                 {/* FIX: Use branchName here */}
                 <PrintField label="ቅርንጫፍ" value={branchName || String(report.branchId)} />
                 <PrintField label="የሞተር ቁጥር" value={report.engineNo} />

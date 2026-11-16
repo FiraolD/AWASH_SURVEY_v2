@@ -13,6 +13,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Messages } from "@/lib/i18n";
 import type { ReportItem, SurveyReport } from "~db/schema";
+import { formatDate } from "@/lib/format";
 
 const FONT_REGULAR = join(
   process.cwd(),
@@ -84,24 +85,16 @@ const STAMP_DATA_URL: string | null =
     join(process.cwd(), "public", "stamp.png"),
   ]));
 
-// Maximum rows per page is strictly 20
-const ROWS_PER_PAGE = 20;
+const ROWS = 22;
 
 const S = StyleSheet.create({
   page: {
-    // Increased paddingTop to clear the fixed header completely on all pages
-    paddingTop: "65mm", 
+    paddingTop: "9mm",
     paddingBottom: "8mm",
     paddingHorizontal: "11mm",
     fontSize: 9,
     fontFamily: "Ethiopic",
     position: "relative",
-  },
-  headerWrap: {
-    position: "absolute",
-    top: "9mm",
-    left: "11mm",
-    right: "11mm",
   },
   logo: {
     height: "22mm",
@@ -110,7 +103,7 @@ const S = StyleSheet.create({
     marginBottom: "1.5mm",
   },
   title: {
-    fontSize: 15, // Increased font size
+    fontSize: 13.5,
     fontWeight: 700,
     textAlign: "center",
     marginBottom: "2mm",
@@ -136,7 +129,7 @@ const S = StyleSheet.create({
   },
   covLabel: {
     fontWeight: 700,
-    fontSize: 10.5, // Increased font size
+    fontSize: 9.5,
     marginRight: "1.5mm",
   },
   box: {
@@ -159,19 +152,13 @@ const S = StyleSheet.create({
   label: {
     fontWeight: 700,
     paddingRight: "2mm",
-    fontSize: 10, // Increased font size
   },
   line: {
     flex: 1,
     borderBottomWidth: 0.4,
     borderBottomColor: "#000",
     minHeight: "4mm",
-    fontSize: 9.5, // Increased font size
-  },
-  
-  // WRAPPER FOR THE TABLE
-  tableWrapper: {
-    position: "relative",
+    fontSize: 8.5,
   },
   table: {
     borderWidth: 0.5,
@@ -185,8 +172,8 @@ const S = StyleSheet.create({
     backgroundColor: "#f3f3f3",
   },
   th: {
-    padding: 5, 
-    fontSize: 11, // Increased font size
+    padding: 4,
+    fontSize: 10,
     fontWeight: 700,
     textAlign: "center",
   },
@@ -207,7 +194,7 @@ const S = StyleSheet.create({
     flexDirection: "row",
     borderBottomWidth: 0.3,
     borderColor: "#000",
-    minHeight: "6.8mm", 
+    minHeight: "7.05mm",
   },
   tdNo: {
     width: "10mm",
@@ -226,12 +213,14 @@ const S = StyleSheet.create({
   tdPart: {
     flex: 1,
     justifyContent: "center",
-    paddingHorizontal: "1mm",
+    paddingHorizontal: "1.5mm",
+    paddingVertical: "1mm",
   },
   tdPartBordered: {
     flex: 1,
     justifyContent: "center",
-    paddingHorizontal: "1mm",
+    paddingHorizontal: "1.5mm",
+    paddingVertical: "1mm",
     borderRightWidth: 0.3,
     borderColor: "#000",
   },
@@ -241,44 +230,43 @@ const S = StyleSheet.create({
     flexWrap: "wrap",
   },
   tdAm: {
-    fontSize: 11, // Increased font size
+    fontSize: 10,
     fontWeight: 700,
     marginRight: 4,
   },
   tdEn: {
-    fontSize: 9, // Increased font size
-    color: "#000", 
-    fontWeight: 700, 
+    fontSize: 8.5,
+    color: "#000", // FIX: Black text
+    fontWeight: 700, // FIX: Bold text
     paddingBottom: 0.8,
   },
   tdRemark: {
-    fontSize: 7.5, // Increased font size
+    fontSize: 7, // Slightly smaller to fit
     color: "#000",
-    marginTop: 0.5,
+    marginTop: 1,
+    flexWrap: "wrap", // Allow wrapping
   },
   tdMeta: {
-    fontSize: 7, // Increased font size
+    fontSize: 6.5,
     color: "#444",
-    marginTop: 0.5,
+    marginTop: 1,
     letterSpacing: 0.2,
     fontWeight: 700,
   },
   notes: {
-    // Added a large top margin to push the notice down below the stamp
-    marginTop: "50mm", 
-    fontSize: 9.5, 
-    lineHeight: 1.4,
-    paddingRight: "55mm", // Prevents text from going under the stamp
+    marginTop: "3mm",
+    fontSize: 8.6,
+    lineHeight: 1.35,
   },
   notesTtl: {
-    fontSize: 10.5, 
+    fontSize: 9.5,
     fontWeight: 700,
     textDecoration: "underline",
-    marginBottom: "1.5mm",
+    marginBottom: "1mm",
   },
   noteItem: {
     flexDirection: "row",
-    marginBottom: "1mm",
+    marginBottom: "0.6mm",
   },
   noteNum: {
     width: "4mm",
@@ -294,23 +282,20 @@ const S = StyleSheet.create({
     fontSize: 8,
     color: "#444",
   },
-  
-  // STAMP POSITIONING
   stampWrap: {
     position: "absolute",
-    top: "100%",         // Start exactly at the bottom edge of the table
-    marginTop: "2mm",    // Sit in the white space below the last row
-    right: "5mm",        
+    bottom: "25mm",
+    right: "15mm",
     width: "45mm",
-    height: "45mm",
+    alignItems: "center",
+    justifyContent: "center",
     transform: "rotate(-12deg)",
-    opacity: 0.85,
-    zIndex: 10,
   },
   stampImage: {
     width: "45mm",
     height: "45mm",
     objectFit: "contain",
+    opacity: 0.85,
   },
 });
 
@@ -333,7 +318,7 @@ export function SurveyReportPdf({
   const repairs = items.filter((i) => i.action === "repair");
   
   const totalItems = Math.max(replaces.length, repairs.length);
-  const totalPages = Math.max(1, Math.ceil(totalItems / ROWS_PER_PAGE));
+  const pages = Math.max(1, Math.ceil(totalItems / ROWS));
 
   const recNums = replaces
     .map((x, i) => (x.isRecovery ? i + 1 : null))
@@ -346,47 +331,39 @@ export function SurveyReportPdf({
 
   return (
     <Document title={report.reportNo ?? "Draft"} author="Awash Insurance">
-      {Array.from({ length: totalPages }).map((_, p) => {
-        const isLast = p === totalPages - 1;
-        
-        // Calculate exact number of rows to render for this page
-        const startIndex = p * ROWS_PER_PAGE;
+      {Array.from({ length: pages }).map((_, p) => {
+        const isLast = p === pages - 1;
+        const startIndex = p * ROWS;
         const remainingItems = totalItems - startIndex;
-        const rowsToRender = Math.min(ROWS_PER_PAGE, Math.max(1, remainingItems));
+        const rowsToRender = isLast ? Math.max(1, remainingItems) : ROWS;
 
         return (
           <Page key={p} size="A4" style={S.page}>
-            {/* 1. Header (Fixed on every page) */}
-            <View fixed style={S.headerWrap}>
-              {LOGO_DATA_URL && <Image src={LOGO_DATA_URL} style={S.logo} />}
-              <Text style={S.title}>
-                በአደጋ የተጎዱ ተሽከርካሪዎች የአካል ጉዳት ዝርዝር መግለጫ
-              </Text>
-              <View style={S.head}>
-                <View style={S.col}>
-                  <View style={S.covRow}>
-                    <View style={S.covItem}>
-                      <Text style={S.covLabel}>ሙሉ ኢንሹራንስ</Text>
-                      <Box checked={isFull} />
-                    </View>
-                    <View style={[S.covItem, { marginRight: 0 }]}>
-                      <Text style={S.covLabel}>ሦስተኛ ወገን</Text>
-                      <Box checked={isThird} />
-                    </View>
+            {isFinalized && (
+              <Stamp report={report} finalizedByName={finalizedByName} />
+            )}
+            {report.status === "void" && <VoidMark />}
+
+            {LOGO_DATA_URL && <Image src={LOGO_DATA_URL} style={S.logo} />}
+
+            <Text style={S.title}>
+              በአደጋ የተጎዱ ተሽከርካሪዎች የአካል ጉዳት ዝርዝር መግለጫ
+            </Text>
+
+            <View style={S.head}>
+              <View style={S.col}>
+                <View style={S.covRow}>
+                  <View style={S.covItem}>
+                    {/* FIX: Corrected typo መለ አንሹራንስ -> ሙሉ ኢንሹራንስ */}
+                    <Text style={S.covLabel}>ሙሉ ኢንሹራንስ</Text>
+                    <Box checked={isFull} />
                   </View>
-                  <Field label="የተሽከርካሪ ዓይነት" value={report.vehicleType} />
-                  <Field label="የሠሌዳ ቁጥር" value={report.plateNo} />
-                  <Field label="የተሠራበት ዓ.ም" value={report.manufactureYear?.toString() ?? ""} />
+                  <View style={[S.covItem, { marginRight: 0 }]}>
+                    {/* FIX: Corrected typo ሦስተኛ መገን -> ሦስተኛ ወገን */}
+                    <Text style={S.covLabel}>ሦስተኛ ወገን</Text>
+                    <Box checked={isThird} />
+                  </View>
                 </View>
-                <View style={S.col}>
-                  <Field label="ቀን" value={report.reportDate} />
-                  <Field label="ቅርንጫፍ" value={branchName || String(report.branchId)} />
-                  <Field label="የሞተር ቁጥር" value={report.engineNo} />
-                  <Field label="የሻንሲ ቁጥር" value={report.chassisNo} />
-                  <Field label="ሞዴል" value={report.model} />
-                </View>
-<<<<<<< HEAD
-=======
                 {/* FIX: Corrected typos in labels */}
                 <Field label="የተሽከርካሪ ዓይነት" value={report.vehicleType} />
                 <Field label="የሠሌዳ ቁጥር" value={report.plateNo} />
@@ -396,81 +373,78 @@ export function SurveyReportPdf({
                 />
               </View>
               <View style={S.col}>
-                <Field label="ቀን" value={report.reportDate} />
+                <Field label="ቀን" value={formatDate(report.reportDate)} />
                 {/* FIX: Corrected typo ቅርጣጫር -> ቅርንጫፍ and use branchName */}
                 <Field label="ቅርንጫፍ" value={branchName || String(report.branchId)} />
                 <Field label="የሞተር ቁጥር" value={report.engineNo} />
                 <Field label="የሻንሲ ቁጥር" value={report.chassisNo} />
                 <Field label="ሞዴል" value={report.model} />
->>>>>>> fc59006e169cab5f3045cc0925af9670426a96d2
               </View>
             </View>
 
-            {/* 2. Table Wrapper (contains table and stamp) */}
-            <View style={S.tableWrapper}>
-              <View style={S.table}>
-                <View style={S.thead}>
-                  <Text style={[S.th, S.thNo]}>ተ.ቁ</Text>
-                  <Text style={[S.th, S.thPartBordered]}>የሚለወጡ እቃዎች ዝርዝር</Text>
-                  <Text style={[S.th, S.thNo]}>ተ.ቁ</Text>
-                  <Text style={[S.th, S.thPart]}>የሚስተካከሉ እቃዎች ዝርዝር</Text>
-                </View>
+            <View style={S.table}>
+              <View style={S.thead}>
+                <Text style={[S.th, S.thNo]}>ተ.ቁ</Text>
+                <Text style={[S.th, S.thPartBordered]}>
+                  የሚለወጡ እቃዎች ዝርዝር
+                </Text>
+                <Text style={[S.th, S.thNo]}>ተ.ቁ</Text>
+                <Text style={[S.th, S.thPart]}>
+                  የሚስተካከሉ እቃዎች ዝርዝር
+                </Text>
+              </View>
 
-                {Array.from({ length: rowsToRender }).map((_, r) => {
-                  const i = startIndex + r;
-                  const a = replaces[i];
-                  const b = repairs[i];
-                  const aMeta = conditionMeta(a);
-                  const bMeta = conditionMeta(b);
-                  return (
-                    <View key={r} style={S.tbodyRow} wrap={false}>
-                      <View style={S.tdNo}>
-                        <Text>{a ? i + 1 : ""}</Text>
-                      </View>
-                      <View style={S.tdPartBordered}>
-                        {a && (
-                          <>
-                            <View style={S.nameRow}>
-                              <Text style={S.tdAm}>{a.names.am}</Text>
-                              <Text style={S.tdEn}> / {a.names.en}</Text>
-                            </View>
-                            {a.remark && <Text style={S.tdRemark}>{a.remark}</Text>}
-                            {aMeta ? <Text style={S.tdMeta}>{aMeta}</Text> : null}
-                          </>
-                        )}
-                      </View>
-                      <View style={S.tdNoMid}>
-                        <Text>{b ? i + 1 : ""}</Text>
-                      </View>
-                      <View style={S.tdPart}>
-                        {b && (
-                          <>
-                            <View style={S.nameRow}>
-                              <Text style={S.tdAm}>{b.names.am}</Text>
-                              <Text style={S.tdEn}> / {b.names.en}</Text>
-                            </View>
-                            {b.remark && <Text style={S.tdRemark}>{b.remark}</Text>}
-                            {bMeta ? <Text style={S.tdMeta}>{bMeta}</Text> : null}
-                          </>
-                        )}
-                      </View>
+              {Array.from({ length: rowsToRender }).map((_, r) => {
+                const i = p * ROWS + r;
+                const a = replaces[i];
+                const b = repairs[i];
+                const aMeta = conditionMeta(a);
+                const bMeta = conditionMeta(b);
+                return (
+                  <View key={r} style={S.tbodyRow} wrap={false}>
+                    <View style={S.tdNo}>
+                      <Text>{a ? i + 1 : ""}</Text>
                     </View>
-                  );
-                })}
-              </View>
-
-              {/* Stamp attached to the bottom of the table */}
-              {isFinalized && (
-                <View style={S.stampWrap}>
-                  <Image src={STAMP_DATA_URL} style={S.stampImage} />
-                </View>
-              )}
+                    <View style={S.tdPartBordered}>
+                      {a && (
+                        <>
+                          <View style={S.nameRow}>
+                            <Text style={S.tdAm}>{a.names.am}</Text>
+                            <Text style={S.tdEn}> / {a.names.en}</Text>
+                          </View>
+                          {a.remark && (
+                            <Text style={S.tdRemark}>{a.remark}</Text>
+                          )}
+                          {aMeta ? <Text style={S.tdMeta}>{aMeta}</Text> : null}
+                        </>
+                      )}
+                    </View>
+                    <View style={S.tdNoMid}>
+                      <Text>{b ? i + 1 : ""}</Text>
+                    </View>
+                    <View style={S.tdPart}>
+                      {b && (
+                        <>
+                          <View style={S.nameRow}>
+                            <Text style={S.tdAm}>{b.names.am}</Text>
+                            <Text style={S.tdEn}> / {b.names.en}</Text>
+                          </View>
+                          {b.remark && (
+                            <Text style={S.tdRemark}>{b.remark}</Text>
+                          )}
+                          {bMeta ? <Text style={S.tdMeta}>{bMeta}</Text> : null}
+                        </>
+                      )}
+                    </View>
+                  </View>
+                );
+              })}
             </View>
 
-            {/* 3. Notice (Last page only, pushed down to avoid stamp) */}
             {isLast && (
               <View style={S.notes} wrap={false}>
                 <Text style={S.notesTtl}>ማሳሰቢያ</Text>
+                {/* FIX: Use exact text from messages instead of hardcoded typos */}
                 <Note n={1}>{messages.notes.n1}</Note>
                 <Note n={2}>{messages.notes.n2}</Note>
                 <Note n={3}>{messages.notes.n3}</Note>
@@ -488,15 +462,51 @@ export function SurveyReportPdf({
               </View>
             )}
 
-            {totalPages > 1 && (
-              <Text style={S.pageNo} fixed>
-                ገጽ {p + 1} / {totalPages}
+            {pages > 1 && (
+              <Text style={S.pageNo}>
+                ገጽ {p + 1} / {pages}
               </Text>
             )}
           </Page>
         );
       })}
     </Document>
+  );
+}
+
+function Stamp({
+  report: _report,
+  finalizedByName: _finalizedByName,
+}: {
+  report: SurveyReport;
+  finalizedByName?: string | null;
+}) {
+  if (!STAMP_DATA_URL) return null;
+  return (
+    <View style={S.stampWrap} fixed>
+      {/* eslint-disable-next-line jsx-a11y/alt-text */}
+      <Image src={STAMP_DATA_URL} style={S.stampImage} />
+    </View>
+  );
+}
+
+function VoidMark() {
+  return (
+    <View
+      fixed
+      style={{
+        position: "absolute",
+        top: 300,
+        left: 70,
+        width: 460,
+        alignItems: "center",
+        transform: "rotate(-28deg)",
+        opacity: 0.2,
+      }}
+    >
+      <Text style={{ fontFamily: "Helvetica-Bold", fontSize: 130, color: "#dc2626" }}>VOID</Text>
+      <Text style={{ fontFamily: "Ethiopic", fontWeight: 700, fontSize: 40, color: "#dc2626" }}>ተሰርዟል</Text>
+    </View>
   );
 }
 

@@ -1,0 +1,1223 @@
+--- a/src/app/[locale]/(app)/admin/branches/page.tsx
++++ b/src/app/[locale]/(app)/admin/branches/page.tsx
+@@ -1,30 +1,25 @@
+ import { requireRole } from "@/server/permissions";
+-import { listBranches } from "@/server/queries/branches";
++import { listBranchesAdmin } from "@/server/queries/branches";
++import { BranchesTable } from "@/components/BranchesTable";
+ 
+ export default async function AdminBranches({ params }: { params: Promise<{ locale: string }> }) {
+-  await params;
++  const { locale } = await params;
+   await requireRole("admin");
+-  const rows = await listBranches();
++  const rows = await listBranchesAdmin();
++  const tr = (am: string, en: string) => (locale === "am" ? am : en);
++
+   return (
+-    <section className="space-y-4">
+-      <h1 className="text-xl font-semibold">Branches</h1>
+-      <div className="overflow-hidden rounded-lg border border-line bg-white">
+-        <table className="w-full text-sm">
+-          <thead className="bg-bg text-left text-xs uppercase text-mut">
+-            <tr><th className="p-3">Code</th><th className="p-3">EN</th><th className="p-3">አማ</th><th className="p-3">Active</th></tr>
+-          </thead>
+-          <tbody>
+-            {rows.map((b) => (
+-              <tr key={b.id} className="border-t border-line">
+-                <td className="p-3 font-mono">{b.code}</td>
+-                <td className="p-3">{b.names.en ?? ""}</td>
+-                <td className="p-3">{b.names.am ?? ""}</td>
+-                <td className="p-3">{b.isActive ? "yes" : "no"}</td>
+-              </tr>
+-            ))}
+-          </tbody>
+-        </table>
+-      </div>
++    <section className="space-y-5">
++      <header>
++        <h1 className="text-2xl font-semibold tracking-tight">{tr("ቅርንጫፎች", "Branches")}</h1>
++        <p className="text-sm text-[color:var(--mut)]">
++          {tr(
++            "የቅርንጫፍ ኮድ በሪፖርት ቁጥር ውስጥ ይገባል። ሪፖርት ከተፈጠረበት በኋላ ኮዱ አይቀየርም፤ ስሙን ግን ማስተካከል ይቻላል።",
++            "The branch code appears in report numbers. Once a branch has reports its code is locked; the names can always be edited.",
++          )}
++        </p>
++      </header>
++      <BranchesTable rows={rows} locale={locale} />
+     </section>
+   );
+-}+}
+
+--- a/src/app/[locale]/(app)/layout.tsx
++++ b/src/app/[locale]/(app)/layout.tsx
+@@ -1,8 +1,8 @@
+ import { redirect } from "next/navigation";
+ import Link from "next/link";
+-import { auth } from "@/server/auth";
+ import { getLocale, getMessages, isLocale, type Locale } from "@/lib/i18n";
+-import { can } from "@/server/permissions";
++import { can, getActiveSession } from "@/server/permissions";
++import { SessionGuard } from "@/components/SessionGuard";
+ import { env } from "@/lib/env";
+ import { LangSwitch } from "@/components/LangSwitch";
+ import { SignOutButton } from "@/components/SignOutButton";
+@@ -20,16 +20,18 @@
+   // Ensure the locale from the URL is valid, fallback to default
+   if (!isLocale(locale)) redirect(`/am/login`);
+ 
+-  const session = await auth();
+-  if (!session?.user) redirect(`/${locale}/login`);
++  // re-checked against the database: deactivated users are signed out at once
++  const user = await getActiveSession();
++  if (!user) redirect(`/${locale}/login`);
+ 
+   // Now we know it's a valid Locale type
+   const currentLocale = locale as Locale;
+   const messages = getMessages(currentLocale);
+-  const role = session.user.role;
++  const role = user.role;
+ 
+   return (
+     <div className="min-h-screen">
++      <SessionGuard />
+       <header className="no-print sticky top-0 z-20 border-b border-[color:var(--line)] bg-white/90 backdrop-blur-md">
+         <div className="mx-auto flex max-w-[1280px] items-center gap-3 px-4 py-2.5">
+           {/* Brand */}
+@@ -57,12 +59,14 @@
+             canSeeParts={can(role, "parts.view")}
+             canSeeUsers={can(role, "users.manage")}
+             canSeeAudit={can(role, "audit.view")}
++            canSeeBranches={can(role, "users.manage")}
+             //canSeeSql={can(role, "sql.run") && env.ALLOW_SQL_CONSOLE}
+             labels={{
+               reports: messages.nav.reports,
+               parts: messages.nav.parts,
+               users: messages.nav.users,
+               audit: messages.audit.title,
++              branches: messages.nav.branches,
+               //sql: messages.nav.sql ?? "Database",
+             }}
+           />
+@@ -73,16 +77,16 @@
+ 
+             <div className="hidden items-center gap-2.5 rounded-full border border-[color:var(--line)] bg-[color:var(--bg)] py-1 pl-1 pr-3 sm:flex">
+               <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[color:var(--acc)] text-xs font-semibold text-white">
+-                {session.user.name
++                {user.name
+                   .split(" ")
+                   .map((p) => p[0])
+                   .slice(0, 2)
+                   .join("")
+                   .toUpperCase()}
+               </span>
+-              <span className="text-sm font-medium">{session.user.name}</span>
++              <span className="text-sm font-medium">{user.name}</span>
+               <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[color:var(--acc)] ring-1 ring-[color:var(--line-2)]">
+-                {session.user.role}
++                {user.role}
+               </span>
+             </div>
+ 
+
+--- a/src/app/[locale]/(app)/reports/[id]/page.tsx
++++ b/src/app/[locale]/(app)/reports/[id]/page.tsx
+@@ -4,7 +4,8 @@
+ import { getMessages } from "@/lib/i18n";
+ import type { Locale } from "@/lib/zod";
+ import { ReportForm } from "@/components/ReportForm";
+-import { listBranches } from "@/server/queries/branches";
++import { getBranch, listBranches } from "@/server/queries/branches";
++import { can } from "@/server/permissions";
+ 
+ export default async function ReportPage({ params }: { params: Promise<{ locale: string; id: string }> }) {
+   const { locale, id } = await params; 
+@@ -20,6 +21,13 @@
+ 
+   if (!data) return notFound();
+   if (session.user.role === "surveyor" && data.report.surveyorId !== session.user.id) return notFound();
++
++  // a report keeps working even if its branch was deactivated later
++  let branchList = branches;
++  if (!branches.some((b) => b.id === data.report.branchId)) {
++    const own = await getBranch(data.report.branchId);
++    if (own) branchList = [...branches, own];
++  }
+ 
+   const messages = getMessages(locale as Locale);
+   const readonly = data.report.status !== "draft";
+@@ -42,7 +50,8 @@
+         messages={messages}
+         report={data.report}
+         items={data.items}
+-        branches={branches}
++        branches={branchList}
++        canVoid={can(session.user.role, "reports.void")}
+         readonly={readonly}
+       />
+     </div>
+
+--- a/src/app/[locale]/login/page.tsx
++++ b/src/app/[locale]/login/page.tsx
+@@ -1,4 +1,6 @@
++import { headers } from "next/headers";
+ import { redirect } from "next/navigation";
++import { loginKey, loginLock } from "@/server/login-throttle";
+ import { signIn } from "@/server/auth";
+ import { AuthError } from "next-auth";
+ import { getMessages, isLocale, type Locale } from "@/lib/i18n";
+@@ -10,16 +12,20 @@
+   searchParams,
+ }: {
+   params: Promise<{ locale: string }>;
+-  searchParams: Promise<{ error?: string }>;
++  searchParams: Promise<{ error?: string; wait?: string; expired?: string; next?: string }>;
+ }) {
+   const { locale } = await params;
+-  const { error } = await searchParams;
++  const { error, wait, expired, next } = await searchParams;
+ 
+   if (!isLocale(locale)) {
+     redirect("/am/login");
+   }
+ 
+   const messages = getMessages(locale as Locale);
++
++  // only ever return to a page of this app (no open redirects)
++  const returnTo =
++    typeof next === "string" && next.startsWith(`/${locale}/`) && !next.startsWith("//") ? next : `/${locale}/reports`;
+ 
+   async function doLogin(formData: FormData) {
+     "use server";
+@@ -28,11 +34,16 @@
+     const username = formData.get("username") as string;
+     const password = formData.get("password") as string;
+ 
++    // too many failed attempts? don't even try (see server/login-throttle.ts)
++    const ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() ?? "";
++    const lock = loginLock(loginKey(String(username ?? ""), ip));
++    if (lock.locked) return redirect(`/${locale}/login?error=locked&wait=${lock.minutes}`);
++
+     try {
+       await signIn("credentials", {
+         username,
+         password,
+-        redirectTo: `/${locale}/reports`,
++        redirectTo: returnTo,
+       });
+     } catch (err) {
+       if (err instanceof AuthError) {
+@@ -52,7 +63,9 @@
+           action={doLogin}
+           locale={locale}
+           messages={messages}
+-          error={!!error}
++          error={!!error && error !== "locked"}
++          locked={error === "locked" ? Math.max(1, Number(wait) || 5) : 0}
++          expired={!!expired}
+         />
+       </main>
+     </div>
+
+--- /dev/null
++++ b/src/app/api/session/route.ts
+@@ -0,0 +1,10 @@
++import { getActiveSession } from "@/server/permissions";
++
++export const dynamic = "force-dynamic";
++
++/** Lightweight "am I still signed in and active?" check used by the SessionGuard heartbeat. */
++export async function GET() {
++  const user = await getActiveSession();
++  if (!user) return new Response("SESSION_EXPIRED", { status: 401, headers: { "Cache-Control": "no-store" } });
++  return Response.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
++}
+
+--- a/src/components/AppNav.tsx
++++ b/src/components/AppNav.tsx
+@@ -10,6 +10,7 @@
+   canSeeParts,
+   canSeeUsers,
+   canSeeAudit,
++  canSeeBranches = false,
+   //canSeeSql,
+   labels,
+ }: {
+@@ -17,12 +18,14 @@
+   canSeeParts: boolean;
+   canSeeUsers: boolean;
+   canSeeAudit: boolean;
++  canSeeBranches?: boolean;
+   //canSeeSql: boolean;
+   labels: {
+     reports: string;
+     parts: string;
+     users?: string;
+     audit?: string;
++    branches?: string;
+     //sql?: string;
+   };
+ }) {
+@@ -63,6 +66,19 @@
+           <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+           <circle cx="8.5" cy="7" r="4" />
+           <path d="M20 8v6M23 11h-6" />
++        </svg>
++      ),
++    });
++  }
++
++  if (canSeeBranches && labels.branches) {
++    items.push({
++      href: `/${locale}/admin/branches`,
++      label: labels.branches,
++      icon: (
++        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
++          <path d="M3 21h18M5 21V7l7-4 7 4v14" />
++          <path d="M9 9h.01M15 9h.01M9 13h.01M15 13h.01M10 21v-4h4v4" />
+         </svg>
+       ),
+     });
+
+--- /dev/null
++++ b/src/components/BranchesTable.tsx
+@@ -0,0 +1,238 @@
++"use client";
++
++import { useRouter } from "next/navigation";
++import { useState } from "react";
++import { Button } from "@/components/ui/Button";
++import { Field, Input } from "@/components/ui/Input";
++import { Modal } from "@/components/ui/Modal";
++import { toast } from "@/components/ui/Toast";
++import { unwrap } from "@/lib/action-result";
++import { createBranch, setBranchActive, updateBranch } from "@/server/actions/branches";
++
++type Row = {
++  id: number;
++  code: string;
++  names: Record<string, string>;
++  isActive: boolean;
++  userCount: number;
++  reportCount: number;
++};
++
++export function BranchesTable({ rows, locale }: { rows: Row[]; locale: string }) {
++  const router = useRouter();
++  const tr = (am: string, en: string) => (locale === "am" ? am : en);
++  const [editing, setEditing] = useState<Row | null>(null);
++  const [creating, setCreating] = useState(false);
++  const [busyId, setBusyId] = useState<number | null>(null);
++
++  const toggle = async (r: Row) => {
++    setBusyId(r.id);
++    try {
++      unwrap(await setBranchActive(r.id, !r.isActive));
++      toast.success(r.isActive ? tr("ቅርንጫፉ ቆሟል", "Branch deactivated") : tr("ቅርንጫፉ ነቅቷል", "Branch activated"));
++      router.refresh();
++    } catch (err) {
++      toast.error(err instanceof Error ? err.message : "Could not update the branch");
++    } finally {
++      setBusyId(null);
++    }
++  };
++
++  const name = (r: Row) => (locale === "am" ? r.names.am || r.names.en : r.names.en || r.names.am) ?? r.code;
++  const other = (r: Row) => (locale === "am" ? r.names.en : r.names.am);
++
++  return (
++    <>
++      <div className="flex items-center justify-between gap-3">
++        <p className="text-sm text-[color:var(--mut)]">
++          {tr(`${rows.length} ቅርንጫፎች`, `${rows.length} branches`)}
++          {" · "}
++          {tr(`${rows.filter((r) => r.isActive).length} ንቁ`, `${rows.filter((r) => r.isActive).length} active`)}
++        </p>
++        <Button variant="primary" onClick={() => setCreating(true)}>
++          + {tr("ቅርንጫፍ ጨምር", "Add branch")}
++        </Button>
++      </div>
++
++      {/* phones */}
++      <div className="space-y-3 md:hidden">
++        {rows.map((r) => (
++          <div
++            key={r.id}
++            className={"rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white p-4 shadow-[var(--shadow-sm)] " + (r.isActive ? "" : "opacity-60")}
++          >
++            <div className="flex items-start justify-between gap-2">
++              <div className="min-w-0">
++                <div className="font-medium">{name(r)}</div>
++                <div className="text-xs text-[color:var(--mut)]">{other(r)}</div>
++              </div>
++              <span className="rounded-md bg-[color:var(--bg)] px-1.5 py-0.5 font-mono text-xs font-semibold">{r.code}</span>
++            </div>
++            <div className="mt-1 text-xs text-[color:var(--mut)]">
++              {tr(`${r.userCount} ተጠቃሚዎች`, `${r.userCount} users`)} · {tr(`${r.reportCount} ሪፖርቶች`, `${r.reportCount} reports`)}
++            </div>
++            <div className="mt-3 flex items-center justify-between">
++              <div className="flex items-center gap-2">
++                <Switch on={r.isActive} busy={busyId === r.id} onChange={() => toggle(r)} label={r.isActive ? tr("አቁም", "Deactivate") : tr("አንቃ", "Activate")} />
++                <span className="text-xs text-[color:var(--mut)]">{r.isActive ? tr("ንቁ", "Active") : tr("ንቁ አይደለም", "Inactive")}</span>
++              </div>
++              <Button variant="secondary" size="sm" onClick={() => setEditing(r)}>
++                {tr("አርትዕ", "Edit")}
++              </Button>
++            </div>
++          </div>
++        ))}
++      </div>
++
++      {/* tablets and desktops */}
++      <div className="hidden overflow-x-auto rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white shadow-[var(--shadow-sm)] md:block">
++        <table className="w-full text-sm">
++          <thead className="bg-[color:var(--bg)] text-left text-xs uppercase tracking-wide text-[color:var(--mut)]">
++            <tr>
++              <th className="px-4 py-3">{tr("ኮድ", "Code")}</th>
++              <th className="px-4 py-3">{tr("እንግሊዝኛ", "English")}</th>
++              <th className="px-4 py-3">አማርኛ</th>
++              <th className="px-4 py-3 text-right">{tr("ተጠቃሚዎች", "Users")}</th>
++              <th className="px-4 py-3 text-right">{tr("ሪፖርቶች", "Reports")}</th>
++              <th className="px-4 py-3">{tr("ሁኔታ", "Status")}</th>
++              <th className="w-24 px-4 py-3" />
++            </tr>
++          </thead>
++          <tbody>
++            {rows.map((r) => (
++              <tr key={r.id} className={"border-t border-[color:var(--line)] hover:bg-[color:var(--bg)]/50 " + (r.isActive ? "" : "opacity-60")}>
++                <td className="px-4 py-3 font-mono font-semibold">{r.code}</td>
++                <td className="px-4 py-3">{r.names.en ?? "—"}</td>
++                <td className="px-4 py-3 font-ethiopic">{r.names.am ?? "—"}</td>
++                <td className="px-4 py-3 text-right tabular-nums">{r.userCount}</td>
++                <td className="px-4 py-3 text-right tabular-nums">{r.reportCount}</td>
++                <td className="px-4 py-3">
++                  <div className="flex items-center gap-2">
++                    <Switch on={r.isActive} busy={busyId === r.id} onChange={() => toggle(r)} label={r.isActive ? tr("አቁም", "Deactivate") : tr("አንቃ", "Activate")} />
++                    <span className="text-xs text-[color:var(--mut)]">{r.isActive ? tr("ንቁ", "Active") : tr("ንቁ አይደለም", "Inactive")}</span>
++                  </div>
++                </td>
++                <td className="px-4 py-3 text-right">
++                  <Button variant="secondary" size="xs" onClick={() => setEditing(r)}>
++                    {tr("አርትዕ", "Edit")}
++                  </Button>
++                </td>
++              </tr>
++            ))}
++          </tbody>
++        </table>
++      </div>
++
++      <BranchModal
++        key={editing ? `e${editing.id}` : creating ? "new" : "closed"}
++        open={creating || editing !== null}
++        initial={editing}
++        onClose={() => {
++          setCreating(false);
++          setEditing(null);
++        }}
++        tr={tr}
++        onSaved={() => {
++          setCreating(false);
++          setEditing(null);
++          router.refresh();
++        }}
++      />
++    </>
++  );
++}
++
++function BranchModal({
++  open,
++  initial,
++  onClose,
++  onSaved,
++  tr,
++}: {
++  open: boolean;
++  initial: Row | null;
++  onClose: () => void;
++  onSaved: () => void;
++  tr: (am: string, en: string) => string;
++}) {
++  const [code, setCode] = useState(initial?.code ?? "");
++  const [en, setEn] = useState(initial?.names.en ?? "");
++  const [am, setAm] = useState(initial?.names.am ?? "");
++  const [saving, setSaving] = useState(false);
++  const locked = !!initial && initial.reportCount > 0;
++
++  const save = async () => {
++    setSaving(true);
++    try {
++      const data = { code, en, am };
++      unwrap(initial ? await updateBranch(initial.id, data) : await createBranch(data));
++      toast.success(initial ? tr("ቅርንጫፉ ተዘምኗል", "Branch updated") : tr("ቅርንጫፉ ተፈጥሯል", "Branch created"));
++      onSaved();
++    } catch (err) {
++      toast.error(err instanceof Error ? err.message : "Could not save the branch");
++    } finally {
++      setSaving(false);
++    }
++  };
++
++  return (
++    <Modal
++      open={open}
++      onClose={onClose}
++      title={initial ? tr("ቅርንጫፍ አርትዕ", "Edit branch") : tr("አዲስ ቅርንጫፍ", "New branch")}
++      width="max-w-md"
++      footer={
++        <>
++          <Button variant="secondary" onClick={onClose} disabled={saving}>
++            {tr("ሰርዝ", "Cancel")}
++          </Button>
++          <Button variant="primary" onClick={save} loading={saving} disabled={!code.trim() || !en.trim() || !am.trim()}>
++            {tr("አስቀምጥ", "Save")}
++          </Button>
++        </>
++      }
++    >
++      <div className="space-y-4">
++        <Field
++          label={tr("ኮድ", "Code")}
++          required
++          hint={
++            locked
++              ? tr("በሪፖርቶች ውስጥ ስለሚገኝ ኮዱ ሊቀየር አይችልም", "Locked: reports already use this code")
++              : tr("2–8 ፊደላት ወይም አሃዞች (ለምሳሌ ADD)", "2–8 letters or digits, e.g. ADD — appears in report numbers")
++          }
++        >
++          <Input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} maxLength={8} disabled={locked} className="font-mono uppercase" autoFocus={!initial} />
++        </Field>
++        <Field label={tr("የእንግሊዝኛ ስም", "English name")} required>
++          <Input value={en} onChange={(e) => setEn(e.target.value)} />
++        </Field>
++        <Field label={tr("የአማርኛ ስም", "Amharic name")} required>
++          <Input value={am} onChange={(e) => setAm(e.target.value)} className="font-ethiopic" />
++        </Field>
++      </div>
++    </Modal>
++  );
++}
++
++function Switch({ on, onChange, label, busy }: { on: boolean; onChange: () => void; label: string; busy?: boolean }) {
++  return (
++    <button
++      type="button"
++      role="switch"
++      aria-checked={on}
++      aria-label={label}
++      title={label}
++      disabled={busy}
++      onClick={onChange}
++      className={
++        "relative inline-flex h-5 w-9 flex-none items-center rounded-full transition-colors disabled:opacity-50 " +
++        (on ? "bg-[color:var(--success)]" : "bg-[color:var(--line-2)]")
++      }
++    >
++      <span
++        className={"inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform " + (on ? "translate-x-4" : "translate-x-0.5")}
++      />
++    </button>
++  );
++}
+
+--- a/src/components/LoginForm.tsx
++++ b/src/components/LoginForm.tsx
+@@ -9,11 +9,15 @@
+   locale,
+   messages,
+   error,
++  locked = 0,
++  expired = false,
+ }: {
+   action: (formData: FormData) => void | Promise<void>;
+   locale: string;
+   messages: Messages;
+   error: boolean;
++  locked?: number;
++  expired?: boolean;
+ }) {
+   const [showPassword, setShowPassword] = useState(false);
+ 
+@@ -41,6 +45,20 @@
+               : "Enter your credentials to access the surveyor workspace."}
+           </p>
+         </div>
++
++        {locked > 0 && (
++          <div className="mb-5 rounded-[var(--r)] border border-[#fecaca] bg-[color:var(--rep-2)] px-3.5 py-3 text-sm text-[color:var(--rep)] anim-fade">
++            {locale === "am"
++              ? `ብዙ ያልተሳኩ ሙከራዎች። ከ${locked} ደቂቃ በኋላ እንደገና ይሞክሩ።`
++              : `Too many failed attempts. Please try again in ${locked} minute${locked === 1 ? "" : "s"}.`}
++          </div>
++        )}
++
++        {expired && !error && locked === 0 && (
++          <div className="mb-5 rounded-[var(--r)] border border-[#fde68a] bg-[color:var(--warn-2)] px-3.5 py-3 text-sm text-[color:var(--warn)] anim-fade">
++            {locale === "am" ? "ክፍለ ጊዜዎ አብቅቷል። እባክዎ እንደገና ይግቡ።" : "Your session expired. Please sign in again."}
++          </div>
++        )}
+ 
+         {error && (
+           <div className="mb-5 flex items-start gap-3 rounded-[var(--r)] border border-[#fecaca] bg-[color:var(--rep-2)] px-3.5 py-3 anim-fade">
+
+--- a/src/components/PrintSheet.tsx
++++ b/src/components/PrintSheet.tsx
+@@ -52,6 +52,16 @@
+           >
+             {isFinalized && (
+               <Stamp report={report} finalizedByName={finalizedByName} />
++            )}
++            {report.status === "void" && (
++              <div
++                className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center"
++                style={{ transform: "rotate(-28deg)", opacity: 0.18, color: "#dc2626" }}
++                aria-hidden
++              >
++                <div style={{ fontSize: "120pt", fontWeight: 800, lineHeight: 1 }}>VOID</div>
++                <div style={{ fontSize: "36pt", fontWeight: 700 }}>ተሰርዟል</div>
++              </div>
+             )}
+ 
+             <div className="flex h-[22mm] items-center justify-center">
+
+--- a/src/components/ReportForm.tsx
++++ b/src/components/ReportForm.tsx
+@@ -38,6 +38,7 @@
+   finalizeReport,
+   reopenReport,
+   deleteDraftReport,
++  voidReport,
+ } from "@/server/actions/reports";
+ 
+ type PartHit = { id: string; names: Record<string, string>; usageCount: number };
+@@ -60,6 +61,7 @@
+   items: initialItems,
+   branches,
+   readonly,
++  canVoid = false,
+ }: {
+   locale: string;
+   messages: Messages;
+@@ -67,6 +69,7 @@
+   items: ReportItem[];
+   branches: { id: number; code: string; names: Record<string, string> }[];
+   readonly: boolean;
++  canVoid?: boolean;
+ }) {
+   const router = useRouter();
+   const [, start] = useTransition();
+@@ -126,6 +129,9 @@
+   );
+   const [finalizeOpen, setFinalizeOpen] = useState(false);
+   const [discardOpen, setDiscardOpen] = useState(false);
++  const [voidOpen, setVoidOpen] = useState(false);
++  const [voidReasonText, setVoidReasonText] = useState("");
++  const [voiding, setVoiding] = useState(false);
+   // phones/tablets show one panel at a time; on desktop (lg+) everything is visible
+   const [tab, setTab] = useState<"details" | "parts" | "list">(() => (readonly ? "list" : headerOpen ? "details" : "parts"));
+   const hideUnless = (t: "details" | "parts" | "list") => (!readonly && tab !== t ? "max-lg:hidden" : "");
+@@ -789,6 +795,21 @@
+   ];
+ 
+   const openReopenDialog = () => setConfirmReopen(true);
++
++  const doVoid = async () => {
++    setVoiding(true);
++    try {
++      unwrap(await voidReport(report.id, voidReasonText));
++      toast.success(tr("ሪፖርቱ ተሰርዟል", "Report voided"));
++      setVoidOpen(false);
++      setVoidReasonText("");
++      router.refresh();
++    } catch (err) {
++      toast.error(err instanceof Error ? err.message : "Could not void the report");
++    } finally {
++      setVoiding(false);
++    }
++  };
+ 
+   const handleReopen = () => {
+     setReopening(true);
+@@ -876,7 +897,9 @@
+               "flex flex-wrap items-center gap-3 rounded-[var(--r-lg)] border p-4 " +
+               (report.status === "finalized"
+                 ? "border-[color:var(--success)] bg-[color:var(--success-2)]"
+-                : "border-[color:var(--line-2)] bg-[color:var(--bg)]")
++                : report.status === "void"
++                  ? "border-[#fecaca] bg-[color:var(--rep-2)]"
++                  : "border-[color:var(--line-2)] bg-[color:var(--bg)]")
+             }
+           >
+             <span
+@@ -884,7 +907,9 @@
+                 "flex h-9 w-9 flex-none items-center justify-center rounded-full text-white " +
+                 (report.status === "finalized"
+                   ? "bg-[color:var(--success)]"
+-                  : "bg-[color:var(--mut)]")
++                  : report.status === "void"
++                    ? "bg-[color:var(--rep)]"
++                    : "bg-[color:var(--mut)]")
+               }
+             >
+               {report.status === "finalized" ? (
+@@ -902,18 +927,29 @@
+               <p className="text-sm font-semibold">
+                 {report.status === "finalized"
+                   ? tr(`ሪፖርት ${report.reportNo ?? ""} ተጠናቅቋል`, `Report ${report.reportNo ?? ""} is finalized`)
+-                  : tr(`ሪፖርቱ ${report.status} ሁኔታ ላይ ነው`, `Report is ${report.status}`)}
++                  : report.status === "void"
++                    ? tr(`ሪፖርት ${report.reportNo ?? ""} ተሰርዟል`, `Report ${report.reportNo ?? ""} is void`)
++                    : tr(`ሪፖርቱ ${report.status} ሁኔታ ላይ ነው`, `Report is ${report.status}`)}
+               </p>
+               <p className="text-xs text-[color:var(--mut)]">
+                 {report.status === "finalized"
+                   ? tr("ለማስተካከል ሪፖርቱን እንደገና ይክፈቱ። ሁሉም መስኮች እንደገና ሊስተካከሉ ይችላሉ።", "To make changes, reopen this report. All fields become editable again.")
+-                  : tr("ይህ ሪፖርት ሊስተካከል አይችልም።", "This report cannot be edited.")}
++                  : report.status === "void"
++                    ? `${tr("የመሰረዝ ምክንያት", "Reason")}: ${report.voidReason ?? "—"}`
++                    : tr("ይህ ሪፖርት ሊስተካከል አይችልም።", "This report cannot be edited.")}
+               </p>
+             </div>
+             {report.status === "finalized" && (
+-              <Button variant="primary" onClick={openReopenDialog} loading={reopening}>
+-                {tr("እንደገና ለማርትዕ", "Reopen for editing")}
+-              </Button>
++              <div className="flex flex-wrap items-center gap-2">
++                {canVoid && (
++                  <Button variant="outline-danger" onClick={() => setVoidOpen(true)}>
++                    {tr("ሪፖርቱን ሰርዝ", "Void report")}
++                  </Button>
++                )}
++                <Button variant="primary" onClick={openReopenDialog} loading={reopening}>
++                  {tr("እንደገና ለማርትዕ", "Reopen for editing")}
++                </Button>
++              </div>
+             )}
+           </div>
+         )}
+@@ -1501,6 +1537,48 @@
+           </div>
+         </div>
+       )}
++
++      <Modal
++        open={voidOpen}
++        onClose={() => {
++          if (!voiding) setVoidOpen(false);
++        }}
++        title={tr("ሪፖርቱን መሰረዝ", "Void this report")}
++        width="max-w-md"
++        footer={
++          <>
++            <Button variant="secondary" onClick={() => setVoidOpen(false)} disabled={voiding}>
++              {tr("ተወው", "Cancel")}
++            </Button>
++            <Button variant="danger" onClick={doVoid} loading={voiding} disabled={voidReasonText.trim().length < 3}>
++              {tr("ሪፖርቱን ሰርዝ", "Void report")}
++            </Button>
++          </>
++        }
++      >
++        <div className="space-y-3 text-sm">
++          <p className="text-[color:var(--ink-2)]">
++            {tr(
++              `ሪፖርት ${report.reportNo ?? ""} እንደ "የተሰረዘ" ይመዘገባል። የሪፖርት ቁጥሩ ይቆያል፣ በህትመትም "VOID" ምልክት ይኖረዋል። ይህ ሊመለስ አይችልም፤ እርምጃው በኦዲት ሎግ ይመዘገባል።`,
++              `Report ${report.reportNo ?? ""} will be marked as void. Its number is kept and printouts show a VOID mark. This cannot be undone and is recorded in the audit log.`,
++            )}
++          </p>
++          <label className="block">
++            <span className="mb-1 block text-xs font-medium text-[color:var(--mut)]">
++              {tr("የመሰረዝ ምክንያት", "Reason for voiding")} <span className="text-[color:var(--rep)]">*</span>
++            </span>
++            <textarea
++              value={voidReasonText}
++              onChange={(e) => setVoidReasonText(e.target.value)}
++              rows={3}
++              maxLength={300}
++              autoFocus
++              className="w-full resize-none rounded-[var(--r)] border border-[color:var(--line-2)] bg-white p-2 text-sm focus:border-[color:var(--acc)] focus:outline-none focus:ring-2 focus:ring-[color:var(--acc-ring)]"
++              placeholder={tr("ለምሳሌ፡ በስህተት የተፈጠረ ሪፖርት", "e.g. Created by mistake / wrong vehicle")}
++            />
++          </label>
++        </div>
++      </Modal>
+ 
+       <ConfirmDialog
+         open={discardOpen}
+
+--- /dev/null
++++ b/src/components/SessionGuard.tsx
+@@ -0,0 +1,29 @@
++"use client";
++import { useEffect } from "react";
++import { toast } from "@/components/ui/Toast";
++
++/** Checks every 2 minutes (and when the tab becomes visible again) that the user is still signed in and active. */
++export function SessionGuard() {
++  useEffect(() => {
++    let stopped = false;
++    const check = async () => {
++      try {
++        const r = await fetch("/api/session", { cache: "no-store" });
++        if (r.status === 401 && !stopped) toast.error("SESSION_EXPIRED");
++      } catch {
++        /* offline: try again next time */
++      }
++    };
++    const onVisible = () => {
++      if (document.visibilityState === "visible") void check();
++    };
++    const t = setInterval(check, 120_000);
++    document.addEventListener("visibilitychange", onVisible);
++    return () => {
++      stopped = true;
++      clearInterval(t);
++      document.removeEventListener("visibilitychange", onVisible);
++    };
++  }, []);
++  return null;
++}
+
+--- a/src/components/ui/Toast.tsx
++++ b/src/components/ui/Toast.tsx
+@@ -8,7 +8,21 @@
+ const listeners = new Set<(t: Toast) => void>();
+ let seq = 0;
+ 
++let expiring = false;
++function handleExpired() {
++  if (expiring || typeof window === "undefined") return;
++  expiring = true;
++  const loc = window.location.pathname.split("/")[1] || "en";
++  const next = window.location.pathname + window.location.search;
++  setTimeout(() => window.location.assign(`/${loc}/login?expired=1&next=${encodeURIComponent(next)}`), 1500);
++}
++
+ function emit(kind: Kind, message: string) {
++  // every "session ended" signal (action result, 401 from middleware, heartbeat) ends up here
++  if (kind === "error" && /SESSION_EXPIRED|session has expired/i.test(message)) {
++    handleExpired();
++    message = "ክፍለ ጊዜዎ አብቅቷል · Session expired — taking you to sign-in…";
++  }
+   const t = { id: ++seq, kind, message };
+   listeners.forEach((l) => l(t));
+ }
+
+--- a/src/middleware.ts
++++ b/src/middleware.ts
+@@ -42,7 +42,10 @@
+   }
+ 
+   if (!isLoggedIn && !isLoginRoute) {
+-    return NextResponse.redirect(new URL(`/${locale}/login`, nextUrl));
++    // a server action called after the session ended: answer with a code the UI understands (see Toast)
++    if (req.headers.get("next-action")) return new NextResponse("SESSION_EXPIRED", { status: 401 });
++    const back = pathname === `/${locale}` || pathname === `/${locale}/` ? "" : `?next=${encodeURIComponent(pathname)}`;
++    return NextResponse.redirect(new URL(`/${locale}/login${back}`, nextUrl));
+   }
+ 
+   if (isLoggedIn && req.auth?.user?.mustChangePassword && !isChangePasswordRoute) {
+
+--- a/src/pdf/SurveyReportPdf.tsx
++++ b/src/pdf/SurveyReportPdf.tsx
+@@ -342,6 +342,7 @@
+             {isFinalized && (
+               <Stamp report={report} finalizedByName={finalizedByName} />
+             )}
++            {report.status === "void" && <VoidMark />}
+ 
+             {LOGO_DATA_URL && <Image src={LOGO_DATA_URL} style={S.logo} />}
+ 
+@@ -489,6 +490,26 @@
+   );
+ }
+ 
++function VoidMark() {
++  return (
++    <View
++      fixed
++      style={{
++        position: "absolute",
++        top: 300,
++        left: 70,
++        width: 460,
++        alignItems: "center",
++        transform: "rotate(-28deg)",
++        opacity: 0.2,
++      }}
++    >
++      <Text style={{ fontFamily: "Helvetica-Bold", fontSize: 130, color: "#dc2626" }}>VOID</Text>
++      <Text style={{ fontFamily: "Ethiopic", fontWeight: 700, fontSize: 40, color: "#dc2626" }}>ተሰርዟል</Text>
++    </View>
++  );
++}
++
+ function conditionMeta(item: ReportItem | undefined): string {
+   if (!item) return "";
+   const parts: string[] = [];
+
+--- /dev/null
++++ b/src/server/actions/branches.ts
+@@ -0,0 +1,73 @@
++"use server";
++
++import { eq, sql } from "drizzle-orm";
++import { revalidatePath } from "next/cache";
++import { z } from "zod";
++import { branches } from "~db/schema";
++import { UserError, type ActionResult } from "@/lib/action-result";
++import { safe } from "@/server/action-utils";
++import { withActor } from "@/server/audit";
++import { requireRole } from "@/server/permissions";
++
++const input = z.object({
++  code: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{2,8}$/, "Code must be 2–8 letters or digits"),
++  en: z.string().trim().min(1, "Enter the English name").max(120),
++  am: z.string().trim().min(1, "Enter the Amharic name").max(120),
++});
++
++const refresh = () => revalidatePath("/[locale]/admin/branches", "page");
++
++export async function createBranch(data: { code: string; en: string; am: string }): Promise<ActionResult> {
++  return safe(async () => {
++    const actor = await requireRole("admin");
++    const v = input.parse(data);
++    await withActor({ id: actor.id, email: actor.email ?? "" }, async (tx) => {
++      await tx.insert(branches).values({ code: v.code, names: { en: v.en, am: v.am }, isActive: true });
++    });
++    refresh();
++  });
++}
++
++export async function updateBranch(id: number, data: { code: string; en: string; am: string }): Promise<ActionResult> {
++  return safe(async () => {
++    const actor = await requireRole("admin");
++    const v = input.parse(data);
++    await withActor({ id: actor.id, email: actor.email ?? "" }, async (tx) => {
++      const [b] = await tx.select().from(branches).where(eq(branches.id, id)).limit(1);
++      if (!b) throw new UserError("Branch not found.");
++
++      // the code is part of printed report numbers, so it is frozen once reports exist
++      if (v.code !== b.code) {
++        const used = await tx.execute<{ n: number }>(
++          sql`select (select count(*) from survey_reports where branch_id = ${id}) + (select count(*) from report_counters where branch_id = ${id}) as n`,
++        );
++        if (Number(used.rows[0]?.n) > 0)
++          throw new UserError("This code is used by existing reports and cannot be changed. You can still rename the branch.");
++      }
++      await tx
++        .update(branches)
++        .set({ code: v.code, names: { ...b.names, en: v.en, am: v.am } })
++        .where(eq(branches.id, id));
++    });
++    refresh();
++  });
++}
++
++export async function setBranchActive(id: number, isActive: boolean): Promise<ActionResult> {
++  return safe(async () => {
++    const actor = await requireRole("admin");
++    await withActor({ id: actor.id, email: actor.email ?? "" }, async (tx) => {
++      if (!isActive) {
++        const r = await tx.execute<{ users: number; others: number }>(sql`
++          select (select count(*)::int from users where branch_id = ${id} and is_active) as users,
++                 (select count(*)::int from branches where is_active and id <> ${id}) as others`);
++        const { users, others } = r.rows[0] ?? { users: 0, others: 0 };
++        if (users > 0)
++          throw new UserError(`${users} active user${users === 1 ? " is" : "s are"} assigned to this branch. Move or deactivate them first.`);
++        if (others === 0) throw new UserError("At least one active branch is required.");
++      }
++      await tx.update(branches).set({ isActive }).where(eq(branches.id, id));
++    });
++    refresh();
++  });
++}
+
+--- a/src/server/actions/reports.ts
++++ b/src/server/actions/reports.ts
+@@ -3,7 +3,7 @@
+ import { revalidatePath } from "next/cache";
+ import { eq, sql } from "drizzle-orm";
+ import { surveyReports, users } from "~db/schema";
+-import { requireUser } from "@/server/permissions";
++import { can, requireUser } from "@/server/permissions";
+ import { withActor } from "@/server/audit";
+ import { draftHeaderSchema, missingHeaderFields, HEADER_LABELS } from "@/lib/zod";
+ import { UserError } from "@/lib/action-result";
+@@ -26,6 +26,17 @@
+           "Your session is out of date. Please sign out and sign in again.",
+         );
+       }
++
++      // Housekeeping: drop empty drafts nobody touched for 14 days (a few per call)
++      await tx.execute(sql`
++        delete from survey_reports
++        where id in (
++          select r.id from survey_reports r
++          where r.status = 'draft' and r.created_at < now() - interval '14 days'
++            and r.plate_no is null and r.chassis_no is null and r.vehicle_type is null
++            and r.model is null and r.coverage is null
++            and not exists (select 1 from report_items i where i.report_id = r.id)
++          limit 50)`);
+ 
+       // Reuse this surveyor's untouched draft instead of piling up empty ones
+       const reuse = await tx.execute<{ id: string }>(sql`
+@@ -142,24 +153,27 @@
+ }
+ 
+ export async function voidReport(reportId: string, reason: string) {
+-  const user = await requireUser();
+-  if (user.role === "surveyor") throw new UserError("You don't have permission to do this.");
+-  if (!reason.trim()) throw new UserError("Reason required");
+-
+-  const result = await withActor(
+-    { id: user.id, email: user.email },
+-    async (tx) => {
+-      await tx
+-        .update(surveyReports)
+-        .set({ status: "void", voidReason: reason })
+-        .where(eq(surveyReports.id, reportId));
+-      return { ok: true as const };
+-    },
+-  );
+-
+-  revalidatePath(`/reports/${reportId}`);
+-  revalidatePath("/reports");
+-  return result;
++  return safe(async () => {
++    const user = await requireUser();
++    if (!can(user.role, "reports.void")) throw new UserError("Only supervisors and admins can void a report.");
++
++    const why = String(reason ?? "").replace(/\s+/g, " ").trim();
++    if (why.length < 3) throw new UserError("Please give a reason for voiding this report.");
++    if (why.length > 300) throw new UserError("The reason is too long (300 characters at most).");
++
++    await withActor({ id: user.id, email: user.email }, async (tx) => {
++      const [r] = await tx.select().from(surveyReports).where(eq(surveyReports.id, reportId)).limit(1);
++      if (!r) throw new UserError("Report not found");
++      if (r.status === "void") throw new UserError("This report is already void.");
++      if (r.status !== "finalized")
++        throw new UserError("Only finalized reports can be voided. A draft can be discarded instead.");
++      await tx.update(surveyReports).set({ status: "void", voidReason: why }).where(eq(surveyReports.id, reportId));
++    });
++
++    revalidatePath(`/reports/${reportId}`);
++    revalidatePath("/reports");
++    return { ok: true as const };
++  });
+ }
+ 
+ async function reopenReportImpl(reportId: string) {
+
+--- a/src/server/actions/users.ts
++++ b/src/server/actions/users.ts
+@@ -9,6 +9,7 @@
+ import { safe } from "@/server/action-utils";
+ import { withActor, type Tx } from "@/server/audit";
+ import { requireRole } from "@/server/permissions";
++import { clearUserLock } from "@/server/login-throttle";
+ 
+ const DEFAULT_PASSWORD = "Insurance123";
+ 
+@@ -117,6 +118,8 @@
+ 
+     await withActor({ id: actor.id, email: actor.email ?? "" }, async (tx) => {
+       await tx.update(users).set({ passwordHash, mustChangePassword: true }).where(eq(users.id, id));
++      const [u] = await tx.select({ username: users.username }).from(users).where(eq(users.id, id)).limit(1);
++      if (u) clearUserLock(u.username); // a reset also lifts a sign-in lock
+     });
+     refresh();
+   });
+
+--- a/src/server/auth.config.ts
++++ b/src/server/auth.config.ts
+@@ -4,6 +4,8 @@
+   pages: {
+     signIn: "/am/login",
+   },
++  // sessions end after SESSION_HOURS (default 12) so a lost phone or a deactivated account cannot linger
++  session: { strategy: "jwt", maxAge: Number(process.env.SESSION_HOURS ?? 12) * 3600 },
+   callbacks: {
+     async jwt({ token, user }) {
+       if (user) {
+
+--- a/src/server/auth.ts
++++ b/src/server/auth.ts
+@@ -5,6 +5,7 @@
+ import { db } from "~db/index";
+ import { users } from "~db/schema";
+ import { authConfig } from "./auth.config";
++import { clearLoginFailures, loginKey, loginLock, registerLoginFailure } from "./login-throttle";
+ 
+ export const { handlers, auth, signIn, signOut } = NextAuth({
+   ...authConfig,
+@@ -15,8 +16,12 @@
+         username: { label: "Username", type: "text" },
+         password: { label: "Password", type: "password" },
+       },
+-      async authorize(credentials) {
++      async authorize(credentials, request) {
+         if (!credentials?.username || !credentials?.password) return null;
++
++        const ip = request?.headers?.get?.("x-forwarded-for")?.split(",")[0]?.trim() ?? "";
++        const key = loginKey(String(credentials.username), ip);
++        if (loginLock(key).locked) return null; // locked out: do not even check the password
+ 
+         const [user] = await db
+           .select()
+@@ -24,14 +29,21 @@
+           .where(eq(users.username, credentials.username as string))
+           .limit(1);
+ 
+-        if (!user || !user.isActive) return null;
++        if (!user || !user.isActive) {
++          registerLoginFailure(key);
++          return null;
++        }
+ 
+         const isValid = await bcrypt.compare(
+           credentials.password as string,
+           user.passwordHash
+         );
+ 
+-        if (!isValid) return null;
++        if (!isValid) {
++          registerLoginFailure(key);
++          return null;
++        }
++        clearLoginFailures(key);
+ 
+         // FIX: Wrap the update in a try/catch so it doesn't crash the login if the DB query fails
+         try {
+
+--- /dev/null
++++ b/src/server/login-throttle.ts
+@@ -0,0 +1,44 @@
++// Brute-force protection for the main sign-in (in-memory: resets when the server restarts).
++// 5 failed attempts within 10 minutes lock that account (from that address, when known) for 5 minutes.
++const MAX_FAILS = 5;
++const WINDOW_MS = 10 * 60 * 1000;
++const LOCK_MS = 5 * 60 * 1000;
++
++type Rec = { fails: number[]; lockedUntil: number };
++const g = globalThis as unknown as { __loginThrottle?: Map<string, Rec> };
++const store: Map<string, Rec> = (g.__loginThrottle ??= new Map());
++
++/** Key = username (+ client address when a proxy forwards it; direct LAN access has none). */
++export function loginKey(username: string, ip?: string | null): string {
++  return `${username.trim().toLowerCase()}|${ip ?? ""}`;
++}
++
++export function loginLock(key: string): { locked: boolean; minutes: number } {
++  const rec = store.get(key);
++  const now = Date.now();
++  if (rec && rec.lockedUntil > now) return { locked: true, minutes: Math.max(1, Math.ceil((rec.lockedUntil - now) / 60000)) };
++  return { locked: false, minutes: 0 };
++}
++
++export function registerLoginFailure(key: string): void {
++  const now = Date.now();
++  const rec = store.get(key) ?? { fails: [], lockedUntil: 0 };
++  rec.fails = rec.fails.filter((t) => now - t < WINDOW_MS);
++  rec.fails.push(now);
++  if (rec.fails.length >= MAX_FAILS) {
++    rec.lockedUntil = now + LOCK_MS;
++    rec.fails = [];
++  }
++  store.set(key, rec);
++  if (store.size > 5000) for (const [k, r] of store) if (r.lockedUntil < now && r.fails.length === 0) store.delete(k);
++}
++
++export function clearLoginFailures(key: string): void {
++  store.delete(key);
++}
++
++/** Admin password reset: lift any lock on that account, whatever address it came from. */
++export function clearUserLock(username: string): void {
++  const prefix = username.trim().toLowerCase() + "|";
++  for (const k of store.keys()) if (k.startsWith(prefix)) store.delete(k);
++}
+
+--- a/src/server/permissions.ts
++++ b/src/server/permissions.ts
+@@ -1,5 +1,8 @@
+ import "server-only";
+ import { auth } from "./auth";
++import { eq } from "drizzle-orm";
++import { db } from "~db/index";
++import { users } from "~db/schema";
+ import { isConsoleAuthed } from "./console-auth";
+ 
+ export type Role = "admin" | "supervisor" | "surveyor";
+@@ -35,10 +38,26 @@
+   return MATRIX[role as Role]?.includes(cap) ?? false;
+ }
+ 
++/**
++ * The signed-in user, re-checked against the database: a deactivated or deleted account loses access
++ * immediately (the JWT alone stays valid until it expires), and role/branch changes apply at once.
++ */
++export async function getActiveSession() {
++  const session = await auth();
++  if (!session?.user?.id) return null;
++  const [u] = await db
++    .select({ isActive: users.isActive, role: users.role, branchId: users.branchId })
++    .from(users)
++    .where(eq(users.id, session.user.id))
++    .limit(1);
++  if (!u || !u.isActive) return null;
++  return { ...session.user, role: u.role, branchId: u.branchId ?? session.user.branchId };
++}
++
+ export async function requireUser() {
+-  const session = await auth();
++  const live = await getActiveSession();
+ 
+-  if (!session?.user) {
++  if (!live) {
+     // The /console page has its own password and a SIGNED cookie (see console-auth.ts).
+     if (await isConsoleAuthed()) {
+       return {
+@@ -51,7 +70,7 @@
+     throw new Error("UNAUTHORIZED");
+   }
+ 
+-  return session.user;
++  return live;
+ }
+ 
+ export async function requireRole(roles: string | string[]) {
+
+--- a/src/server/queries/branches.ts
++++ b/src/server/queries/branches.ts
+@@ -1,8 +1,28 @@
+ import "server-only";
+-import { asc, eq } from "drizzle-orm";
++import { asc, eq, sql } from "drizzle-orm";
+ import { db } from "~db/index";
+ import { branches } from "~db/schema";
+ 
+ export async function listBranches() {
+   return db.select().from(branches).where(eq(branches.isActive, true)).orderBy(asc(branches.code));
+-}+}
++
++/** Every branch (active or not) with how many users / reports use it – for the admin screen. */
++export async function listBranchesAdmin() {
++  return db
++    .select({
++      id: branches.id,
++      code: branches.code,
++      names: branches.names,
++      isActive: branches.isActive,
++      userCount: sql<number>`(select count(*)::int from users u where u.branch_id = ${branches.id})`,
++      reportCount: sql<number>`(select count(*)::int from survey_reports r where r.branch_id = ${branches.id})`,
++    })
++    .from(branches)
++    .orderBy(asc(branches.code));
++}
++
++export async function getBranch(id: number) {
++  const [b] = await db.select().from(branches).where(eq(branches.id, id)).limit(1);
++  return b ?? null;
++}
