@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect } from "react";
+import Link from "next/link";
 import { AlertTriangle, RefreshCw } from "lucide-react";
 
 export default function GlobalError({
@@ -9,9 +11,9 @@ export default function GlobalError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
-  if (typeof window !== "undefined") {
-    console.error("[global-error]", error.digest ?? error.message);
-  }
+  useEffect(() => {
+    console.warn("[global-error]", error.digest ?? error.message);
+  }, [error]);
 
   return (
     <html>
@@ -28,14 +30,22 @@ export default function GlobalError({
               The problem has been logged. Try again — if it persists, contact your administrator
               {error.digest ? ` (ref ${error.digest.slice(0, 8)})` : ""}.
             </p>
-            <button
-              type="button"
-              onClick={reset}
-              className="mt-6 inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#005baa] px-4 text-sm font-medium text-white hover:bg-[#004687]"
-            >
-              <RefreshCw className="h-4 w-4" />
-              <span>Try again</span>
-            </button>
+            <div className="mt-6 flex flex-col gap-2">
+              <button
+                type="button"
+                onClick={reset}
+                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#005baa] px-4 text-sm font-medium text-white hover:bg-[#004687]"
+              >
+                <RefreshCw className="h-4 w-4" />
+                <span>Try again</span>
+              </button>
+              <Link
+                href="/"
+                className="inline-flex h-10 w-full items-center justify-center rounded-lg border border-[#e2e8f0] bg-white px-4 text-sm font-medium text-[#334155] hover:bg-[#f8fafc]"
+              >
+                Back to home
+              </Link>
+            </div>
           </div>
         </main>
       </body>
