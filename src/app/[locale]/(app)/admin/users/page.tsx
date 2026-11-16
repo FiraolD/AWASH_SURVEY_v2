@@ -39,16 +39,6 @@ export default async function AdminUsersPage({
   });
 
   return (
-<<<<<<< HEAD
-    <section className="space-y-5">
-      <header>
-        <h1 className="text-2xl font-semibold tracking-tight">{locale === "am" ? "ተጠቃሚዎች" : "Users"}</h1>
-        <p className="text-sm text-[color:var(--mut)]">
-          {locale === "am"
-            ? "ማን መግባት እንደሚችል፣ ሚናቸውን እና የትኛው ቅርንጫፍ እንደሚገኙ ያስተዳድሩ"
-            : "Manage who can sign in, their role, and which branch they belong to"}
-        </p>
-=======
     <section className="space-y-6">
       <header className="border-b border-[color:var(--line)] pb-5">
         <div className="space-y-1">
@@ -59,7 +49,6 @@ export default async function AdminUsersPage({
             {messages.users.subtitle}
           </p>
         </div>
->>>>>>> fc59006e169cab5f3045cc0925af9670426a96d2
       </header>
 
       <AdminUsersTable

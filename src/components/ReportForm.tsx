@@ -53,7 +53,6 @@ import {
   saveReportHeader,
   finalizeReport,
   reopenReport,
-  deleteDraftReport,
 } from "@/server/actions/reports";
 
 type PartHit = { id: string; names: Record<string, string>; usageCount: number };
@@ -120,33 +119,6 @@ export function ReportForm({
   const [hits, setHits] = useState<PartHit[]>([]);
   const [active, setActive] = useState(0);
   const [custom, setCustom] = useState({ en: "", am: "" });
-<<<<<<< HEAD
-  const [topHits, setTopHits] = useState<PartHit[]>([]);
-  const [searching, setSearching] = useState(false);
-  const [askDetails, setAskDetails] = useState(false);
-  const listRef = useRef<HTMLDivElement>(null);
-  const [headerOpen, setHeaderOpen] = useState(
-    () =>
-      readonly ||
-      missingHeaderFields({
-        coverage: report.coverage,
-        reportDate: report.reportDate,
-        branchId: report.branchId,
-        vehicleType: report.vehicleType,
-        plateNo: report.plateNo,
-        manufactureYear: report.manufactureYear,
-        chassisNo: report.chassisNo,
-        model: report.model,
-      }).length > 0,
-  );
-  const [finalizeOpen, setFinalizeOpen] = useState(false);
-  const [discardOpen, setDiscardOpen] = useState(false);
-  // phones/tablets show one panel at a time; on desktop (lg+) everything is visible
-  const [tab, setTab] = useState<"details" | "parts" | "list">(() => (readonly ? "list" : headerOpen ? "details" : "parts"));
-  const hideUnless = (t: "details" | "parts" | "list") => (!readonly && tab !== t ? "max-lg:hidden" : "");
-  const [finalizing, setFinalizing] = useState(false);
-=======
->>>>>>> fc59006e169cab5f3045cc0925af9670426a96d2
 
   useEffect(() => {
     if (!q.trim()) {
@@ -602,51 +574,7 @@ export function ReportForm({
     });
   };
 
-<<<<<<< HEAD
-  const fixDetails = () => {
-    setFinalizeOpen(false);
-    setHeaderOpen(true);
-    setTab("details");
-  };
 
-  const doDiscard = async () => {
-    try {
-      unwrap(await deleteDraftReport(report.id));
-      toast.success(tr("ረቂቁ ተሰርዟል", "Draft discarded"));
-      router.push(`/${locale}/reports`);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not discard the draft");
-    }
-  };
-
-  const goPreview = async () => {
-    if (headerDirty && !(await saveHeaderNow())) return;
-    router.push(`/${locale}/reports/${report.id}/preview`);
-  };
-
-  const doFinalize = async () => {
-    setFinalizing(true);
-    try {
-      if (headerDirty && !(await saveHeaderNow())) return;
-      unwrap(await finalizeReport(report.id));
-      toast.success(tr("ሪፖርቱ ተጠናቅቋል", "Report finalized"));
-      router.push(`/${locale}/reports/${report.id}/preview`);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not finalize");
-    } finally {
-      setFinalizing(false);
-    }
-  };
-
-  const salvageCount = replaces.filter((i) => i.isRecovery).length;
-  const steps = [
-    { label: tr("መረጃ", "Details"), done: missing.length === 0, current: missing.length > 0 },
-    { label: tr("እቃዎች", "Parts"), done: missing.length === 0 && items.length > 0, current: missing.length === 0 && items.length === 0 },
-    { label: tr("ማጠናቀቅ", "Finalize"), done: false, current: missing.length === 0 && items.length > 0 },
-  ];
-
-=======
->>>>>>> fc59006e169cab5f3045cc0925af9670426a96d2
   const openReopenDialog = () => setConfirmReopen(true);
 
   const handleReopen = () => {
@@ -670,71 +598,9 @@ export function ReportForm({
   };
 
   return (
-<<<<<<< HEAD
-    <div className={"space-y-4 " + (readonly ? "" : "pb-20 lg:pb-0")}>
-      {!readonly && (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <Steps steps={steps} />
-          <button
-            type="button"
-            onClick={() => setDiscardOpen(true)}
-            className="rounded-md px-2 py-1 text-xs font-medium text-[color:var(--mut)] hover:bg-[color:var(--rep-2)] hover:text-[color:var(--rep)]"
-          >
-            🗑 {tr("ረቂቁን ሰርዝ", "Discard draft")}
-          </button>
-        </div>
-      )}
-      {!readonly && (
-        <div
-          role="tablist"
-          className="sticky top-[57px] z-10 -mx-4 flex gap-1.5 border-b border-[color:var(--line)] bg-[color:var(--bg)]/95 px-4 py-2 backdrop-blur lg:hidden"
-        >
-          {(
-            [
-              ["details", tr("መረጃ", "Details"), missing.length > 0 ? "!" : ""],
-              ["parts", tr("እቃ ጨምር", "Add parts"), ""],
-              ["list", tr("ዝርዝር", "List"), items.length > 0 ? String(items.length) : ""],
-            ] as const
-          ).map(([k, label, badge]) => (
-            <button
-              key={k}
-              type="button"
-              role="tab"
-              aria-selected={tab === k}
-              onClick={() => setTab(k)}
-              className={
-                "flex flex-1 items-center justify-center gap-1.5 rounded-full px-3 py-2 text-sm font-medium " +
-                (tab === k
-                  ? "bg-[color:var(--acc)] text-white"
-                  : "bg-white text-[color:var(--ink-2)] ring-1 ring-[color:var(--line-2)]")
-              }
-            >
-              {label}
-              {badge && (
-                <span
-                  className={
-                    "min-w-5 rounded-full px-1.5 text-[11px] font-bold " +
-                    (tab === k
-                      ? "bg-white/25 text-white"
-                      : badge === "!"
-                        ? "bg-[color:var(--rep)] text-white"
-                        : "bg-[color:var(--acc-2)] text-[color:var(--acc)]")
-                  }
-                >
-                  {badge}
-                </span>
-              )}
-            </button>
-          ))}
-        </div>
-      )}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-      <section className="space-y-4 max-lg:contents max-lg:space-y-0">
-=======
     <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-12">
       {/* Left column: Header form & part lookup */}
       <section className="space-y-6 xl:col-span-5">
->>>>>>> fc59006e169cab5f3045cc0925af9670426a96d2
         {readonly && (
           <div
             className={
@@ -1461,107 +1327,6 @@ export function ReportForm({
           `Report ${report.reportNo ?? ""} will return to "draft" and every field becomes editable again. The report number is preserved. This action is recorded in the audit log.`,
         )}
       />
-<<<<<<< HEAD
-
-      {!readonly && (
-        <div
-          className="fixed inset-x-0 bottom-0 z-30 border-t border-[color:var(--line)] bg-white/95 px-3 pt-2 backdrop-blur lg:hidden"
-          style={{ paddingBottom: "calc(0.5rem + env(safe-area-inset-bottom))" }}
-        >
-          <div className="mx-auto flex max-w-[1280px] items-center gap-2">
-            <div className="min-w-0 flex-1 text-xs leading-tight">
-              <div>
-                <span className="font-semibold text-[color:var(--rep)]">{replaces.length}</span> {tr("መተኪያ", "Replace")}
-                {" · "}
-                <span className="font-semibold text-[color:var(--fix)]">{repairs.length}</span> {tr("ጥገና", "Repair")}
-              </div>
-              <div className="mt-0.5">{saveBadge}</div>
-            </div>
-            <Button variant="secondary" size="sm" onClick={goPreview}>
-              {tr("ቅድመ እይታ", "Preview")}
-            </Button>
-            <Button variant="primary" size="sm" disabled={items.length === 0} onClick={openFinalize}>
-              {messages.app.finalize} →
-            </Button>
-          </div>
-        </div>
-      )}
-
-      <ConfirmDialog
-        open={discardOpen}
-        onClose={() => setDiscardOpen(false)}
-        onConfirm={doDiscard}
-        title={tr("ረቂቁን ማጥፋት?", "Discard this draft?")}
-        message={tr("ይህ ረቂቅ እና የጨመሩት እቃዎች ሁሉ ይሰረዛሉ። ይህ ሊመለስ አይችልም።", "This draft and every part you added will be deleted. This cannot be undone.")}
-        confirmLabel={tr("ሰርዝ", "Discard")}
-        danger
-      />
-
-      <Modal
-        open={finalizeOpen}
-        onClose={() => {
-          if (!finalizing) setFinalizeOpen(false);
-        }}
-        title={tr("ሪፖርቱን ማጠናቀቅ", "Finalize report")}
-        width="max-w-md"
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setFinalizeOpen(false)} disabled={finalizing}>
-              {tr("ተወው", "Cancel")}
-            </Button>
-            {missing.length > 0 ? (
-              <Button variant="primary" onClick={fixDetails}>
-                {tr("መረጃውን ሙላ", "Fix details")}
-              </Button>
-            ) : (
-              <Button variant="primary" onClick={doFinalize} loading={finalizing}>
-                {tr("አጠናቅ", "Finalize")}
-              </Button>
-            )}
-          </>
-        }
-      >
-        <div className="space-y-3 text-sm">
-          {missing.length > 0 && (
-            <div className="rounded-[var(--r)] border border-[#fecaca] bg-[color:var(--rep-2)] p-3 text-[color:var(--rep)]">
-              <p className="font-semibold">{tr("እነዚህ አስፈላጊ መስኮች ይጎድላሉ፦", "These required details are missing:")}</p>
-              <ul className="mt-1 list-disc pl-5">
-                {missing.map((k) => (
-                  <li key={k}>{fieldLabel[k] ?? k}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-          <div className="grid grid-cols-3 gap-2 text-center">
-            <div className="rounded-[var(--r)] bg-[color:var(--rep-2)] p-2">
-              <div className="text-[11px] font-medium uppercase text-[color:var(--rep)]">{tr("መተኪያ", "Replace")}</div>
-              <div className="text-xl font-semibold text-[color:var(--rep)]">{replaces.length}</div>
-            </div>
-            <div className="rounded-[var(--r)] bg-[color:var(--fix-2)] p-2">
-              <div className="text-[11px] font-medium uppercase text-[color:var(--fix)]">{tr("ጥገና", "Repair")}</div>
-              <div className="text-xl font-semibold text-[color:var(--fix)]">{repairs.length}</div>
-            </div>
-            <div className="rounded-[var(--r)] bg-[color:var(--warn-2)] p-2">
-              <div className="text-[11px] font-medium uppercase text-[color:var(--warn)]">{tr("ቅሪት", "Salvage")}</div>
-              <div className="text-xl font-semibold text-[color:var(--warn)]">{salvageCount}</div>
-            </div>
-          </div>
-          <p className="text-[color:var(--ink-2)]">
-            <span className="font-mono font-medium">{header.plateNo || "—"}</span>
-            {" · "}
-            {[header.vehicleType, header.model, header.manufactureYear].filter(Boolean).join(" ") || "—"}
-          </p>
-          <p className="text-xs text-[color:var(--mut)]">
-            {tr(
-              "ከማጠናቀቅ በኋላ ሪፖርቱ ይቆለፋል እና የሪፖርት ቁጥር ያገኛል። ሲያስፈልግ እንደገና መክፈት ይችላሉ።",
-              "After finalizing, the report is locked and gets its report number. You can reopen it later if needed.",
-            )}
-          </p>
-        </div>
-      </Modal>
-      </div>
-=======
->>>>>>> fc59006e169cab5f3045cc0925af9670426a96d2
     </div>
   );
 }
