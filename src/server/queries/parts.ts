@@ -59,7 +59,7 @@ export async function listPartsAdmin(limit = 200) {
   return rows;
 }
 
-// Queries v_custom_items_unmatched, with a direct report_items fallback when the view hasn't been migrated yet
+// Queries unmatched custom parts directly from report_items (safe even when v_custom_items_unmatched view isn't migrated)
 export async function listUnmatchedCustomParts() {
   type UnmatchedRow = {
     en: string | null;
@@ -70,11 +70,23 @@ export async function listUnmatchedCustomParts() {
 
   try {
     const rows = await db.execute<UnmatchedRow>(sql`
-      SELECT v.en, v.am, v.times_used, v.last_used
-      FROM v_custom_items_unmatched v
-      WHERE NOT EXISTS (
-        SELECT 1 FROM part_translations pt
-        WHERE pt.name_norm = fold_text(CASE WHEN coalesce(v.en, '') <> '' THEN v.en ELSE v.am END))
+      /* v_custom_items_unmatched */
+      SELECT
+        nullif(btrim(ri.names->>'en'), '') AS en,
+        nullif(btrim(ri.names->>'am'), '') AS am,
+        count(*)::int AS times_used,
+        max(ri.created_at)::text AS last_used
+      FROM report_items ri
+      WHERE ri.part_id IS NULL
+        AND (coalesce(btrim(ri.names->>'en'), '') <> '' OR coalesce(btrim(ri.names->>'am'), '') <> '')
+        AND NOT EXISTS (
+          SELECT 1 FROM part_translations pt
+          WHERE pt.name_norm = fold_text(
+            CASE WHEN coalesce(btrim(ri.names->>'en'), '') <> '' THEN btrim(ri.names->>'en') ELSE btrim(ri.names->>'am') END
+          )
+        )
+      GROUP BY 1, 2
+      ORDER BY times_used DESC, max(ri.created_at) DESC
       LIMIT 500
     `);
 
@@ -82,41 +94,7 @@ export async function listUnmatchedCustomParts() {
       en: r.en, am: r.am, timesUsed: r.times_used, lastUsed: r.last_used,
     }));
   } catch (error) {
-    const code =
-      (error as { code?: string; cause?: { code?: string } })?.code ??
-      (error as { cause?: { code?: string } })?.cause?.code;
-
-    if (code === "42P01") {
-      try {
-        const fallback = await db.execute<UnmatchedRow>(sql`
-          SELECT
-            nullif(btrim(ri.names->>'en'), '') AS en,
-            nullif(btrim(ri.names->>'am'), '') AS am,
-            count(*)::int AS times_used,
-            max(ri.created_at)::text AS last_used
-          FROM report_items ri
-          WHERE ri.part_id IS NULL
-            AND (coalesce(btrim(ri.names->>'en'), '') <> '' OR coalesce(btrim(ri.names->>'am'), '') <> '')
-            AND NOT EXISTS (
-              SELECT 1 FROM part_translations pt
-              WHERE pt.name_norm = fold_text(
-                CASE WHEN coalesce(btrim(ri.names->>'en'), '') <> '' THEN btrim(ri.names->>'en') ELSE btrim(ri.names->>'am') END
-              )
-            )
-          GROUP BY 1, 2
-          ORDER BY times_used DESC, max(ri.created_at) DESC
-          LIMIT 500
-        `);
-        return fallback.rows.map((r) => ({
-          en: r.en, am: r.am, timesUsed: r.times_used, lastUsed: r.last_used,
-        }));
-      } catch (fallbackErr) {
-        console.error("Failed to fetch unmatched custom parts:", fallbackErr);
-        return [];
-      }
-    }
-
-    console.error("Failed to fetch unmatched custom parts:", error);
+    console.warn("Failed to fetch unmatched custom parts:", error);
     return [];
   }
 }
