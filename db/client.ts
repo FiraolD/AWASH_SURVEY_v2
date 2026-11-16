@@ -219,21 +219,22 @@ if (!url) {
   globalForDb.db = db;
 } else {
   try {
-    pool =
-      globalForDb.pool ??
-      new Pool({
+    if (!globalForDb.pool) {
+      const createdPool = new Pool({
         connectionString: url,
         max: 10,
         idleTimeoutMillis: 30_000,
         connectionTimeoutMillis: 1_500,
       });
-    pool.on("error", (err) => {
-      if (isDbConnectionError(err)) {
-        activateMockFallback(err);
-      }
-    });
+      createdPool.on("error", (err) => {
+        if (isDbConnectionError(err)) {
+          activateMockFallback(err);
+        }
+      });
+      globalForDb.pool = createdPool;
+    }
+    pool = globalForDb.pool;
     const realDb = globalForDb.realDb ?? drizzle(pool, { schema });
-    globalForDb.pool = pool;
     globalForDb.realDb = realDb;
     db = globalForDb.db ?? createResilientDb(realDb);
     globalForDb.db = db;

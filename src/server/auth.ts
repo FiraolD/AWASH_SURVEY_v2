@@ -17,17 +17,35 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         password: { label: "Password", type: "password" },
       },
       async authorize(credentials, request) {
-        if (!credentials?.username || !credentials?.password) return null;
+        const rawUsername = String(credentials?.username ?? "").trim();
+        const rawPassword = String(credentials?.password ?? "");
+        if (!rawUsername || !rawPassword) return null;
 
         const ip = request?.headers?.get?.("x-forwarded-for")?.split(",")[0]?.trim() ?? "";
-        const key = loginKey(String(credentials.username), ip);
+        const key = loginKey(rawUsername, ip);
         if (loginLock(key).locked) return null; // locked out: do not even check the password
 
-        const [user] = await db
+        let [user] = await db
           .select()
           .from(users)
-          .where(eq(users.username, credentials.username as string))
+          .where(eq(users.username, rawUsername))
           .limit(1);
+
+        if (!user && rawUsername !== rawUsername.toLowerCase()) {
+          [user] = await db
+            .select()
+            .from(users)
+            .where(eq(users.username, rawUsername.toLowerCase()))
+            .limit(1);
+        }
+
+        if (!user && rawUsername.includes("@")) {
+          [user] = await db
+            .select()
+            .from(users)
+            .where(eq(users.email, rawUsername.toLowerCase()))
+            .limit(1);
+        }
 
         if (!user || !user.isActive) {
           registerLoginFailure(key);

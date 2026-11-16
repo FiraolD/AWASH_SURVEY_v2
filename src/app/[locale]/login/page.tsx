@@ -12,10 +12,10 @@ export default async function LoginPage({
   searchParams,
 }: {
   params: Promise<{ locale: string }>;
-  searchParams: Promise<{ error?: string; wait?: string; expired?: string; next?: string }>;
+  searchParams: Promise<{ error?: string; authFailed?: string; wait?: string; expired?: string; next?: string }>;
 }) {
   const { locale } = await params;
-  const { error, wait, expired, next } = await searchParams;
+  const { error, authFailed, wait, expired, next } = await searchParams;
 
   if (!isLocale(locale)) {
     redirect("/am/login");
@@ -37,7 +37,7 @@ export default async function LoginPage({
     // too many failed attempts? don't even try (see server/login-throttle.ts)
     const ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() ?? "";
     const lock = loginLock(loginKey(String(username ?? ""), ip));
-    if (lock.locked) return redirect(`/${locale}/login?error=locked&wait=${lock.minutes}`);
+    if (lock.locked) return redirect(`/${locale}/login?authFailed=locked&wait=${lock.minutes}`);
 
     try {
       await signIn("credentials", {
@@ -48,12 +48,15 @@ export default async function LoginPage({
     } catch (err) {
       if (err instanceof AuthError) {
         // If credentials fail, redirect back to login with an error flag
-        return redirect(`/${locale}/login?error=1`);
+        return redirect(`/${locale}/login?authFailed=1`);
       }
       // Must re-throw NEXT_REDIRECT errors
       throw err;
     }
   }
+
+  const isLocked = error === "locked" || authFailed === "locked";
+  const hasAuthFailure = (!!error && error !== "locked") || (!!authFailed && authFailed !== "locked");
 
   return (
     <div className="grid min-h-screen lg:grid-cols-2">
@@ -63,8 +66,8 @@ export default async function LoginPage({
           action={doLogin}
           locale={locale}
           messages={messages}
-          error={!!error && error !== "locked"}
-          locked={error === "locked" ? Math.max(1, Number(wait) || 5) : 0}
+          error={hasAuthFailure}
+          locked={isLocked ? Math.max(1, Number(wait) || 5) : 0}
           expired={!!expired}
         />
       </main>

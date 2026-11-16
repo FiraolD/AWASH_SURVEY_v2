@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Field, Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
@@ -44,13 +45,17 @@ export function BranchesTable({ rows, locale }: { rows: Row[]; locale: string })
   return (
     <>
       <div className="flex items-center justify-between gap-3">
-        <p className="text-sm text-[color:var(--mut)]">
+        <p className="text-sm tabular-nums text-[color:var(--mut)]">
           {tr(`${rows.length} ቅርንጫፎች`, `${rows.length} branches`)}
           {" · "}
           {tr(`${rows.filter((r) => r.isActive).length} ንቁ`, `${rows.filter((r) => r.isActive).length} active`)}
         </p>
-        <Button variant="primary" onClick={() => setCreating(true)}>
-          + {tr("ቅርንጫፍ ጨምር", "Add branch")}
+        <Button
+          variant="primary"
+          icon={<Plus className="h-4 w-4" />}
+          onClick={() => setCreating(true)}
+        >
+          {tr("ቅርንጫፍ ጨምር", "Add branch")}
         </Button>
       </div>
 
@@ -59,19 +64,21 @@ export function BranchesTable({ rows, locale }: { rows: Row[]; locale: string })
         {rows.map((r) => (
           <div
             key={r.id}
-            className={"rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white p-4 shadow-[var(--shadow-sm)] " + (r.isActive ? "" : "opacity-60")}
+            className={"rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white p-4 shadow-[var(--shadow-xs)] " + (r.isActive ? "" : "opacity-60")}
           >
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <div className="font-medium">{name(r)}</div>
+                <div className="font-medium text-[color:var(--ink)]">{name(r)}</div>
                 <div className="text-xs text-[color:var(--mut)]">{other(r)}</div>
               </div>
-              <span className="rounded-md bg-[color:var(--bg)] px-1.5 py-0.5 font-mono text-xs font-semibold">{r.code}</span>
+              <span className="rounded-md border border-[color:var(--line)] bg-[color:var(--surface-subtle)] px-2 py-0.5 font-mono text-xs font-semibold text-[color:var(--ink)]">
+                {r.code}
+              </span>
             </div>
-            <div className="mt-1 text-xs text-[color:var(--mut)]">
+            <div className="mt-1.5 text-xs tabular-nums text-[color:var(--mut)]">
               {tr(`${r.userCount} ተጠቃሚዎች`, `${r.userCount} users`)} · {tr(`${r.reportCount} ሪፖርቶች`, `${r.reportCount} reports`)}
             </div>
-            <div className="mt-3 flex items-center justify-between">
+            <div className="mt-3 flex items-center justify-between border-t border-[color:var(--line)] pt-3">
               <div className="flex items-center gap-2">
                 <Switch on={r.isActive} busy={busyId === r.id} onChange={() => toggle(r)} label={r.isActive ? tr("አቁም", "Deactivate") : tr("አንቃ", "Activate")} />
                 <span className="text-xs text-[color:var(--mut)]">{r.isActive ? tr("ንቁ", "Active") : tr("ንቁ አይደለም", "Inactive")}</span>
@@ -85,42 +92,44 @@ export function BranchesTable({ rows, locale }: { rows: Row[]; locale: string })
       </div>
 
       {/* tablets and desktops */}
-      <div className="hidden overflow-x-auto rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white shadow-[var(--shadow-sm)] md:block">
-        <table className="w-full text-sm">
-          <thead className="bg-[color:var(--bg)] text-left text-xs uppercase tracking-wide text-[color:var(--mut)]">
-            <tr>
-              <th className="px-4 py-3">{tr("ኮድ", "Code")}</th>
-              <th className="px-4 py-3">{tr("እንግሊዝኛ", "English")}</th>
-              <th className="px-4 py-3">አማርኛ</th>
-              <th className="px-4 py-3 text-right">{tr("ተጠቃሚዎች", "Users")}</th>
-              <th className="px-4 py-3 text-right">{tr("ሪፖርቶች", "Reports")}</th>
-              <th className="px-4 py-3">{tr("ሁኔታ", "Status")}</th>
-              <th className="w-24 px-4 py-3" />
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.id} className={"border-t border-[color:var(--line)] hover:bg-[color:var(--bg)]/50 " + (r.isActive ? "" : "opacity-60")}>
-                <td className="px-4 py-3 font-mono font-semibold">{r.code}</td>
-                <td className="px-4 py-3">{r.names.en ?? "—"}</td>
-                <td className="px-4 py-3 font-ethiopic">{r.names.am ?? "—"}</td>
-                <td className="px-4 py-3 text-right tabular-nums">{r.userCount}</td>
-                <td className="px-4 py-3 text-right tabular-nums">{r.reportCount}</td>
-                <td className="px-4 py-3">
-                  <div className="flex items-center gap-2">
-                    <Switch on={r.isActive} busy={busyId === r.id} onChange={() => toggle(r)} label={r.isActive ? tr("አቁም", "Deactivate") : tr("አንቃ", "Activate")} />
-                    <span className="text-xs text-[color:var(--mut)]">{r.isActive ? tr("ንቁ", "Active") : tr("ንቁ አይደለም", "Inactive")}</span>
-                  </div>
-                </td>
-                <td className="px-4 py-3 text-right">
-                  <Button variant="secondary" size="xs" onClick={() => setEditing(r)}>
-                    {tr("አርትዕ", "Edit")}
-                  </Button>
-                </td>
+      <div className="hidden overflow-hidden rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white shadow-[var(--shadow-xs)] md:block">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="border-b border-[color:var(--line)] bg-[color:var(--bg)] text-left text-[11px] font-semibold uppercase tracking-wider text-[color:var(--mut)]">
+              <tr>
+                <th className="px-4 py-3 whitespace-nowrap">{tr("ኮድ", "Code")}</th>
+                <th className="px-4 py-3 whitespace-nowrap">{tr("እንግሊዝኛ", "English")}</th>
+                <th className="px-4 py-3 whitespace-nowrap">አማርኛ</th>
+                <th className="px-4 py-3 text-right whitespace-nowrap">{tr("ተጠቃሚዎች", "Users")}</th>
+                <th className="px-4 py-3 text-right whitespace-nowrap">{tr("ሪፖርቶች", "Reports")}</th>
+                <th className="px-4 py-3 whitespace-nowrap">{tr("ሁኔታ", "Status")}</th>
+                <th className="w-24 px-4 py-3" />
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody className="divide-y divide-[color:var(--line)]">
+              {rows.map((r) => (
+                <tr key={r.id} className={"transition-colors hover:bg-[color:var(--bg)]/60 " + (r.isActive ? "" : "opacity-60")}>
+                  <td className="px-4 py-3 font-mono text-xs font-semibold text-[color:var(--ink)] whitespace-nowrap">{r.code}</td>
+                  <td className="px-4 py-3 text-[color:var(--ink)]">{r.names.en ?? "—"}</td>
+                  <td className="px-4 py-3 font-ethiopic text-[color:var(--ink-2)]">{r.names.am ?? "—"}</td>
+                  <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-[color:var(--ink-2)]">{r.userCount}</td>
+                  <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-[color:var(--ink-2)]">{r.reportCount}</td>
+                  <td className="px-4 py-3 whitespace-nowrap">
+                    <div className="flex items-center gap-2">
+                      <Switch on={r.isActive} busy={busyId === r.id} onChange={() => toggle(r)} label={r.isActive ? tr("አቁም", "Deactivate") : tr("አንቃ", "Activate")} />
+                      <span className="text-xs text-[color:var(--mut)]">{r.isActive ? tr("ንቁ", "Active") : tr("ንቁ አይደለም", "Inactive")}</span>
+                    </div>
+                  </td>
+                  <td className="px-4 py-3 text-right whitespace-nowrap">
+                    <Button variant="secondary" size="xs" onClick={() => setEditing(r)}>
+                      {tr("አርትዕ", "Edit")}
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       <BranchModal

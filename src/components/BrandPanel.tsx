@@ -58,7 +58,7 @@ export function BrandPanel({
 
         <div className="my-14 max-w-md space-y-8">
           <div className="space-y-4">
-            <p className="text-xs font-medium tracking-wider text-[#93d5f2] uppercase">
+            <p className="text-sm font-medium text-[#93d5f2]">
               Awash Insurance · Motor Survey
             </p>
             <h1 className="text-balance text-4xl font-bold leading-[1.15] tracking-tight">

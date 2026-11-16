@@ -29,74 +29,86 @@ export default async function AppLayout({
   const messages = getMessages(currentLocale);
   const role = user.role;
 
+  const initials =
+    (user.name ?? user.email ?? "U")
+      .split(" ")
+      .filter(Boolean)
+      .map((p) => p[0])
+      .slice(0, 2)
+      .join("")
+      .toUpperCase() || "U";
+
+  const roleLabel =
+    currentLocale === "am"
+      ? user.role === "admin"
+        ? "አስተዳዳሪ"
+        : user.role === "supervisor"
+          ? "ሱፐርቫይዘር"
+          : "ሰርቬየር"
+      : user.role.charAt(0).toUpperCase() + user.role.slice(1);
+
   return (
-    <div className="min-h-screen">
+    <div className="min-h-screen bg-[color:var(--bg)]">
       <SessionGuard />
-      <header className="no-print sticky top-0 z-20 border-b border-[color:var(--line)] bg-white/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-[1280px] items-center gap-3 px-4 py-2.5">
-          {/* Brand */}
+      <header className="no-print sticky top-0 z-20 border-b border-[color:var(--line)] bg-white/95 backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-[1400px] items-center justify-between gap-6 px-4 sm:px-6 lg:px-8">
+          {/* Zone 1: Brand mark */}
           <Link
             href={`/${locale}/reports`}
-            className="flex items-center gap-2.5 transition-opacity hover:opacity-90"
+            className="flex items-center gap-2.5 whitespace-nowrap shrink-0 transition-opacity hover:opacity-90"
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src="/logo.jpg"
-              alt="Awash"
-              className="h-9 w-9 rounded-lg object-contain"
+              alt="Awash Survey"
+              className="h-8 w-8 rounded-[var(--r-sm)] object-contain"
             />
-            <div className="hidden leading-tight sm:block">
-              <div className="text-sm font-semibold">{messages.app.title}</div>
-              <div className="text-[11px] text-[color:var(--mut)]">
-                {messages.app.subtitle}
-              </div>
-            </div>
+            <span className="text-base font-bold tracking-tight text-[color:var(--ink)] whitespace-nowrap">
+              {messages.app.title}
+            </span>
           </Link>
 
-          {/* Navigation */}
+          {/* Zone 2: Primary navigation */}
           <AppNav
             locale={locale}
             canSeeParts={can(role, "parts.view")}
             canSeeUsers={can(role, "users.manage")}
             canSeeAudit={can(role, "audit.view")}
             canSeeBranches={can(role, "users.manage")}
-            //canSeeSql={can(role, "sql.run") && env.ALLOW_SQL_CONSOLE}
             labels={{
               reports: messages.nav.reports,
               parts: messages.nav.parts,
               users: messages.nav.users,
               audit: messages.audit.title,
               branches: messages.nav.branches,
-              //sql: messages.nav.sql ?? "Database",
             }}
           />
 
-          {/* Right side */}
-          <div className="ml-auto flex items-center gap-2">
-            <LangSwitch current={currentLocale} />
-
-            <div className="hidden items-center gap-2.5 rounded-full border border-[color:var(--line)] bg-[color:var(--bg)] py-1 pl-1 pr-3 sm:flex">
-              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[color:var(--acc)] text-xs font-semibold text-white">
-                {(user.name ?? user.email ?? "U")
-                  .split(" ")
-                  .filter(Boolean)
-                  .map((p) => p[0])
-                  .slice(0, 2)
-                  .join("")
-                  .toUpperCase() || "U"}
+          {/* Zone 3: User context, language switch & sign-out */}
+          <div className="flex items-center gap-3 shrink-0">
+            <div className="hidden items-center gap-2.5 pr-1 sm:flex">
+              <span className="flex h-8 w-8 items-center justify-center rounded-[var(--r)] bg-[color:var(--acc-2)] text-xs font-semibold text-[color:var(--acc)]">
+                {initials}
               </span>
-              <span className="text-sm font-medium">{user.name ?? user.email ?? "User"}</span>
-              <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[color:var(--acc)] ring-1 ring-[color:var(--line-2)]">
-                {user.role}
-              </span>
+              <div className="hidden leading-tight xl:block">
+                <div className="max-w-[160px] truncate text-sm font-medium text-[color:var(--ink)]">
+                  {user.name ?? user.email ?? "User"}
+                </div>
+                <div className="text-xs text-[color:var(--mut)]">{roleLabel}</div>
+              </div>
             </div>
 
+            <span aria-hidden="true" className="hidden h-5 w-px bg-[color:var(--line)] sm:block" />
+
+            <LangSwitch current={currentLocale} />
             <SignOutButton label={messages.app.logout} locale={locale} />
           </div>
         </div>
       </header>
 
-      <div className="mx-auto max-w-[1280px] p-4 pb-24 md:pb-4">{children}</div>
+      <main className="mx-auto max-w-[1400px] px-4 py-6 pb-24 sm:px-6 lg:px-8 md:pb-8">
+        {children}
+      </main>
     </div>
   );
 }

@@ -24,6 +24,14 @@ export async function safe<T>(fn: () => Promise<T>): Promise<ActionResult<T>> {
         error: err.issues[0]?.message || "Validation failed.",
       };
     }
+    if (err instanceof Error) {
+      if (err.message === "UNAUTHORIZED") {
+        return { ok: false, error: "SESSION_EXPIRED" };
+      }
+      if (err.message === "FORBIDDEN") {
+        return { ok: false, error: "You do not have permission to perform this action." };
+      }
+    }
     console.error("[action]", err);
     return {
       ok: false,

@@ -104,11 +104,11 @@ export function BranchReportsChart({ data, locale }: BranchReportsChartProps) {
       aria-labelledby="branch-reports-chart-heading"
       className="overflow-hidden rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white shadow-[var(--shadow-xs)] transition-all"
     >
-      {/* Header bar with contextual indicators and collapse toggle */}
+      {/* Header bar with unboxed month metadata and collapse toggle */}
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[color:var(--line)] px-5 py-4">
         <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#bfdbfe] bg-[color:var(--acc-2)] text-[color:var(--acc)]">
-            <BarChart3 className="h-4.5 w-4.5" />
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--r)] border border-[#bfdbfe] bg-[color:var(--acc-2)] text-[color:var(--acc)]">
+            <BarChart3 className="h-4 w-4" />
           </div>
           <div>
             <div className="flex flex-wrap items-center gap-2">
@@ -118,15 +118,16 @@ export function BranchReportsChart({ data, locale }: BranchReportsChartProps) {
               >
                 {tr("የቅርንጫፍ ሪፖርቶች ስታትስቲክስ", "Monthly Reports by Branch")}
               </h2>
-              <span className="inline-flex items-center gap-1.5 rounded-md border border-[color:var(--line)] bg-[color:var(--surface-subtle)] px-2 py-0.5 text-xs font-medium text-[color:var(--ink-2)] tabular-nums">
-                <Calendar className="h-3 w-3 text-[color:var(--mut)]" />
+              <span aria-hidden="true" className="text-[color:var(--line-2)]">·</span>
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[color:var(--mut)] tabular-nums">
+                <Calendar className="h-3.5 w-3.5" />
                 <span>{localizedMonth}</span>
               </span>
             </div>
             <p className="mt-0.5 text-xs text-[color:var(--mut)]">
               {tr(
                 "በአስተዳዳሪ እና ሱፐርቫይዘር ብቻ የሚታይ ወርሃዊ የሪፖርት ብዛት ምልከታ።",
-                "Current month survey distribution across active branches (Admin & Supervisor).",
+                "Current month survey distribution across active branches.",
               )}
             </p>
           </div>
@@ -138,13 +139,13 @@ export function BranchReportsChart({ data, locale }: BranchReportsChartProps) {
             <div
               role="group"
               aria-label={tr("የእይታ ማጣሪያ", "Filter view")}
-              className="inline-flex h-8 items-center rounded-md border border-[color:var(--line)] bg-[color:var(--surface-subtle)] p-0.5 text-xs"
+              className="inline-flex h-8 items-center rounded-[var(--r)] border border-[color:var(--line)] bg-[color:var(--surface-subtle)] p-0.5 text-xs"
             >
               <button
                 type="button"
                 onClick={() => setFilterMode("top")}
                 className={
-                  "h-7 rounded-[5px] px-2.5 font-medium transition-colors " +
+                  "h-7 rounded-[6px] px-2.5 font-medium whitespace-nowrap transition-colors " +
                   (filterMode === "top"
                     ? "bg-white text-[color:var(--ink)] shadow-[var(--shadow-xs)]"
                     : "text-[color:var(--mut)] hover:text-[color:var(--ink)]")
@@ -156,7 +157,7 @@ export function BranchReportsChart({ data, locale }: BranchReportsChartProps) {
                 type="button"
                 onClick={() => setFilterMode("all")}
                 className={
-                  "h-7 rounded-[5px] px-2.5 font-medium transition-colors " +
+                  "h-7 rounded-[6px] px-2.5 font-medium whitespace-nowrap transition-colors " +
                   (filterMode === "all"
                     ? "bg-white text-[color:var(--ink)] shadow-[var(--shadow-xs)]"
                     : "text-[color:var(--mut)] hover:text-[color:var(--ink)]")
@@ -176,7 +177,7 @@ export function BranchReportsChart({ data, locale }: BranchReportsChartProps) {
                 ? tr("ስታትስቲክስ ሰብስብ", "Collapse chart")
                 : tr("ስታትስቲክስ ዘርጋ", "Expand chart")
             }
-            className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[color:var(--line)] bg-white text-[color:var(--mut)] hover:bg-[color:var(--surface-subtle)] hover:text-[color:var(--ink)]"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--r)] border border-[color:var(--line)] bg-white text-[color:var(--mut)] hover:bg-[color:var(--surface-subtle)] hover:text-[color:var(--ink)]"
           >
             {isExpanded ? (
               <ChevronUp className="h-4 w-4" />
@@ -188,65 +189,65 @@ export function BranchReportsChart({ data, locale }: BranchReportsChartProps) {
       </div>
 
       {isExpanded && (
-        <div className="p-5 space-y-5">
-          {/* Executive KPI overview chips */}
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <div className="rounded-[var(--r)] border border-[color:var(--line)] bg-[color:var(--bg)] p-3">
-              <span className="flex items-center gap-1.5 text-[11px] font-medium text-[color:var(--mut)]">
+        <div>
+          {/* Unified hairline-divided KPI strip (single surface, zero nested card boxes) */}
+          <div className="grid grid-cols-2 border-b border-[color:var(--line)] bg-[color:var(--bg)]/45 sm:grid-cols-4 sm:divide-x sm:divide-[color:var(--line)]">
+            <div className="px-5 py-3.5">
+              <span className="flex items-center gap-1.5 text-xs font-medium text-[color:var(--mut)]">
                 <Layers className="h-3.5 w-3.5 text-[color:var(--acc)]" />
                 <span>{tr("የወሩ ጠቅላላ ሪፖርቶች", "Total Month Reports")}</span>
               </span>
-              <div className="mt-1 font-mono text-xl font-bold tabular-nums text-[color:var(--ink)]">
+              <div className="mt-1 font-mono text-2xl font-bold tabular-nums text-[color:var(--ink)]">
                 {data.totalMonthReports.toLocaleString()}
               </div>
             </div>
 
-            <div className="rounded-[var(--r)] border border-[#bbf7d0] bg-[color:var(--success-2)] p-3">
-              <span className="flex items-center gap-1.5 text-[11px] font-medium text-[#15803d]">
+            <div className="border-l border-[color:var(--line)] px-5 py-3.5 sm:border-l-0">
+              <span className="flex items-center gap-1.5 text-xs font-medium text-[#15803d]">
                 <FileCheck2 className="h-3.5 w-3.5" />
                 <span>{tr("የተጠናቀቁ", "Finalized")}</span>
               </span>
-              <div className="mt-1 font-mono text-xl font-bold tabular-nums text-[#15803d]">
+              <div className="mt-1 font-mono text-2xl font-bold tabular-nums text-[#15803d]">
                 {summary.finalized.toLocaleString()}
               </div>
             </div>
 
-            <div className="rounded-[var(--r)] border border-[#fde68a] bg-[color:var(--warn-2)] p-3">
-              <span className="flex items-center gap-1.5 text-[11px] font-medium text-[#b45309]">
+            <div className="border-t border-[color:var(--line)] px-5 py-3.5 sm:border-t-0">
+              <span className="flex items-center gap-1.5 text-xs font-medium text-[#b45309]">
                 <FileEdit className="h-3.5 w-3.5" />
                 <span>{tr("ረቂቅ / በመሰራት ላይ", "Drafts Pending")}</span>
               </span>
-              <div className="mt-1 font-mono text-xl font-bold tabular-nums text-[#b45309]">
+              <div className="mt-1 font-mono text-2xl font-bold tabular-nums text-[#b45309]">
                 {summary.draft.toLocaleString()}
               </div>
             </div>
 
-            <div className="rounded-[var(--r)] border border-[color:var(--line)] bg-[color:var(--bg)] p-3">
-              <span className="flex items-center gap-1.5 text-[11px] font-medium text-[color:var(--mut)]">
+            <div className="border-l border-t border-[color:var(--line)] px-5 py-3.5 sm:border-l-0 sm:border-t-0">
+              <span className="flex items-center gap-1.5 text-xs font-medium text-[color:var(--mut)]">
                 <BarChart3 className="h-3.5 w-3.5 text-[color:var(--acc)]" />
                 <span>{tr("ንቁ ቅርንጫፎች", "Reporting Branches")}</span>
               </span>
-              <div className="mt-1 font-mono text-xl font-bold tabular-nums text-[color:var(--ink)]">
-                {summary.activeBranches} / {data.stats.length}
+              <div className="mt-1 font-mono text-2xl font-bold tabular-nums text-[color:var(--ink)]">
+                {summary.activeBranches}
+                <span className="text-sm font-normal text-[color:var(--mut)]">
+                  {" "}
+                  / {data.stats.length}
+                </span>
               </div>
             </div>
           </div>
 
-          {/* Chart viewport container */}
-          <div className="rounded-[var(--r)] border border-[color:var(--line)] bg-[color:var(--surface-subtle)]/50 p-4">
-            <div className="mb-2 flex items-center justify-between text-xs text-[color:var(--mut)]">
+          {/* Open chart viewport */}
+          <div className="p-5">
+            <div className="mb-3 flex items-center justify-between text-xs text-[color:var(--mut)]">
               <span>{tr("የሪፖርት ብዛት በቅርንጫፍ", "Reports per branch")}</span>
-              <div className="flex items-center gap-3">
-                <span className="inline-flex items-center gap-1.5">
-                  <span
-                    aria-hidden="true"
-                    className="h-2.5 w-2.5 rounded-sm bg-[color:var(--acc)]"
-                  />
-                  <span className="font-medium text-[color:var(--ink-2)]">
-                    {tr("የተመዘገቡ ሪፖርቶች", "Total Reports")}
-                  </span>
-                </span>
-              </div>
+              <span className="inline-flex items-center gap-1.5 font-medium text-[color:var(--ink-2)]">
+                <span
+                  aria-hidden="true"
+                  className="h-2.5 w-2.5 rounded-sm bg-[color:var(--acc)]"
+                />
+                <span>{tr("የተመዘገቡ ሪፖርቶች", "Total Reports")}</span>
+              </span>
             </div>
 
             <div className="h-64 w-full">

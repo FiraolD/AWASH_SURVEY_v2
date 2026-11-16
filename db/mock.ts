@@ -1253,6 +1253,32 @@ function createDbInstance(store: MockStore, actor: ActorContext) {
         return { rows: paged };
       }
 
+      // 6a. listTopParts (active parts ordered by usage_count desc)
+      if (qLower.includes("from parts p") && qLower.includes("jsonb_object_agg")) {
+        const limit = Math.min(100, Number(params[0] ?? 24));
+        const activeParts = store.parts
+          .filter((p) => p.isActive === true)
+          .sort(
+            (a, b) =>
+              b.usageCount - a.usageCount ||
+              compareValues(a.createdAt, b.createdAt, true),
+          )
+          .slice(0, limit);
+
+        const rows = activeParts
+          .map((p) => {
+            const trs = store.part_translations.filter((t) => t.partId === p.id);
+            const names = Object.fromEntries(trs.map((t) => [t.lang, t.name]));
+            return {
+              part_id: p.id,
+              names,
+              usage_count: p.usageCount,
+            };
+          })
+          .filter((r) => Object.keys(r.names).length > 0);
+        return { rows };
+      }
+
       // 6. listPartsPaged (rows or count)
       if (qLower.includes("from parts p")) {
         let filtered = [...store.parts];

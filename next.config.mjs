@@ -1,3 +1,11 @@
+const appHost = (() => {
+  try {
+    return process.env.APP_URL ? new URL(process.env.APP_URL).host : null;
+  } catch {
+    return null;
+  }
+})();
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   // ---------------------------------------------------------------
@@ -9,10 +17,20 @@ const nextConfig = {
   compress: true,
 
   // ---------------------------------------------------------------
-  // Experiments (Windows Stability)
+  // Experiments (Windows Stability & Proxy Server Actions)
   // ---------------------------------------------------------------
   experimental: {
-    serverActions: { bodySizeLimit: "4mb" },
+    serverActions: {
+      bodySizeLimit: "4mb",
+      allowedOrigins: [
+        "**.run.app",
+        "**.googleusercontent.com",
+        "localhost:3000",
+        "localhost:3099",
+        "127.0.0.1:3000",
+        ...(appHost ? [appHost] : []),
+      ],
+    },
 
     // Windows: the worker pool used for compilation is unreliable.
     // Compile in the main process instead. Slower, but stable.

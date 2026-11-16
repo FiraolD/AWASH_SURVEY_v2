@@ -9,6 +9,16 @@ import {
   useTransition,
 } from "react";
 import { useRouter } from "next/navigation";
+import {
+  AlertCircle,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Download,
+  GripVertical,
+  Trash2,
+  X,
+} from "lucide-react";
 import type { Messages } from "@/lib/i18n";
 import { unwrap } from "@/lib/action-result";
 import { missingHeaderFields } from "@/lib/zod";
@@ -741,7 +751,10 @@ export function ReportForm({
   ) : headerDirty ? (
     <span className="text-xs text-[color:var(--warn)]">{tr("ያልተቀመጡ ለውጦች", "Unsaved changes")}</span>
   ) : saveState === "saved" ? (
-    <span className="text-xs text-[color:var(--success)]">{messages.form.saved} ✓</span>
+    <span className="inline-flex items-center gap-1 text-xs text-[color:var(--success)]">
+      <Check className="h-3.5 w-3.5" />
+      {messages.form.saved}
+    </span>
   ) : null;
 
   const openFinalize = () => {
@@ -838,54 +851,57 @@ export function ReportForm({
           <button
             type="button"
             onClick={() => setDiscardOpen(true)}
-            className="rounded-md px-2 py-1 text-xs font-medium text-[color:var(--mut)] hover:bg-[color:var(--rep-2)] hover:text-[color:var(--rep)]"
+            className="inline-flex items-center gap-1.5 rounded-[var(--r)] px-2.5 py-1.5 text-xs font-medium text-[color:var(--mut)] hover:bg-[color:var(--rep-2)] hover:text-[color:var(--rep)]"
           >
-            🗑 {tr("ረቂቁን ሰርዝ", "Discard draft")}
+            <Trash2 className="h-3.5 w-3.5" />
+            <span>{tr("ረቂቁን ሰርዝ", "Discard draft")}</span>
           </button>
         </div>
       )}
       {!readonly && (
         <div
           role="tablist"
-          className="sticky top-[57px] z-10 -mx-4 flex gap-1.5 border-b border-[color:var(--line)] bg-[color:var(--bg)]/95 px-4 py-2 backdrop-blur lg:hidden"
+          className="sticky top-16 z-10 -mx-4 border-b border-[color:var(--line)] bg-[color:var(--bg)]/95 px-4 py-2 backdrop-blur lg:hidden"
         >
-          {(
-            [
-              ["details", tr("መረጃ", "Details"), missing.length > 0 ? "!" : ""],
-              ["parts", tr("እቃ ጨምር", "Add parts"), ""],
-              ["list", tr("ዝርዝር", "List"), items.length > 0 ? String(items.length) : ""],
-            ] as const
-          ).map(([k, label, badge]) => (
-            <button
-              key={k}
-              type="button"
-              role="tab"
-              aria-selected={tab === k}
-              onClick={() => setTab(k)}
-              className={
-                "flex flex-1 items-center justify-center gap-1.5 rounded-full px-3 py-2 text-sm font-medium " +
-                (tab === k
-                  ? "bg-[color:var(--acc)] text-white"
-                  : "bg-white text-[color:var(--ink-2)] ring-1 ring-[color:var(--line-2)]")
-              }
-            >
-              {label}
-              {badge && (
-                <span
-                  className={
-                    "min-w-5 rounded-full px-1.5 text-[11px] font-bold " +
-                    (tab === k
-                      ? "bg-white/25 text-white"
-                      : badge === "!"
-                        ? "bg-[color:var(--rep)] text-white"
-                        : "bg-[color:var(--acc-2)] text-[color:var(--acc)]")
-                  }
-                >
-                  {badge}
-                </span>
-              )}
-            </button>
-          ))}
+          <div className="flex gap-1 rounded-[var(--r-lg)] border border-[color:var(--line)] bg-[color:var(--surface-subtle)] p-1">
+            {(
+              [
+                ["details", tr("መረጃ", "Details"), missing.length > 0 ? "!" : ""],
+                ["parts", tr("እቃ ጨምር", "Add parts"), ""],
+                ["list", tr("ዝርዝር", "List"), items.length > 0 ? String(items.length) : ""],
+              ] as const
+            ).map(([k, label, badge]) => (
+              <button
+                key={k}
+                type="button"
+                role="tab"
+                aria-selected={tab === k}
+                onClick={() => setTab(k)}
+                className={
+                  "flex flex-1 items-center justify-center gap-1.5 rounded-[var(--r)] px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors sm:text-sm " +
+                  (tab === k
+                    ? "bg-white text-[color:var(--ink)] shadow-[var(--shadow-xs)]"
+                    : "text-[color:var(--mut)] hover:text-[color:var(--ink)]")
+                }
+              >
+                <span>{label}</span>
+                {badge && (
+                  <span
+                    className={
+                      "inline-flex min-w-5 items-center justify-center rounded-[var(--r-sm)] px-1.5 py-0.5 text-[11px] font-semibold tabular-nums " +
+                      (badge === "!"
+                        ? "bg-[color:var(--rep-2)] text-[color:var(--rep)]"
+                        : tab === k
+                          ? "bg-[color:var(--acc-2)] text-[color:var(--acc)]"
+                          : "bg-white/70 text-[color:var(--ink-2)]")
+                    }
+                  >
+                    {badge}
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
         </div>
       )}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -903,7 +919,7 @@ export function ReportForm({
           >
             <span
               className={
-                "flex h-9 w-9 flex-none items-center justify-center rounded-full text-white " +
+                "flex h-9 w-9 flex-none items-center justify-center rounded-[var(--r)] text-white " +
                 (report.status === "finalized"
                   ? "bg-[color:var(--success)]"
                   : report.status === "void"
@@ -912,14 +928,9 @@ export function ReportForm({
               }
             >
               {report.status === "finalized" ? (
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
-                  <path d="M20 6 9 17l-5-5" />
-                </svg>
+                <Check className="h-5 w-5" strokeWidth={2.5} />
               ) : (
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <circle cx="12" cy="12" r="10" />
-                  <path d="M12 8v4M12 16h.01" />
-                </svg>
+                <AlertCircle className="h-5 w-5" />
               )}
             </span>
             <div className="min-w-0 flex-1">
@@ -1194,10 +1205,11 @@ export function ReportForm({
                 )}
                 <div ref={listRef} className="max-h-[42vh] overflow-auto">
                   {shown.map((h, i) => {
-                    const inl = inList.get(h.id);
+                    const inl = h.id ? inList.get(h.id) : undefined;
+                    const names = h.names ?? {};
                     return (
                       <div
-                        key={h.id}
+                        key={h.id || `hit-${i}`}
                         data-active={i === active}
                         onClick={() => setActive(i)}
                         className={
@@ -1207,9 +1219,9 @@ export function ReportForm({
                       >
                         <div className="min-w-[10rem] flex-1">
                           <div className="flex flex-wrap items-baseline gap-x-1.5 text-sm font-semibold">
-                            <span>{h.names.am || h.names.en}</span>
-                            {h.names.en && h.names.am && (
-                              <span className="text-xs font-normal text-[color:var(--mut)]">/ {h.names.en}</span>
+                            <span>{names.am || names.en || "—"}</span>
+                            {names.en && names.am && (
+                              <span className="text-xs font-normal text-[color:var(--mut)]">/ {names.en}</span>
                             )}
                           </div>
                           {inl && (
@@ -1414,12 +1426,7 @@ export function ReportForm({
               <a href={`/api/reports/${report.id}/pdf`} target="_blank" rel="noreferrer">
                 <Button
                   variant="primary"
-                  icon={
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                      <path d="M7 10l5 5 5-5M12 15V3" />
-                    </svg>
-                  }
+                  icon={<Download className="h-4 w-4" />}
                 >
                   {tr("PDF አውርድ", "Download PDF")}
                 </Button>
@@ -1772,14 +1779,7 @@ function ItemList({
               >
                 {!readonly && (
                   <span className="cursor-grab text-[color:var(--line-2)] opacity-0 transition-opacity group-hover:opacity-100 [@media(hover:none)]:hidden">
-                    <svg width="12" height="16" viewBox="0 0 12 16" fill="currentColor">
-                      <circle cx="3" cy="3" r="1.4" />
-                      <circle cx="9" cy="3" r="1.4" />
-                      <circle cx="3" cy="8" r="1.4" />
-                      <circle cx="9" cy="8" r="1.4" />
-                      <circle cx="3" cy="13" r="1.4" />
-                      <circle cx="9" cy="13" r="1.4" />
-                    </svg>
+                    <GripVertical className="h-4 w-4" />
                   </span>
                 )}
 
@@ -1869,18 +1869,18 @@ function ItemList({
                       aria-label={locale === "am" ? "ወደ ላይ" : "Move up"}
                       disabled={i === 0}
                       onClick={() => onNudge(it.id, -1)}
-                      className="rounded px-2 py-0.5 text-xs text-[color:var(--mut)] hover:bg-[color:var(--bg)] disabled:opacity-30"
+                      className="rounded p-1 text-[color:var(--mut)] hover:bg-[color:var(--bg)] disabled:opacity-30"
                     >
-                      ▲
+                      <ChevronUp className="h-3.5 w-3.5" />
                     </button>
                     <button
                       type="button"
                       aria-label={locale === "am" ? "ወደ ታች" : "Move down"}
                       disabled={i === items.length - 1}
                       onClick={() => onNudge(it.id, 1)}
-                      className="rounded px-2 py-0.5 text-xs text-[color:var(--mut)] hover:bg-[color:var(--bg)] disabled:opacity-30"
+                      className="rounded p-1 text-[color:var(--mut)] hover:bg-[color:var(--bg)] disabled:opacity-30"
                     >
-                      ▼
+                      <ChevronDown className="h-3.5 w-3.5" />
                     </button>
                   </span>
                 )}
@@ -1891,9 +1891,7 @@ function ItemList({
                     title={locale === "am" ? "አስወግድ" : "Remove"}
                     className="rounded-md p-1.5 text-[color:var(--mut)] opacity-0 transition-opacity hover:bg-[color:var(--rep-2)] hover:text-[color:var(--rep)] group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 max-md:p-2.5"
                   >
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <path d="M18 6 6 18M6 6l12 12" />
-                    </svg>
+                    <X className="h-4 w-4" />
                   </button>
                 )}
               </li>
@@ -1948,7 +1946,7 @@ function Steps({ steps }: { steps: { label: string; done: boolean; current: bool
         <li key={i} className="flex items-center gap-2">
           <span
             className={
-              "flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold " +
+              "flex h-6 w-6 items-center justify-center rounded-[var(--r)] text-xs font-bold tabular-nums " +
               (st.done
                 ? "bg-[color:var(--success)] text-white"
                 : st.current
@@ -1956,7 +1954,7 @@ function Steps({ steps }: { steps: { label: string; done: boolean; current: bool
                   : "bg-[color:var(--bg)] text-[color:var(--mut)] ring-1 ring-[color:var(--line-2)]")
             }
           >
-            {st.done ? "✓" : i + 1}
+            {st.done ? <Check className="h-3.5 w-3.5" strokeWidth={2.5} /> : i + 1}
           </span>
           <span className={st.current ? "font-semibold" : "text-[color:var(--mut)]"}>{st.label}</span>
           {i < steps.length - 1 && <span className="mx-1 h-px w-6 bg-[color:var(--line-2)] sm:w-10" />}

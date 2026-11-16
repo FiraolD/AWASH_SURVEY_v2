@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
+import { CheckCircle2, Info, XCircle } from "lucide-react";
 
 type Kind = "success" | "error" | "info";
 type Toast = { id: number; kind: Kind; message: string };
@@ -52,12 +53,16 @@ export function ToastHost() {
   // Wipe toasts on navigation
   useEffect(() => { setItems([]); }, [pathname]);
 
-  const color: Record<Kind, string> = {
-    success: "border-l-[color:var(--success)] bg-white",
-    error:   "border-l-[color:var(--rep)] bg-white",
-    info:    "border-l-[color:var(--fix)] bg-white",
+  const ring: Record<Kind, string> = {
+    success: "border-[color:var(--line)] bg-white",
+    error:   "border-[#fecaca] bg-white",
+    info:    "border-[color:var(--line)] bg-white",
   };
-  const icon: Record<Kind, string> = { success: "✓", error: "✕", info: "i" };
+  const iconMap: Record<Kind, React.ReactNode> = {
+    success: <CheckCircle2 className="h-4 w-4" />,
+    error:   <XCircle className="h-4 w-4" />,
+    info:    <Info className="h-4 w-4" />,
+  };
   const iconBg: Record<Kind, string> = {
     success: "bg-[color:var(--success-2)] text-[color:var(--success)]",
     error:   "bg-[color:var(--rep-2)] text-[color:var(--rep)]",
@@ -73,12 +78,12 @@ export function ToastHost() {
       {items.map((t) => (
         <div
           key={t.id}
-          className={`anim-slide pointer-events-auto flex w-full max-w-sm items-start sm:w-auto gap-3 rounded-[var(--r)] border-l-4 ${color[t.kind]} px-4 py-3 shadow-[var(--shadow-lg)]`}
+          className={`anim-slide pointer-events-auto flex w-full max-w-sm items-center gap-3 rounded-[var(--r-lg)] border ${ring[t.kind]} px-4 py-3 shadow-[var(--shadow-lg)] sm:w-auto`}
         >
-          <span className={`flex h-6 w-6 flex-none items-center justify-center rounded-full text-xs font-bold ${iconBg[t.kind]}`}>
-            {icon[t.kind]}
+          <span className={`flex h-7 w-7 flex-none items-center justify-center rounded-[var(--r)] ${iconBg[t.kind]}`}>
+            {iconMap[t.kind]}
           </span>
-          <span className="text-sm text-ink">{t.message}</span>
+          <span className="text-sm font-medium text-[color:var(--ink)]">{t.message}</span>
         </div>
       ))}
     </div>

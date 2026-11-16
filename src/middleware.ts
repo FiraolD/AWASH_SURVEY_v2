@@ -42,8 +42,9 @@ export default auth((req) => {
   }
 
   if (!isLoggedIn && !isLoginRoute) {
-    // a server action called after the session ended: answer with a code the UI understands (see Toast)
-    if (req.headers.get("next-action")) return new NextResponse("SESSION_EXPIRED", { status: 401 });
+    // Let Server Actions execute and return a structured RSC ActionResult (e.g. SESSION_EXPIRED)
+    // rather than returning a raw non-RSC 401 that triggers fetchServerAction crashes.
+    if (req.headers.get("next-action")) return NextResponse.next();
     const back = pathname === `/${locale}` || pathname === `/${locale}/` ? "" : `?next=${encodeURIComponent(pathname)}`;
     return NextResponse.redirect(new URL(`/${locale}/login${back}`, nextUrl));
   }
