@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useFormStatus } from "react-dom";
+import { Loader2 } from "lucide-react";
 import type { Messages } from "@/lib/i18n";
 
 export function LoginForm({
@@ -94,13 +95,8 @@ export function LoginForm({
                 required
                 autoComplete="username"
                 autoFocus
-<<<<<<< HEAD
                 placeholder={locale === "am" ? "ለምሳሌ firaol.d" : "e.g. firaol.d"}
-                className="w-full rounded-[var(--r)] border border-[color:var(--line-2)] bg-white py-2.5 pl-10 pr-3 text-sm placeholder:text-[color:var(--mut)] focus:border-[color:var(--acc)] focus:outline-none focus:ring-2 focus:ring-[color:var(--acc-ring)] transition-shadow"
-=======
-                placeholder="e.g. admin"
                 className="h-10 w-full rounded-[var(--r)] border border-[color:var(--line-2)] bg-white pl-10 pr-3 text-sm text-[color:var(--ink)] placeholder:text-[color:var(--mut)] focus:border-[color:var(--acc)] focus:outline-none focus:ring-2 focus:ring-[color:var(--acc-ring)] transition-shadow"
->>>>>>> b4942db47b3f8130aee3ded320445916b94947b6
               />
             </div>
           </div>
@@ -132,13 +128,8 @@ export function LoginForm({
               <button
                 type="button"
                 onClick={() => setShowPassword((s) => !s)}
-<<<<<<< HEAD
                 aria-label={showPassword ? (locale === "am" ? "የይለፍ ቃል ደብቅ" : "Hide password") : (locale === "am" ? "የይለፍ ቃል አሳይ" : "Show password")}
-                className="absolute inset-y-0 right-0 flex items-center pr-3 text-[color:var(--mut)] hover:text-ink transition-colors"
-=======
-                aria-label={showPassword ? "Hide password" : "Show password"}
                 className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-[color:var(--mut)] hover:text-[color:var(--ink)] transition-colors"
->>>>>>> b4942db47b3f8130aee3ded320445916b94947b6
               >
                 {showPassword ? (
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -157,16 +148,12 @@ export function LoginForm({
             </div>
           </div>
 
-<<<<<<< HEAD
-          <SubmitButton label={messages.login.submit} pendingLabel={locale === "am" ? "በመግባት ላይ…" : "Signing in…"} />
-=======
           <div className="pt-1">
             <SubmitButton
               label={messages.login.submit}
               loadingLabel={locale === "am" ? "በመግባት ላይ…" : "Signing in…"}
             />
           </div>
->>>>>>> b4942db47b3f8130aee3ded320445916b94947b6
         </form>
 
         <div className="mt-6 flex items-center justify-center gap-2 text-sm">
@@ -209,9 +196,6 @@ export function LoginForm({
   );
 }
 
-<<<<<<< HEAD
-function SubmitButton({ label, pendingLabel }: { label: string; pendingLabel: string }) {
-=======
 function SubmitButton({
   label,
   loadingLabel,
@@ -219,7 +203,6 @@ function SubmitButton({
   label: string;
   loadingLabel: string;
 }) {
->>>>>>> b4942db47b3f8130aee3ded320445916b94947b6
   const { pending } = useFormStatus();
   return (
     <button
@@ -229,16 +212,8 @@ function SubmitButton({
     >
       {pending ? (
         <>
-<<<<<<< HEAD
-          <svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none">
-            <circle cx="12" cy="12" r="10" stroke="currentColor" strokeOpacity=".25" strokeWidth="3" />
-            <path d="M22 12a10 10 0 0 0-10-10" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
-          </svg>
-          <span>{pendingLabel}</span>
-=======
           <Loader2 className="h-4 w-4 animate-spin" />
           <span>{loadingLabel}</span>
->>>>>>> b4942db47b3f8130aee3ded320445916b94947b6
         </>
       ) : (
         <>

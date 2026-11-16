@@ -3,15 +3,17 @@ import { z } from "zod";
 export const LOCALES = ["en", "am", "om"] as const;
 export type Locale = (typeof LOCALES)[number];
 
-export function isLocale(value: string): value is Locale {
-  return (LOCALES as readonly string[]).includes(value);
+export function isLocale(v: string): v is Locale {
+  return (LOCALES as readonly string[]).includes(v);
 }
 
 export const reportHeaderSchema = z.object({
   coverage: z.enum(["comprehensive", "third_party"], {
     errorMap: () => ({ message: "Required" }),
   }),
-  reportDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Required"),
+  reportDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Required"),
   branchId: z.coerce.number().int().positive("Required"),
   vehicleType: z.string().trim().min(1, "Required").max(120),
   plateNo: z.string().trim().min(1, "Required").max(32),
@@ -29,8 +31,8 @@ export const reportHeaderSchema = z.object({
 });
 export type ReportHeader = z.infer<typeof reportHeaderSchema>;
 
-const emptyToNull = (value: unknown) =>
-  typeof value === "string" && value.trim() === "" ? null : value ?? null;
+const emptyToNull = (v: unknown) =>
+  typeof v === "string" && v.trim() === "" ? null : v ?? null;
 
 export const draftHeaderSchema = z.object({
   coverage: z.preprocess(
@@ -43,10 +45,7 @@ export const draftHeaderSchema = z.object({
     .optional()
     .or(z.literal("")),
   branchId: z.preprocess(
-    (value) =>
-      value === "" || value === null || value === undefined
-        ? undefined
-        : value,
+    (v) => (v === "" || v === null || v === undefined ? undefined : v),
     z.coerce.number().int().positive("Required").optional(),
   ),
   vehicleType: z.preprocess(
@@ -58,14 +57,10 @@ export const draftHeaderSchema = z.object({
     z.string().trim().max(32).nullable().optional(),
   ),
   manufactureYear: z.preprocess(
-    (value) =>
-      value === "" ||
-      value === 0 ||
-      value === null ||
-      value === undefined ||
-      Number.isNaN(value)
+    (v) =>
+      v === "" || v === 0 || v === null || v === undefined || Number.isNaN(v)
         ? null
-        : value,
+        : v,
     z.coerce
       .number({ invalid_type_error: "Must be a number" })
       .int("Must be a whole number")
@@ -142,14 +137,12 @@ export function missingHeaderFields(
   if (input.coverage !== "comprehensive" && input.coverage !== "third_party") {
     missing.push("coverage");
   }
-
   if (
     typeof input.reportDate !== "string" ||
     !/^\d{4}-\d{2}-\d{2}$/.test(input.reportDate.trim())
   ) {
     missing.push("reportDate");
   }
-
   const branchNum = Number(input.branchId);
   if (
     input.branchId === "" ||
@@ -159,37 +152,25 @@ export function missingHeaderFields(
   ) {
     missing.push("branchId");
   }
-
-  if (
-    typeof input.vehicleType !== "string" ||
-    input.vehicleType.trim().length === 0
-  ) {
+  if (typeof input.vehicleType !== "string" || input.vehicleType.trim().length === 0) {
     missing.push("vehicleType");
   }
-
   if (typeof input.plateNo !== "string" || input.plateNo.trim().length === 0) {
     missing.push("plateNo");
   }
-
-  const yearRaw = input.manufactureYear;
-  const yearNum = Number(yearRaw);
+  const yearNum = Number(input.manufactureYear);
   if (
-    yearRaw === "" ||
-    yearRaw == null ||
+    input.manufactureYear === "" ||
+    input.manufactureYear == null ||
     !Number.isInteger(yearNum) ||
     yearNum < 1950 ||
     yearNum > 2100
   ) {
     missing.push("manufactureYear");
   }
-
-  if (
-    typeof input.chassisNo !== "string" ||
-    input.chassisNo.trim().length === 0
-  ) {
+  if (typeof input.chassisNo !== "string" || input.chassisNo.trim().length === 0) {
     missing.push("chassisNo");
   }
-
   if (typeof input.model !== "string" || input.model.trim().length === 0) {
     missing.push("model");
   }
@@ -212,16 +193,12 @@ export const newItemSchema = z
     condition: itemConditionSchema.nullable().optional(),
     origin: itemOriginSchema.nullable().optional(),
   })
-  .refine((data) => data.action !== "replace" || data.condition != null, {
-    message: "Condition is required for replacement parts",
-    path: ["condition"],
-  })
   .refine(
-    (data) =>
-      data.action !== "repair" || (!data.condition && !data.origin),
-    {
-      message: "Repair items cannot carry condition or origin",
-      path: ["condition"],
-    },
+    (d) => d.action !== "replace" || d.condition != null,
+    { message: "Condition is required for replacement parts", path: ["condition"] },
+  )
+  .refine(
+    (d) => d.action !== "repair" || (!d.condition && !d.origin),
+    { message: "Repair items cannot carry condition or origin", path: ["condition"] },
   );
 export type NewItem = z.infer<typeof newItemSchema>;

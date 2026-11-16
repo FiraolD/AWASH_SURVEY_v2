@@ -1,6 +1,9 @@
 import type { NextAuthConfig } from "next-auth";
+import { env } from "@/lib/env";
 
 export const authConfig = {
+  secret: env.AUTH_SECRET,
+  trustHost: true,
   pages: {
     signIn: "/am/login",
   },

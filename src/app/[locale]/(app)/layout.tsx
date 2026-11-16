@@ -77,14 +77,15 @@ export default async function AppLayout({
 
             <div className="hidden items-center gap-2.5 rounded-full border border-[color:var(--line)] bg-[color:var(--bg)] py-1 pl-1 pr-3 sm:flex">
               <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[color:var(--acc)] text-xs font-semibold text-white">
-                {user.name
+                {(user.name ?? user.email ?? "U")
                   .split(" ")
+                  .filter(Boolean)
                   .map((p) => p[0])
                   .slice(0, 2)
                   .join("")
-                  .toUpperCase()}
+                  .toUpperCase() || "U"}
               </span>
-              <span className="text-sm font-medium">{user.name}</span>
+              <span className="text-sm font-medium">{user.name ?? user.email ?? "User"}</span>
               <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[color:var(--acc)] ring-1 ring-[color:var(--line-2)]">
                 {user.role}
               </span>

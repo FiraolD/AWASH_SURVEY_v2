@@ -3,7 +3,6 @@ import { auth } from "./auth";
 import { eq } from "drizzle-orm";
 import { db } from "~db/index";
 import { users } from "~db/schema";
-import { isConsoleAuthed } from "./console-auth";
 
 export type Role = "admin" | "supervisor" | "surveyor";
 
@@ -58,15 +57,6 @@ export async function requireUser() {
   const live = await getActiveSession();
 
   if (!live) {
-    // The /console page has its own password and a SIGNED cookie (see console-auth.ts).
-    if (await isConsoleAuthed()) {
-      return {
-        id: "00000000-0000-0000-0000-000000000000",
-        email: "console@system.local",
-        role: "admin",
-        name: "Console Admin",
-      } as any;
-    }
     throw new Error("UNAUTHORIZED");
   }
 

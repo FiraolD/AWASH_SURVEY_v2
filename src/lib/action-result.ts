@@ -5,7 +5,7 @@ export class UserError extends Error {
   }
 }
 
-export type ActionResult<T> =
+export type ActionResult<T = void> =
   | { ok: true; data: T }
   | { ok: false; error: string };
 
