@@ -1,34 +1,7 @@
-<<<<<<< HEAD
-import { requireCapability } from "@/server/permissions";
-import { listUnmatchedCustomParts } from "@/server/queries/parts";
-import { CustomPartsTable } from "@/components/CustomPartsTable";
-
-export default async function CustomParts({ params }: { params: Promise<{ locale: string }> }) {
-  const { locale } = await params;
-  await requireCapability("parts.edit");
-  const rows = await listUnmatchedCustomParts();
-  const tr = (am: string, en: string) => (locale === "am" ? am : en);
-
-  return (
-    <section className="space-y-5">
-      <header>
-        <h1 className="text-2xl font-semibold tracking-tight">{tr("በእጅ የተጻፉ እቃዎች", "Manually typed parts")}</h1>
-        <p className="text-sm text-[color:var(--mut)]">
-          {tr(
-            "ሰርቬየሮች በዝርዝሩ ውስጥ ያላገኟቸው እና በእጃቸው የጻፏቸው እቃዎች። ሁለቱንም ስሞች አስተካክለው ወደ ዝርዝሩ ይጨምሩ።",
-            "Parts surveyors could not find in the catalogue and typed by hand. Check both names, then add them so everyone can find them next time.",
-          )}
-        </p>
-      </header>
-      <CustomPartsTable
-        locale={locale}
-        rows={rows.map((r) => ({ en: r.en ?? "", am: r.am ?? "", timesUsed: r.timesUsed, lastUsed: r.lastUsed }))}
-      />
-=======
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { isLocale, type Locale } from "@/lib/i18n";
-import { requireRole } from "@/server/permissions";
+import { requireCapability } from "@/server/permissions";
 import { listUnmatchedCustomParts } from "@/server/queries/parts";
 import { CustomPartsTable } from "@/components/CustomPartsTable";
 
@@ -38,7 +11,7 @@ export default async function CustomParts({
   params: Promise<{ locale: string }>;
 }) {
   const { locale } = await params;
-  await requireRole("admin");
+  await requireCapability("parts.edit");
 
   const currentLocale: Locale = isLocale(locale) ? locale : "am";
   const tr = (am: string, en: string) => (currentLocale === "am" ? am : en);
@@ -69,7 +42,6 @@ export default async function CustomParts({
       </header>
 
       <CustomPartsTable rows={rows} locale={currentLocale} />
->>>>>>> fc59006e169cab5f3045cc0925af9670426a96d2
     </section>
   );
 }

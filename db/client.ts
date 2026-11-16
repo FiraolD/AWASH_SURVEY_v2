@@ -40,7 +40,11 @@ const CONN_ERROR_CODES = new Set([
   "ENETUNREACH",
   "ENOENT",
   "EAI_AGAIN",
+  "EPIPE",
   "57P03",
+  "57P01",
+  "08001",
+  "08006",
 ]);
 
 function isDbConnectionError(err: unknown): boolean {
@@ -62,11 +66,26 @@ function isDbConnectionError(err: unknown): boolean {
   );
 }
 
+function getConnectionErrorCode(err: unknown): string {
+  if (!err || typeof err !== "object") return "unreachable";
+  const anyErr = err as {
+    code?: string;
+    cause?: unknown;
+    errors?: unknown[];
+  };
+  if (anyErr.code) return anyErr.code;
+  if (anyErr.cause) return getConnectionErrorCode(anyErr.cause);
+  if (Array.isArray(anyErr.errors) && anyErr.errors.length > 0) {
+    return getConnectionErrorCode(anyErr.errors[0]);
+  }
+  return "unreachable";
+}
+
 function activateMockFallback(reason?: unknown) {
   if (!globalForDb.useMock) {
-    const detail = reason instanceof Error ? reason.message : String(reason ?? "");
-    console.warn(
-      `[AI Studio] PostgreSQL unreachable${detail ? ` (${detail})` : ""} — falling back to in-memory mock database.`,
+    const code = getConnectionErrorCode(reason);
+    console.info(
+      `[db] PostgreSQL unavailable (${code}) — using in-memory mock database.`,
     );
     globalForDb.useMock = true;
   }
@@ -190,8 +209,8 @@ let db: NodePgDatabase<typeof schema>;
 
 if (!url) {
   if (!globalForDb.useMock) {
-    console.warn(
-      "[AI Studio] DATABASE_URL not set — using in-memory mock database (data resets on restart).",
+    console.info(
+      "[db] DATABASE_URL not set — using in-memory mock database (data resets on restart).",
     );
   }
   globalForDb.useMock = true;

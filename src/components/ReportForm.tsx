@@ -37,8 +37,11 @@ import {
   saveReportHeader,
   finalizeReport,
   reopenReport,
+<<<<<<< HEAD
   deleteDraftReport,
   voidReport,
+=======
+>>>>>>> b4942db47b3f8130aee3ded320445916b94947b6
 } from "@/server/actions/reports";
 
 type PartHit = { id: string; names: Record<string, string>; usageCount: number };
@@ -109,6 +112,7 @@ export function ReportForm({
   const [hits, setHits] = useState<PartHit[]>([]);
   const [active, setActive] = useState(0);
   const [custom, setCustom] = useState({ en: "", am: "" });
+<<<<<<< HEAD
   const [topHits, setTopHits] = useState<PartHit[]>([]);
   const [searching, setSearching] = useState(false);
   const [askDetails, setAskDetails] = useState(false);
@@ -136,6 +140,8 @@ export function ReportForm({
   const [tab, setTab] = useState<"details" | "parts" | "list">(() => (readonly ? "list" : headerOpen ? "details" : "parts"));
   const hideUnless = (t: "details" | "parts" | "list") => (!readonly && tab !== t ? "max-lg:hidden" : "");
   const [finalizing, setFinalizing] = useState(false);
+=======
+>>>>>>> b4942db47b3f8130aee3ded320445916b94947b6
 
   // Live search (a newer request aborts the previous one)
   useEffect(() => {
@@ -752,6 +758,7 @@ export function ReportForm({
     setFinalizeOpen(true);
   };
 
+<<<<<<< HEAD
   const fixDetails = () => {
     setFinalizeOpen(false);
     setHeaderOpen(true);
@@ -794,6 +801,21 @@ export function ReportForm({
     { label: tr("ማጠናቀቅ", "Finalize"), done: false, current: missing.length === 0 && items.length > 0 },
   ];
 
+=======
+  const doFinalize = () => {
+    start(async () => {
+      try {
+        await finalizeReport(report.id);
+        toast.success(tr("ሪፖርቱ ተጠናቅቋል", "Report finalized"));
+        router.push(`/${locale}/reports/${report.id}/preview`);
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Could not finalize");
+      }
+    });
+  };
+
+
+>>>>>>> b4942db47b3f8130aee3ded320445916b94947b6
   const openReopenDialog = () => setConfirmReopen(true);
 
   const doVoid = async () => {
@@ -832,6 +854,7 @@ export function ReportForm({
   };
 
   return (
+<<<<<<< HEAD
     <div className={"space-y-4 " + (readonly ? "" : "pb-20 lg:pb-0")}>
       {!readonly && (
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -891,6 +914,11 @@ export function ReportForm({
       )}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <section className="space-y-4 max-lg:contents max-lg:space-y-0">
+=======
+    <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-12">
+      {/* Left column: Header form & part lookup */}
+      <section className="space-y-6 xl:col-span-5">
+>>>>>>> b4942db47b3f8130aee3ded320445916b94947b6
         {readonly && (
           <div
             className={
@@ -1513,6 +1541,7 @@ export function ReportForm({
           `Report ${report.reportNo ?? ""} will return to "draft" and every field becomes editable again. The report number is preserved. This action is recorded in the audit log.`,
         )}
       />
+<<<<<<< HEAD
 
       {!readonly && (
         <div
@@ -1653,6 +1682,8 @@ export function ReportForm({
         </div>
       </Modal>
       </div>
+=======
+>>>>>>> b4942db47b3f8130aee3ded320445916b94947b6
     </div>
   );
 }

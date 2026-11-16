@@ -228,6 +228,106 @@ function createInitialStore(): MockStore {
       createdAt: now,
       updatedAt: now,
     },
+    {
+      id: "10000000-0000-4000-8000-000000000002",
+      reportNo: `BL-${year}-0002`,
+      claimRef: "CLM-2026-0188",
+      status: "finalized",
+      branchId: 2,
+      surveyorId: adminId,
+      coverage: "comprehensive",
+      reportDate: today,
+      vehicleType: "Pickup Truck",
+      plateNo: "AA-3-C45812",
+      manufactureYear: 2022,
+      engineNo: "1GD-741258",
+      chassisNo: "AHTBA3CD901234567",
+      model: "Toyota Hilux",
+      printLang: "am",
+      remarks: null,
+      revisionOf: null,
+      revisionNo: 0,
+      finalizedAt: now,
+      finalizedBy: adminId,
+      voidReason: null,
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      id: "10000000-0000-4000-8000-000000000003",
+      reportNo: `MK-${year}-0003`,
+      claimRef: "CLM-2026-0205",
+      status: "finalized",
+      branchId: 3,
+      surveyorId: adminId,
+      coverage: "third_party",
+      reportDate: today,
+      vehicleType: "Sedan",
+      plateNo: "AA-2-A98765",
+      manufactureYear: 2020,
+      engineNo: "G4FA-391204",
+      chassisNo: "KMHCT41EB12345678",
+      model: "Hyundai Elantra",
+      printLang: "am",
+      remarks: null,
+      revisionOf: null,
+      revisionNo: 0,
+      finalizedAt: now,
+      finalizedBy: adminId,
+      voidReason: null,
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      id: "10000000-0000-4000-8000-000000000004",
+      reportNo: `HQ-${year}-0004`,
+      claimRef: "CLM-2026-0211",
+      status: "draft",
+      branchId: 1,
+      surveyorId: adminId,
+      coverage: "comprehensive",
+      reportDate: today,
+      vehicleType: "SUV",
+      plateNo: "ET-2-D65432",
+      manufactureYear: 2023,
+      engineNo: "V6-981240",
+      chassisNo: "SALWR2V4512345678",
+      model: "Land Cruiser Prado",
+      printLang: "am",
+      remarks: null,
+      revisionOf: null,
+      revisionNo: 0,
+      finalizedAt: null,
+      finalizedBy: null,
+      voidReason: null,
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      id: "10000000-0000-4000-8000-000000000005",
+      reportNo: `AD-${year}-0005`,
+      claimRef: "CLM-2026-0240",
+      status: "finalized",
+      branchId: 4,
+      surveyorId: adminId,
+      coverage: "comprehensive",
+      reportDate: today,
+      vehicleType: "Minibus",
+      plateNo: "AA-1-M11223",
+      manufactureYear: 2019,
+      engineNo: "5L-5544332",
+      chassisNo: "JT111JA1009876543",
+      model: "Toyota HiAce",
+      printLang: "am",
+      remarks: null,
+      revisionOf: null,
+      revisionNo: 0,
+      finalizedAt: now,
+      finalizedBy: adminId,
+      voidReason: null,
+      createdAt: now,
+      updatedAt: now,
+    },
   ];
 
   const report_items: Row[] = [
@@ -1057,6 +1157,40 @@ function createDbInstance(store: MockStore, actor: ActorContext) {
           }
         }
         return { rows: Array.from(grouped.values()).slice(0, 500) };
+      }
+
+      // 5a. getBranchReportsCountThisMonth (aggregate)
+      if (qLower.includes("group by b.id, b.code, b.names")) {
+        const fromDate = String(params[0] ?? "");
+        const toDate = String(params[1] ?? "");
+        const counts = new Map<number, { draft: number; finalized: number; void: number }>();
+        for (const b of store.branches) {
+          counts.set(b.id, { draft: 0, finalized: 0, void: 0 });
+        }
+        for (const r of store.survey_reports) {
+          const rDate = String(r.reportDate ?? "");
+          if (fromDate && rDate < fromDate) continue;
+          if (toDate && rDate > toDate) continue;
+          const entry = counts.get(r.branchId) ?? { draft: 0, finalized: 0, void: 0 };
+          if (r.status === "finalized") entry.finalized++;
+          else if (r.status === "draft") entry.draft++;
+          else if (r.status === "void") entry.void++;
+          counts.set(r.branchId, entry);
+        }
+        const rows = store.branches.map((b) => {
+          const c = counts.get(b.id) ?? { draft: 0, finalized: 0, void: 0 };
+          const total = c.draft + c.finalized + c.void;
+          return {
+            branch_id: b.id,
+            branch_code: b.code,
+            branch_names: b.names,
+            total_reports: total,
+            draft_count: c.draft,
+            finalized_count: c.finalized,
+            void_count: c.void,
+          };
+        }).sort((a, b) => b.total_reports - a.total_reports || a.branch_code.localeCompare(b.branch_code));
+        return { rows };
       }
 
       // 5. listReportsPaged (rows or count)

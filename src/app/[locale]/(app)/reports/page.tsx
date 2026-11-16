@@ -9,13 +9,17 @@ import {
   Printer,
 } from "lucide-react";
 import { getMessages, isLocale, type Locale } from "@/lib/i18n";
-import { listReportsPaged } from "@/server/queries/reports";
+import {
+  listReportsPaged,
+  getMonthlyBranchReportStats,
+} from "@/server/queries/reports";
 import { listBranches } from "@/server/queries/branches";
 import { auth } from "@/server/auth";
 import { Button } from "@/components/ui/Button";
 import { Pagination } from "@/components/ui/Pagination";
 import { StatusTag, type StatusTone } from "@/components/ui/StatusTag";
 import { ReportsFilterBar } from "@/components/ReportsFilterBar";
+import { BranchReportsChart } from "@/components/BranchReportsChart";
 
 export default async function ReportsPage({
   params,
@@ -35,6 +39,9 @@ export default async function ReportsPage({
 
   const role = session?.user?.role;
   const showSurveyor = role === "admin" || role === "supervisor";
+  const canSeeStats = role === "admin" || role === "supervisor";
+
+  const monthlyStats = canSeeStats ? await getMonthlyBranchReportStats() : null;
 
   const pageSize = sp.size ? Number(sp.size) : 10;
 
@@ -107,6 +114,10 @@ export default async function ReportsPage({
           </Button>
         </Link>
       </header>
+
+      {canSeeStats && monthlyStats && (
+        <BranchReportsChart data={monthlyStats} locale={currentLocale} />
+      )}
 
       <ReportsFilterBar branches={branches} messages={messages} />
 

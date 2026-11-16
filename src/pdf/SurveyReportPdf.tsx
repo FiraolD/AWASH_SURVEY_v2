@@ -364,6 +364,7 @@ export function SurveyReportPdf({
                     <Box checked={isThird} />
                   </View>
                 </View>
+<<<<<<< HEAD
                 {/* FIX: Corrected typos in labels */}
                 <Field label="የተሽከርካሪ ዓይነት" value={report.vehicleType} />
                 <Field label="የሠሌዳ ቁጥር" value={report.plateNo} />
@@ -379,6 +380,15 @@ export function SurveyReportPdf({
                 <Field label="የሞተር ቁጥር" value={report.engineNo} />
                 <Field label="የሻንሲ ቁጥር" value={report.chassisNo} />
                 <Field label="ሞዴል" value={report.model} />
+=======
+                <View style={S.col}>
+                  <Field label="ቀን" value={report.reportDate} />
+                  <Field label="ቅርንጫፍ" value={branchName || String(report.branchId)} />
+                  <Field label="የሞተር ቁጥር" value={report.engineNo} />
+                  <Field label="የሻንሲ ቁጥር" value={report.chassisNo} />
+                  <Field label="ሞዴል" value={report.model} />
+                </View>
+>>>>>>> b4942db47b3f8130aee3ded320445916b94947b6
               </View>
             </View>
 
@@ -405,6 +415,7 @@ export function SurveyReportPdf({
                     <View style={S.tdNo}>
                       <Text>{a ? i + 1 : ""}</Text>
                     </View>
+<<<<<<< HEAD
                     <View style={S.tdPartBordered}>
                       {a && (
                         <>
@@ -439,6 +450,18 @@ export function SurveyReportPdf({
                   </View>
                 );
               })}
+=======
+                  );
+                })}
+              </View>
+
+              {/* Stamp attached to the bottom of the table */}
+              {isFinalized && STAMP_DATA_URL && (
+                <View style={S.stampWrap}>
+                  <Image src={STAMP_DATA_URL} style={S.stampImage} />
+                </View>
+              )}
+>>>>>>> b4942db47b3f8130aee3ded320445916b94947b6
             </View>
 
             {isLast && (

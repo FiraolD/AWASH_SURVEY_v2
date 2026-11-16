@@ -1,10 +1,5 @@
 "use client";
 
-<<<<<<< HEAD
-import { unwrap } from "@/lib/action-result";
-import { formatDateTime } from "@/lib/format";
-=======
->>>>>>> fc59006e169cab5f3045cc0925af9670426a96d2
 import { useEffect, useState, useTransition } from "react";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import {
@@ -201,86 +196,10 @@ export function AdminUsersTable({
         </div>
       </div>
 
-<<<<<<< HEAD
-      {/* Table */}
-      {/* Phones: cards */}
-      <div className="space-y-3 md:hidden">
-        {rows.length === 0 && (
-          <div className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white px-4 py-10 text-center text-[color:var(--mut)]">
-            {tr("ምንም ተጠቃሚ አልተገኘም", "No users match these filters")}
-          </div>
-        )}
-        {rows.map((r) => {
-          const isMe = r.id === currentUserId;
-          return (
-            <div
-              key={r.id}
-              className={"rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white p-4 shadow-[var(--shadow-sm)] " + (r.isActive ? "" : "opacity-60")}
-            >
-              <div className="flex items-start gap-3">
-                <span className="flex h-10 w-10 flex-none items-center justify-center rounded-full bg-[color:var(--acc)] text-sm font-semibold text-white">
-                  {r.fullName.split(" ").map((p) => p[0]).slice(0, 2).join("").toUpperCase()}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-medium">{r.fullName}</span>
-                    {isMe && <span className="rounded-full bg-[color:var(--bg)] px-1.5 py-0.5 text-[10px] text-[color:var(--mut)]">{tr("እርስዎ", "you")}</span>}
-                    {roleBadge(r.role)}
-                  </div>
-                  <div className="font-mono text-xs text-[color:var(--ink-2)]">{r.username}</div>
-                  <div className="truncate font-mono text-xs text-[color:var(--mut)]">{r.email}</div>
-                  {r.phone && <div className="text-xs text-[color:var(--mut)]">{r.phone}</div>}
-                  <div className="mt-1 text-xs text-[color:var(--mut)]">
-                    {r.branchNames ? (locale === "am" ? r.branchNames.am ?? r.branchNames.en : r.branchNames.en ?? r.branchCode) : "—"}
-                    {" · "}
-                    {r.lastLoginAt ? formatDateTime(r.lastLoginAt) : tr("አልገባም", "Never")}
-                  </div>
-                </div>
-              </div>
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                <span className={"inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium " + (r.isActive ? "bg-[color:var(--success-2)] text-[color:var(--success)]" : "bg-[color:var(--bg)] text-[color:var(--mut)]")}>
-                  <span className={"h-1.5 w-1.5 rounded-full " + (r.isActive ? "bg-[color:var(--success)]" : "bg-[color:var(--mut)]")} />
-                  {r.isActive ? tr("ንቁ", "Active") : tr("ተሰናብቷል", "Inactive")}
-                </span>
-                <div className="flex items-center gap-1">
-                  <Button variant="secondary" size="sm" onClick={() => setEditing(r)}>{tr("አርትዕ", "Edit")}</Button>
-                  <Button variant="secondary" size="sm" onClick={() => setResetting(r)}>{tr("የይለፍ ቃል", "Password")}</Button>
-                  <Button variant={r.isActive ? "outline-danger" : "secondary"} size="sm" disabled={isMe && r.isActive} onClick={() => toggleActive(r)}>
-                    {r.isActive ? tr("አቁም", "Deactivate") : tr("አንቃ", "Activate")}
-                  </Button>
-                </div>
-              </div>
-            </div>
-          );
-        })}
-        <div className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white">
-          <Pagination page={page} pageSize={pageSize} total={total} />
-        </div>
-      </div>
-
-      {/* Tablets and desktops: table */}
-      <div className="hidden overflow-x-auto md:block rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white shadow-[var(--shadow-sm)]">
-        <table className="w-full text-sm">
-          <thead className="bg-[color:var(--bg)] text-left text-xs uppercase tracking-wide text-[color:var(--mut)]">
-            <tr>
-              <th className="px-4 py-3">{tr("ስም", "Name")}</th>
-              <th className="px-4 py-3">{tr("የተጠቃሚ ስም", "Username")}</th>
-              <th className="px-4 py-3">{tr("ኢሜይል", "Email")}</th>
-              <th className="hidden px-4 py-3 md:table-cell">{tr("ሚና", "Role")}</th>
-              <th className="hidden px-4 py-3 lg:table-cell">{tr("ቅርንጫፍ", "Branch")}</th>
-              <th className="hidden px-4 py-3 xl:table-cell">{tr("የመጨረሻ መግቢያ", "Last login")}</th>    
-              <th className="px-4 py-3">{tr("ሁኔታ", "Status")}</th>
-              <th className="w-32 px-4 py-3"></th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.length === 0 && (
-=======
       <div className="overflow-hidden rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white shadow-[var(--shadow-xs)]">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="border-b border-[color:var(--line)] bg-[color:var(--bg)] text-left text-[11px] font-semibold uppercase tracking-wider text-[color:var(--mut)]">
->>>>>>> fc59006e169cab5f3045cc0925af9670426a96d2
               <tr>
                 <th className="px-4 py-3 whitespace-nowrap">{tr("ስም", "Name")}</th>
                 <th className="px-4 py-3 whitespace-nowrap">{tr("የተጠቃሚ ስም", "Username")}</th>
@@ -306,51 +225,9 @@ export function AdminUsersTable({
                       <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-[color:var(--line)] bg-[color:var(--surface-subtle)] text-[color:var(--mut)]">
                         <UsersIcon className="h-5 w-5" />
                       </div>
-<<<<<<< HEAD
-                    </div>
-                  </td>
-                  <td className="px-4 py-3">
-                    {/* <-- ADDED: Display username --> */}
-                    <span className="font-mono text-xs font-medium">{r.username}</span>
-                  </td>
-                  <td className="px-4 py-3">
-                    <span className="font-mono text-xs">{r.email}</span>
-                  </td>
-                  <td className="hidden px-4 py-3 md:table-cell">
-                    {roleBadge(r.role)}
-                  </td>
-                  <td className="hidden px-4 py-3 text-xs lg:table-cell">
-                    {r.branchNames ? (locale === "am" ? r.branchNames.am ?? r.branchNames.en : r.branchNames.en ?? r.branchCode) : "—"}
-                  </td>
-                  <td className="hidden px-4 py-3 text-xs tabular-nums text-[color:var(--mut)] xl:table-cell">
-                    {r.lastLoginAt ? formatDateTime(r.lastLoginAt) : tr("አልገባም", "Never")}
-                  </td>
-                  <td className="px-4 py-3">
-                    <span className={"inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium " + (r.isActive ? "bg-[color:var(--success-2)] text-[color:var(--success)]" : "bg-[color:var(--bg)] text-[color:var(--mut)]")}>
-                      <span className={"h-1.5 w-1.5 rounded-full " + (r.isActive ? "bg-[color:var(--success)]" : "bg-[color:var(--mut)]")} />
-                      {r.isActive ? tr("ንቁ", "Active") : tr("ተሰናብቷል", "Inactive")}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex items-center justify-end gap-1">
-                      <Button variant="icon" size="xs" title={tr("አርትዕ", "Edit")} onClick={() => setEditing(r)}>
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 20h9M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>
-                      </Button>
-                      <Button variant="icon" size="xs" title={tr("የይለፍ ቃል ቀይር", "Reset password")} onClick={() => setResetting(r)}>
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="11" width="18" height="11" rx="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg>
-                      </Button>
-                      <Button variant="icon" size="xs" title={r.isActive ? tr("አቁም", "Deactivate") : tr("አንቃ", "Activate")} disabled={isMe && r.isActive} onClick={() => toggleActive(r)}>
-                        {r.isActive ? (
-                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18.36 6.64A9 9 0 1 1 5.64 6.64M12 2v10" /></svg>
-                        ) : (
-                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M5 12h14M12 5v14" /></svg>
-                        )}
-                      </Button>
-=======
                       <p className="text-sm font-medium text-[color:var(--ink)]">
                         {tr("ምንም ተጠቃሚ አልተገኘም", "No users match these filters")}
                       </p>
->>>>>>> fc59006e169cab5f3045cc0925af9670426a96d2
                     </div>
                   </td>
                 </tr>
