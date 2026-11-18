@@ -1164,11 +1164,11 @@ function createDbInstance(store: MockStore, actor: ActorContext) {
         const fromDate = String(params[0] ?? "");
         const toDate = String(params[1] ?? "");
         const counts = new Map<number, { draft: number; finalized: number; void: number }>();
-        for (const b of store.branches) {
-          counts.set(b.id, { draft: 0, finalized: 0, void: 0 });
-        }
         for (const r of store.survey_reports) {
-          const rDate = String(r.reportDate ?? "");
+          const rDate =
+            r.reportDate instanceof Date
+              ? r.reportDate.toISOString().slice(0, 10)
+              : String(r.reportDate ?? "").slice(0, 10);
           if (fromDate && rDate < fromDate) continue;
           if (toDate && rDate > toDate) continue;
           const entry = counts.get(r.branchId) ?? { draft: 0, finalized: 0, void: 0 };
@@ -1177,19 +1177,22 @@ function createDbInstance(store: MockStore, actor: ActorContext) {
           else if (r.status === "void") entry.void++;
           counts.set(r.branchId, entry);
         }
-        const rows = store.branches.map((b) => {
-          const c = counts.get(b.id) ?? { draft: 0, finalized: 0, void: 0 };
-          const total = c.draft + c.finalized + c.void;
-          return {
-            branch_id: b.id,
-            branch_code: b.code,
-            branch_names: b.names,
-            total_reports: total,
-            draft_count: c.draft,
-            finalized_count: c.finalized,
-            void_count: c.void,
-          };
-        }).sort((a, b) => b.total_reports - a.total_reports || a.branch_code.localeCompare(b.branch_code));
+        const rows = store.branches
+          .filter((b) => b.isActive || (counts.get(b.id)?.draft ?? 0) + (counts.get(b.id)?.finalized ?? 0) + (counts.get(b.id)?.void ?? 0) > 0)
+          .map((b) => {
+            const c = counts.get(b.id) ?? { draft: 0, finalized: 0, void: 0 };
+            const total = c.draft + c.finalized + c.void;
+            return {
+              branch_id: b.id,
+              branch_code: b.code,
+              branch_names: b.names,
+              total_reports: total,
+              draft_count: c.draft,
+              finalized_count: c.finalized,
+              void_count: c.void,
+            };
+          })
+          .sort((a, b) => b.total_reports - a.total_reports || a.branch_code.localeCompare(b.branch_code));
         return { rows };
       }
 

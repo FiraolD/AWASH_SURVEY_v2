@@ -110,7 +110,9 @@ body {
 }
 
 body {
-  @apply bg-bg text-ink antialiased;
+  background-color: var(--bg);
+  color: var(--ink);
+  @apply antialiased;
   font-family: var(--font-sans), var(--font-ethiopic), system-ui, sans-serif;
   font-feature-settings: "kern", "cv11";
 }

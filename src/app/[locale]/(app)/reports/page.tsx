@@ -22,6 +22,8 @@ import { StatusTag, type StatusTone } from "@/components/ui/StatusTag";
 import { ReportsFilterBar } from "@/components/ReportsFilterBar";
 import { BranchReportsChart } from "@/components/BranchReportsChart";
 
+export const dynamic = "force-dynamic";
+
 export default async function ReportsPage({
   params,
   searchParams,

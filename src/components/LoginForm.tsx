@@ -26,7 +26,7 @@ export function LoginForm({
   return (
     <div className="w-full max-w-md anim-slide">
       <div className="mb-8 flex items-center justify-center gap-3 lg:hidden">
-        <div className="flex h-11 w-11 items-center justify-center rounded-[var(--r)] border border-[color:var(--line)] bg-[color:var(--card)] p-1 shadow-[var(--shadow-xs)]">
+        <div className="flex h-11 w-11 items-center justify-center rounded-[var(--r)] border border-[color:var(--line)] bg-white p-1 shadow-[var(--shadow-xs)] dark:bg-white/95">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/logo.jpg" alt="Awash" className="h-8 w-8 rounded-[var(--r-sm)] object-contain" />
         </div>
@@ -36,7 +36,7 @@ export function LoginForm({
         </div>
       </div>
 
-      <div className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-[color:var(--card)] p-8 shadow-[var(--shadow)] sm:p-10">
+      <div className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-[color:var(--card)] p-8 shadow-[var(--shadow)] dark:shadow-[var(--shadow-lg)] sm:p-10">
         <div className="mb-8">
           <h1 className="text-balance text-2xl font-bold tracking-tight text-[color:var(--ink)]">
             {messages.login.title}
@@ -97,7 +97,7 @@ export function LoginForm({
                 autoComplete="username"
                 autoFocus
                 placeholder={locale === "am" ? "ለምሳሌ admin" : "e.g. admin"}
-                className="h-10 w-full rounded-[var(--r)] border border-[color:var(--line-2)] bg-[color:var(--card)] pl-10 pr-3 text-sm text-[color:var(--ink)] placeholder:text-[color:var(--mut)] focus:border-[color:var(--acc)] focus:outline-none focus:ring-2 focus:ring-[color:var(--acc-ring)] transition-shadow"
+                className="h-10 w-full rounded-[var(--r)] border border-[color:var(--line-2)] bg-[color:var(--card)] pl-10 pr-3 text-sm text-[color:var(--ink)] placeholder:text-[color:var(--mut)] focus:border-[color:var(--acc)] focus:outline-none focus:ring-2 focus:ring-[color:var(--acc-ring)] dark:bg-[#0b1120] transition-shadow"
               />
             </div>
           </div>
@@ -120,7 +120,7 @@ export function LoginForm({
                 required
                 autoComplete="current-password"
                 placeholder="••••••••"
-                className="h-10 w-full rounded-[var(--r)] border border-[color:var(--line-2)] bg-[color:var(--card)] pl-10 pr-11 text-sm text-[color:var(--ink)] placeholder:text-[color:var(--mut)] focus:border-[color:var(--acc)] focus:outline-none focus:ring-2 focus:ring-[color:var(--acc-ring)] transition-shadow"
+                className="h-10 w-full rounded-[var(--r)] border border-[color:var(--line-2)] bg-[color:var(--card)] pl-10 pr-11 text-sm text-[color:var(--ink)] placeholder:text-[color:var(--mut)] focus:border-[color:var(--acc)] focus:outline-none focus:ring-2 focus:ring-[color:var(--acc-ring)] dark:bg-[#0b1120] transition-shadow"
               />
               <button
                 type="button"

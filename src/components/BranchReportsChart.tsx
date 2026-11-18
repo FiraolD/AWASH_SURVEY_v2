@@ -21,21 +21,24 @@ import {
   FileEdit,
   Layers,
 } from "lucide-react";
-import type { BranchReportStat } from "@/server/queries/reports";
+import type {
+  DashboardBranchStatsData,
+  PeriodBranchSummary,
+} from "@/server/queries/reports";
 
 export type BranchReportsChartProps = {
-  data: {
-    year: number;
-    month: number;
-    monthLabel: string;
-    totalMonthReports: number;
-    stats: BranchReportStat[];
-  };
+  data: DashboardBranchStatsData;
   locale: string;
 };
 
 export function BranchReportsChart({ data, locale }: BranchReportsChartProps) {
+  const defaultScope: "month" | "all" =
+    data.currentMonth.totalReports === 0 && data.allTime.totalReports > 0
+      ? "all"
+      : "month";
+
   const [isExpanded, setIsExpanded] = useState(true);
+  const [periodScope, setPeriodScope] = useState<"month" | "all">(defaultScope);
   const [filterMode, setFilterMode] = useState<"top" | "all">("top");
   const [activeBar, setActiveBar] = useState<string | null>(null);
   const { resolvedTheme } = useTheme();
@@ -43,7 +46,9 @@ export function BranchReportsChart({ data, locale }: BranchReportsChartProps) {
 
   const tr = (am: string, en: string) => (locale === "am" ? am : en);
 
-  // Ethiopian/Amharic month naming assistance or standard month localization
+  const activePeriod: PeriodBranchSummary =
+    periodScope === "all" ? data.allTime : data.currentMonth;
+
   const localizedMonth = useMemo(() => {
     try {
       const d = new Date(data.year, data.month - 1, 1);
@@ -56,23 +61,9 @@ export function BranchReportsChart({ data, locale }: BranchReportsChartProps) {
     }
   }, [data.year, data.month, data.monthLabel, locale]);
 
-  // Aggregate stats summary
-  const summary = useMemo(() => {
-    let finalized = 0;
-    let draft = 0;
-    let voided = 0;
-    for (const s of data.stats) {
-      finalized += s.finalizedCount;
-      draft += s.draftCount;
-      voided += s.voidCount;
-    }
-    const activeBranches = data.stats.filter((s) => s.totalReports > 0).length;
-    return { finalized, draft, voided, activeBranches };
-  }, [data.stats]);
-
   // Formatted chart data
   const chartItems = useMemo(() => {
-    const list = data.stats.map((s) => {
+    const list = activePeriod.stats.map((s) => {
       const name =
         locale === "am"
           ? s.branchNames.am || s.branchNames.en || s.branchCode
@@ -90,24 +81,36 @@ export function BranchReportsChart({ data, locale }: BranchReportsChartProps) {
     });
 
     if (filterMode === "top") {
-      // Show top 8 branches or branches with reports
       const withReports = list.filter((x) => x.total > 0);
       return withReports.length >= 4 ? withReports.slice(0, 10) : list.slice(0, 8);
     }
     return list;
-  }, [data.stats, filterMode, locale]);
+  }, [activePeriod.stats, filterMode, locale]);
 
   const maxTotal = useMemo(() => {
     const m = Math.max(...chartItems.map((x) => x.total), 1);
     return Math.ceil(m * 1.15);
   }, [chartItems]);
 
+  const scopeTitle =
+    periodScope === "all"
+      ? tr("ጠቅላላ የቅርንጫፍ ሪፖርቶች", "Reports by Branch")
+      : tr("የቅርንጫፍ ሪፖርቶች ስታትስቲክስ", "Monthly Reports by Branch");
+
+  const scopeContextLabel =
+    periodScope === "all"
+      ? tr("ሁሉም ጊዜ", "All Time")
+      : localizedMonth;
+
+  const hasHistoricalBeyondMonth =
+    data.allTime.totalReports !== data.currentMonth.totalReports;
+
   return (
     <section
       aria-labelledby="branch-reports-chart-heading"
       className="overflow-hidden rounded-[var(--r-lg)] border border-[color:var(--line)] bg-[color:var(--card)] shadow-[var(--shadow-xs)] transition-all"
     >
-      {/* Header bar with unboxed month metadata and collapse toggle */}
+      {/* Header bar with unboxed scope metadata, period/branch switches, and collapse toggle */}
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[color:var(--line)] px-5 py-4">
         <div className="flex items-center gap-3">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--r)] border border-[color:var(--acc-line)] bg-[color:var(--acc-2)] text-[color:var(--acc)]">
@@ -119,56 +122,99 @@ export function BranchReportsChart({ data, locale }: BranchReportsChartProps) {
                 id="branch-reports-chart-heading"
                 className="text-base font-semibold tracking-tight text-[color:var(--ink)]"
               >
-                {tr("የቅርንጫፍ ሪፖርቶች ስታትስቲክስ", "Monthly Reports by Branch")}
+                {scopeTitle}
               </h2>
               <span aria-hidden="true" className="text-[color:var(--line-2)]">·</span>
               <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[color:var(--mut)] tabular-nums">
                 <Calendar className="h-3.5 w-3.5" />
-                <span>{localizedMonth}</span>
+                <span>{scopeContextLabel}</span>
               </span>
             </div>
-            <p className="mt-0.5 text-xs text-[color:var(--mut)]">
-              {tr(
-                "በአስተዳዳሪ እና ሱፐርቫይዘር ብቻ የሚታይ ወርሃዊ የሪፖርት ብዛት ምልከታ።",
-                "Current month survey distribution across active branches.",
-              )}
+            <p className="mt-0.5 text-xs text-[color:var(--mut)] tabular-nums">
+              {periodScope === "all"
+                ? tr(
+                    `በሲስተሙ ውስጥ ያሉ ${data.allTime.totalReports.toLocaleString()} ሪፖርቶች በቅርንጫፍ ስርጭት።`,
+                    `All-time distribution across ${activePeriod.totalBranches} system branches (${data.allTime.totalReports.toLocaleString()} total reports).`,
+                  )
+                : hasHistoricalBeyondMonth
+                  ? tr(
+                      `የዚህ ወር ሪፖርቶች (${data.fromDate} – ${data.toDate}) · ጠቅላላ የሲስተም ሪፖርቶች፡ ${data.allTime.totalReports.toLocaleString()}`,
+                      `Current month (${data.fromDate} – ${data.toDate}) · All-time system total: ${data.allTime.totalReports.toLocaleString()} reports.`,
+                    )
+                  : tr(
+                      `የዚህ ወር ሪፖርቶች ስርጭት በ${activePeriod.totalBranches} ንቁ ቅርንጫፎች።`,
+                      `Current month survey distribution across ${activePeriod.totalBranches} branches.`,
+                    )}
             </p>
           </div>
         </div>
 
-        {/* Right side controls: view segmented filter and toggle collapse */}
-        <div className="flex items-center gap-2">
+        {/* Right side controls: period switcher, branch view filter, and collapse toggle */}
+        <div className="flex flex-wrap items-center gap-2">
           {isExpanded && (
-            <div
-              role="group"
-              aria-label={tr("የእይታ ማጣሪያ", "Filter view")}
-              className="inline-flex h-8 items-center rounded-[var(--r)] border border-[color:var(--line)] bg-[color:var(--surface-subtle)] p-0.5 text-xs"
-            >
-              <button
-                type="button"
-                onClick={() => setFilterMode("top")}
-                className={
-                  "h-7 rounded-[6px] px-2.5 font-medium whitespace-nowrap transition-colors " +
-                  (filterMode === "top"
-                    ? "bg-[color:var(--card)] text-[color:var(--ink)] shadow-[var(--shadow-xs)]"
-                    : "text-[color:var(--mut)] hover:text-[color:var(--ink)]")
-                }
+            <>
+              <div
+                role="group"
+                aria-label={tr("የጊዜ ክልል", "Time scope")}
+                className="inline-flex h-8 items-center rounded-[var(--r)] border border-[color:var(--line)] bg-[color:var(--surface-subtle)] p-0.5 text-xs"
               >
-                {tr("ዋና ዋናዎቹ", "Top Active")}
-              </button>
-              <button
-                type="button"
-                onClick={() => setFilterMode("all")}
-                className={
-                  "h-7 rounded-[6px] px-2.5 font-medium whitespace-nowrap transition-colors " +
-                  (filterMode === "all"
-                    ? "bg-[color:var(--card)] text-[color:var(--ink)] shadow-[var(--shadow-xs)]"
-                    : "text-[color:var(--mut)] hover:text-[color:var(--ink)]")
-                }
+                <button
+                  type="button"
+                  onClick={() => setPeriodScope("month")}
+                  className={
+                    "h-7 rounded-[6px] px-2.5 font-medium whitespace-nowrap transition-colors " +
+                    (periodScope === "month"
+                      ? "bg-[color:var(--card)] text-[color:var(--ink)] shadow-[var(--shadow-xs)]"
+                      : "text-[color:var(--mut)] hover:text-[color:var(--ink)]")
+                  }
+                >
+                  {tr("የዚህ ወር", "This Month")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPeriodScope("all")}
+                  className={
+                    "h-7 rounded-[6px] px-2.5 font-medium whitespace-nowrap transition-colors " +
+                    (periodScope === "all"
+                      ? "bg-[color:var(--card)] text-[color:var(--ink)] shadow-[var(--shadow-xs)]"
+                      : "text-[color:var(--mut)] hover:text-[color:var(--ink)]")
+                  }
+                >
+                  {tr("ሁሉም ጊዜ", "All Time")}
+                </button>
+              </div>
+
+              <div
+                role="group"
+                aria-label={tr("የእይታ ማጣሪያ", "Filter view")}
+                className="inline-flex h-8 items-center rounded-[var(--r)] border border-[color:var(--line)] bg-[color:var(--surface-subtle)] p-0.5 text-xs"
               >
-                {tr("ሁሉም ቅርንጫፎች", "All Branches")}
-              </button>
-            </div>
+                <button
+                  type="button"
+                  onClick={() => setFilterMode("top")}
+                  className={
+                    "h-7 rounded-[6px] px-2.5 font-medium whitespace-nowrap transition-colors " +
+                    (filterMode === "top"
+                      ? "bg-[color:var(--card)] text-[color:var(--ink)] shadow-[var(--shadow-xs)]"
+                      : "text-[color:var(--mut)] hover:text-[color:var(--ink)]")
+                  }
+                >
+                  {tr("ዋና ዋናዎቹ", "Top Active")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFilterMode("all")}
+                  className={
+                    "h-7 rounded-[6px] px-2.5 font-medium whitespace-nowrap transition-colors " +
+                    (filterMode === "all"
+                      ? "bg-[color:var(--card)] text-[color:var(--ink)] shadow-[var(--shadow-xs)]"
+                      : "text-[color:var(--mut)] hover:text-[color:var(--ink)]")
+                  }
+                >
+                  {tr("ሁሉም ቅርንጫፎች", "All Branches")}
+                </button>
+              </div>
+            </>
           )}
 
           <button
@@ -198,10 +244,19 @@ export function BranchReportsChart({ data, locale }: BranchReportsChartProps) {
             <div className="px-5 py-3.5">
               <span className="flex items-center gap-1.5 text-xs font-medium text-[color:var(--mut)]">
                 <Layers className="h-3.5 w-3.5 text-[color:var(--acc)]" />
-                <span>{tr("የወሩ ጠቅላላ ሪፖርቶች", "Total Month Reports")}</span>
+                <span>
+                  {periodScope === "all"
+                    ? tr("ጠቅላላ ሪፖርቶች", "Total Reports")
+                    : tr("የወሩ ጠቅላላ ሪፖርቶች", "Total Month Reports")}
+                </span>
               </span>
-              <div className="mt-1 font-mono text-2xl font-bold tabular-nums text-[color:var(--ink)]">
-                {data.totalMonthReports.toLocaleString()}
+              <div className="mt-1 flex items-baseline gap-2 font-mono text-2xl font-bold tabular-nums text-[color:var(--ink)]">
+                <span>{activePeriod.totalReports.toLocaleString()}</span>
+                {activePeriod.voidCount > 0 && (
+                  <span className="text-xs font-medium text-[color:var(--mut)]">
+                    ({tr("የተሰረዙ", "Void")}: {activePeriod.voidCount.toLocaleString()})
+                  </span>
+                )}
               </div>
             </div>
 
@@ -211,7 +266,7 @@ export function BranchReportsChart({ data, locale }: BranchReportsChartProps) {
                 <span>{tr("የተጠናቀቁ", "Finalized")}</span>
               </span>
               <div className="mt-1 font-mono text-2xl font-bold tabular-nums text-[color:var(--success)]">
-                {summary.finalized.toLocaleString()}
+                {activePeriod.finalizedCount.toLocaleString()}
               </div>
             </div>
 
@@ -221,7 +276,7 @@ export function BranchReportsChart({ data, locale }: BranchReportsChartProps) {
                 <span>{tr("ረቂቅ / በመሰራት ላይ", "Drafts Pending")}</span>
               </span>
               <div className="mt-1 font-mono text-2xl font-bold tabular-nums text-[color:var(--warn)]">
-                {summary.draft.toLocaleString()}
+                {activePeriod.draftCount.toLocaleString()}
               </div>
             </div>
 
@@ -231,10 +286,10 @@ export function BranchReportsChart({ data, locale }: BranchReportsChartProps) {
                 <span>{tr("ንቁ ቅርንጫፎች", "Reporting Branches")}</span>
               </span>
               <div className="mt-1 font-mono text-2xl font-bold tabular-nums text-[color:var(--ink)]">
-                {summary.activeBranches}
+                {activePeriod.reportingBranches}
                 <span className="text-sm font-normal text-[color:var(--mut)]">
                   {" "}
-                  / {data.stats.length}
+                  / {activePeriod.totalBranches}
                 </span>
               </div>
             </div>
@@ -322,6 +377,16 @@ export function BranchReportsChart({ data, locale }: BranchReportsChartProps) {
                                 {item.draft}
                               </span>
                             </div>
+                            {item.void > 0 && (
+                              <div className="flex items-center justify-between gap-4">
+                                <span className="text-[color:var(--mut)]">
+                                  {tr("ተሰርዟል", "Void")}:
+                                </span>
+                                <span className="font-mono font-medium tabular-nums text-[color:var(--rep)]">
+                                  {item.void}
+                                </span>
+                              </div>
+                            )}
                           </div>
                         </div>
                       );
