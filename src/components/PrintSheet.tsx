@@ -1,3 +1,4 @@
+import { Check } from "lucide-react";
 import type { Messages } from "@/lib/i18n";
 import type { ReportItem, SurveyReport } from "~db/schema";
 import { formatDate } from "@/lib/format";
@@ -8,19 +9,20 @@ export function PrintSheet({
   locale,
   messages,
   report,
-  branchName, // <-- Added branchName
+  branchName,
   items,
   finalizedByName,
 }: {
   locale: string;
   messages: Messages;
   report: SurveyReport;
-  branchName?: string | null; // <-- Added type
+  branchName?: string | null;
   items: ReportItem[];
   finalizedByName?: string | null;
 }) {
   const replaces = items.filter((i) => i.action === "replace");
   const repairs = items.filter((i) => i.action === "repair");
+  const salvageCount = replaces.filter((i) => i.isRecovery).length;
   const pages = Math.max(
     1,
     Math.ceil(Math.max(replaces.length, repairs.length) / ROWS),
@@ -33,19 +35,33 @@ export function PrintSheet({
   const isFull = report.coverage === "comprehensive";
   const isThird = report.coverage === "third_party";
   const isFinalized = report.status === "finalized";
+  const isAm = locale === "am";
+
+  const statusText =
+    report.status === "finalized"
+      ? isAm
+        ? "የተጠናቀቀ · Finalized"
+        : "Finalized"
+      : report.status === "void"
+        ? isAm
+          ? "የተሰረዘ · Void"
+          : "Void"
+        : isAm
+          ? "ረቂቅ · Draft"
+          : "Draft";
 
   return (
-    <div>
+    <div className="space-y-4 print:space-y-0">
       {Array.from({ length: pages }).map((_, p) => {
         const isLast = p === pages - 1;
         return (
           <section
             key={p}
-            className="page relative mx-auto mb-4 flex flex-col bg-white"
+            className="page relative mx-auto mb-4 flex flex-col bg-white text-[#0f172a] shadow-[var(--shadow-sm)] print:mb-0 print:shadow-none"
             style={{
               width: "210mm",
               height: "296mm",
-              padding: "9mm 11mm 8mm",
+              padding: "9mm 10mm 8mm",
               pageBreakAfter: "always",
               overflow: "hidden",
             }}
@@ -53,161 +69,346 @@ export function PrintSheet({
             {isFinalized && (
               <Stamp report={report} finalizedByName={finalizedByName} />
             )}
+
             {report.status === "void" && (
               <div
                 className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center"
-                style={{ transform: "rotate(-28deg)", opacity: 0.18, color: "#dc2626" }}
+                style={{ transform: "rotate(-28deg)", opacity: 0.16, color: "#dc2626" }}
                 aria-hidden
               >
-                <div style={{ fontSize: "120pt", fontWeight: 800, lineHeight: 1 }}>VOID</div>
+                <div style={{ fontSize: "120pt", fontWeight: 800, lineHeight: 1 }}>
+                  VOID
+                </div>
                 <div style={{ fontSize: "36pt", fontWeight: 700 }}>ተሰርዟል</div>
               </div>
             )}
 
-            <div className="flex h-[22mm] items-center justify-center">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/logo.jpg" alt="" className="h-full object-contain" />
-            </div>
+            {/* 3-Zone Corporate Grid Header */}
+            <header className="grid grid-cols-[26mm_1fr_48mm] items-center gap-[3mm] border-b-[0.5mm] border-[#005baa] pb-[2.5mm]">
+              <div className="flex h-[17mm] items-center justify-start">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/logo.jpg"
+                  alt="Awash Insurance S.C."
+                  className="h-full w-auto object-contain"
+                />
+              </div>
 
-            <div className="mt-[2mm] text-center text-[13.5pt] font-bold">
-              በአደጋ የተጎዱ ተሽከርካሪዎች የአካል ጉዳት ዝርዝር መግለጫ
-            </div>
+              <div className="text-center">
+                <div className="text-[10pt] font-bold tracking-tight text-[#005baa]">
+                  አዋሽ ኢንሹራንስ አ.ማ. · Awash Insurance S.C.
+                </div>
+                <h1 className="mt-[0.5mm] text-[12pt] font-bold leading-tight text-[#0f172a]">
+                  በአደጋ የተጎዱ ተሽከርካሪዎች የአካል ጉዳት ዝርዝር መግለጫ
+                </h1>
+                <div className="text-[7.8pt] font-medium text-[#475569]">
+                  Motor Vehicle Accident Damage Assessment Sheet
+                </div>
+              </div>
 
-            <div className="mt-[2mm] grid grid-cols-2 gap-x-[10mm] text-[9.5pt]">
-              <div className="flex flex-col gap-[1mm]">
-                <div className="flex h-[5.8mm] items-center gap-[3mm]">
-                  <span className="flex items-center gap-1.5">
-                    <b className="whitespace-nowrap">ሙሉ ኢንሹራንስ</b>
-                    <Box checked={isFull} />
+              <div className="grid grid-cols-[auto_1fr] gap-x-[2mm] gap-y-[0.8mm] rounded-[1.2mm] border border-[#cbd5e1] bg-[#f8fafc] px-[2.5mm] py-[1.6mm] text-[7.5pt]">
+                <span className="font-semibold text-[#64748b]">Report No.</span>
+                <span className="text-right font-mono font-bold tabular-nums text-[#005baa]">
+                  {report.reportNo ?? "DRAFT"}
+                </span>
+                <span className="font-semibold text-[#64748b]">Date</span>
+                <span className="text-right font-mono font-medium tabular-nums text-[#0f172a]">
+                  {formatDate(report.reportDate)}
+                </span>
+                <span className="font-semibold text-[#64748b]">Status</span>
+                <span
+                  className={`text-right font-semibold ${
+                    report.status === "finalized"
+                      ? "text-[#15803d]"
+                      : report.status === "void"
+                        ? "text-[#dc2626]"
+                        : "text-[#b45309]"
+                  }`}
+                >
+                  {statusText}
+                </span>
+              </div>
+            </header>
+
+            {/* Structured Vehicle & Policy Metadata Grid */}
+            <div className="mt-[2.5mm] grid grid-cols-12 overflow-hidden rounded-[1.2mm] border border-[#cbd5e1] text-[8.4pt]">
+              {/* Row 1 */}
+              <div className="col-span-2 flex items-center border-b border-r border-[#e2e8f0] bg-[#f8fafc] px-[2mm] py-[1.2mm] font-semibold text-[#334155]">
+                የሽፋን ዓይነት
+              </div>
+              <div className="col-span-4 flex items-center gap-[3.5mm] border-b border-r border-[#cbd5e1] bg-white px-[2mm] py-[1.2mm]">
+                <span className="inline-flex items-center gap-1.5 font-medium text-[#0f172a]">
+                  <Box checked={isFull} />
+                  <span className="whitespace-nowrap">ሙሉ ኢንሹራንስ</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5 font-medium text-[#0f172a]">
+                  <Box checked={isThird} />
+                  <span className="whitespace-nowrap">ሦስተኛ ወገን</span>
+                </span>
+              </div>
+              <div className="col-span-2 flex items-center border-b border-r border-[#e2e8f0] bg-[#f8fafc] px-[2mm] py-[1.2mm] font-semibold text-[#334155]">
+                ቀን · Date
+              </div>
+              <div className="col-span-4 flex items-center border-b border-[#e2e8f0] bg-white px-[2mm] py-[1.2mm] font-mono tabular-nums text-[#0f172a]">
+                {formatDate(report.reportDate) || "—"}
+              </div>
+
+              {/* Row 2 */}
+              <div className="col-span-2 flex items-center border-b border-r border-[#e2e8f0] bg-[#f8fafc] px-[2mm] py-[1.2mm] font-semibold text-[#334155]">
+                የተሽከርካሪ ዓይነት
+              </div>
+              <div className="col-span-4 flex items-center border-b border-r border-[#cbd5e1] bg-white px-[2mm] py-[1.2mm] font-medium text-[#0f172a]">
+                {report.vehicleType || "—"}
+              </div>
+              <div className="col-span-2 flex items-center border-b border-r border-[#e2e8f0] bg-[#f8fafc] px-[2mm] py-[1.2mm] font-semibold text-[#334155]">
+                ቅርንጫፍ · Branch
+              </div>
+              <div className="col-span-4 flex items-center border-b border-[#e2e8f0] bg-white px-[2mm] py-[1.2mm] font-medium text-[#0f172a]">
+                {branchName || String(report.branchId)}
+              </div>
+
+              {/* Row 3 */}
+              <div className="col-span-2 flex items-center border-b border-r border-[#e2e8f0] bg-[#f8fafc] px-[2mm] py-[1.2mm] font-semibold text-[#334155]">
+                የሠሌዳ ቁጥር
+              </div>
+              <div className="col-span-4 flex items-center border-b border-r border-[#cbd5e1] bg-white px-[2mm] py-[1.2mm] font-mono font-bold text-[#0f172a]">
+                {report.plateNo || "—"}
+              </div>
+              <div className="col-span-2 flex items-center border-b border-r border-[#e2e8f0] bg-[#f8fafc] px-[2mm] py-[1.2mm] font-semibold text-[#334155]">
+                የሻንሲ ቁጥር
+              </div>
+              <div className="col-span-4 flex items-center border-b border-[#e2e8f0] bg-white px-[2mm] py-[1.2mm] font-mono text-[8pt] text-[#0f172a]">
+                {report.chassisNo || "—"}
+              </div>
+
+              {/* Row 4 */}
+              <div className="col-span-2 flex items-center border-r border-[#e2e8f0] bg-[#f8fafc] px-[2mm] py-[1.2mm] font-semibold text-[#334155]">
+                ሞዴል / ዓ.ም
+              </div>
+              <div className="col-span-4 flex items-center gap-2 border-r border-[#cbd5e1] bg-white px-[2mm] py-[1.2mm] text-[#0f172a]">
+                <span className="font-medium">{report.model || "—"}</span>
+                {report.manufactureYear && (
+                  <span className="font-mono text-[#475569] tabular-nums">
+                    · {report.manufactureYear}
                   </span>
-                  <span className="flex items-center gap-1.5">
-                    <b className="whitespace-nowrap">ሦስተኛ ወገን</b>
-                    <Box checked={isThird} />
+                )}
+              </div>
+              <div className="col-span-2 flex items-center border-r border-[#e2e8f0] bg-[#f8fafc] px-[2mm] py-[1.2mm] font-semibold text-[#334155]">
+                የሞተር ቁጥር
+              </div>
+              <div className="col-span-4 flex items-center bg-white px-[2mm] py-[1.2mm] font-mono text-[8pt] text-[#0f172a]">
+                {report.engineNo || "—"}
+              </div>
+            </div>
+
+            {/* Color-Coded Summary Metrics Grid */}
+            <div className="mt-[2mm] grid grid-cols-4 divide-x divide-[#cbd5e1] overflow-hidden rounded-[1.2mm] border border-[#cbd5e1] text-[7.8pt]">
+              <div className="flex items-center justify-between bg-[#fef2f2]/70 px-[2.5mm] py-[1.1mm]">
+                <span className="font-semibold text-[#991b1b]">
+                  የሚለወጡ · Replaced
+                </span>
+                <span className="font-mono text-[9pt] font-bold tabular-nums text-[#dc2626]">
+                  {replaces.length}
+                </span>
+              </div>
+              <div className="flex items-center justify-between bg-[#eff6ff]/80 px-[2.5mm] py-[1.1mm]">
+                <span className="font-semibold text-[#004687]">
+                  የሚስተካከሉ · Repaired
+                </span>
+                <span className="font-mono text-[9pt] font-bold tabular-nums text-[#005baa]">
+                  {repairs.length}
+                </span>
+              </div>
+              <div className="flex items-center justify-between bg-[#fffbeb]/80 px-[2.5mm] py-[1.1mm]">
+                <span className="font-semibold text-[#92400e]">
+                  ቅሪት · Salvage
+                </span>
+                <span className="font-mono text-[9pt] font-bold tabular-nums text-[#b45309]">
+                  {salvageCount}
+                </span>
+              </div>
+              <div className="flex items-center justify-between bg-[#f8fafc] px-[2.5mm] py-[1.1mm]">
+                <span className="font-semibold text-[#334155]">
+                  ጠቅላላ · Total Parts
+                </span>
+                <span className="font-mono text-[9pt] font-bold tabular-nums text-[#0f172a]">
+                  {replaces.length + repairs.length}
+                </span>
+              </div>
+            </div>
+
+            {/* Dual-Category Parts Grid (Replaced vs Repaired) */}
+            <div className="mt-[2mm] flex-1 overflow-hidden rounded-[1.2mm] border border-[#94a3b8]">
+              {/* Grid Header Row */}
+              <div className="grid grid-cols-[9mm_minmax(0,1fr)_9mm_minmax(0,1fr)] border-b-[0.45mm] border-[#64748b] text-[8.8pt] font-bold">
+                <div className="flex items-center justify-center border-r border-[#fecaca] bg-[#fef2f2] py-[1.6mm] text-[#991b1b]">
+                  ተ.ቁ
+                </div>
+                <div className="flex items-center justify-between bg-[#fef2f2] px-[2mm] py-[1.6mm] text-[#991b1b]">
+                  <span>የሚለወጡ እቃዎች ዝርዝር</span>
+                  <span className="text-[7.2pt] font-semibold uppercase tracking-wide text-[#dc2626]">
+                    Replaced
                   </span>
                 </div>
-                <PrintField
-                  label="የተሽከርካሪ ዓይነት"
-                  value={report.vehicleType}
-                />
-                <PrintField label="የሠሌዳ ቁጥር" value={report.plateNo} />
-                <PrintField
-                  label="የተሠራበት ዓ.ም"
-                  value={report.manufactureYear?.toString()}
-                />
+                <div className="flex items-center justify-center border-l-[0.45mm] border-r border-l-[#64748b] border-r-[#bfdbfe] bg-[#eff6ff] py-[1.6mm] text-[#004687]">
+                  ተ.ቁ
+                </div>
+                <div className="flex items-center justify-between bg-[#eff6ff] px-[2mm] py-[1.6mm] text-[#004687]">
+                  <span>የሚስተካከሉ እቃዎች ዝርዝር</span>
+                  <span className="text-[7.2pt] font-semibold uppercase tracking-wide text-[#005baa]">
+                    Repaired
+                  </span>
+                </div>
               </div>
-              <div className="flex flex-col gap-[1mm]">
-                <PrintField label="ቀን" value={formatDate(report.reportDate)} />
-                {/* FIX: Use branchName here */}
-                <PrintField label="ቅርንጫፍ" value={branchName || String(report.branchId)} />
-                <PrintField label="የሞተር ቁጥር" value={report.engineNo} />
-                <PrintField label="የሻንሲ ቁጥር" value={report.chassisNo} />
-                <PrintField label="ሞዴል" value={report.model} />
-              </div>
-            </div>
 
-            <table
-              className="mt-[2mm] w-full border-collapse border-[.35mm] border-black"
-              style={{ tableLayout: "fixed" }}
-            >
-              <colgroup>
-                <col style={{ width: "10mm" }} />
-                <col />
-                <col style={{ width: "10mm" }} />
-                <col />
-              </colgroup>
-              <thead>
-                <tr>
-                  <Th>ተ.ቁ</Th>
-                  <Th>የሚለወጡ እቃዎች ዝርዝር</Th>
-                  <Th>ተ.ቁ</Th>
-                  <Th>የሚስተካከሉ እቃዎች ዝርዝር</Th>
-                </tr>
-              </thead>
-              <tbody>
+              {/* Grid Body Rows */}
+              <div className="divide-y divide-[#cbd5e1]">
                 {Array.from({ length: ROWS }).map((_, r) => {
                   const i = p * ROWS + r;
                   const a = replaces[i];
                   const b = repairs[i];
                   const aMeta = conditionMeta(a);
                   const bMeta = conditionMeta(b);
+                  const isEven = r % 2 === 1;
+
                   return (
-                    <tr key={r} style={{ height: "7.05mm" }}>
-                      <td className="border-[.3mm] border-black text-center text-[8pt]">
+                    <div
+                      key={r}
+                      className="grid min-h-[6.65mm] grid-cols-[9mm_minmax(0,1fr)_9mm_minmax(0,1fr)] items-stretch"
+                    >
+                      {/* Replaced Index */}
+                      <div
+                        className={`flex items-center justify-center border-r border-[#e2e8f0] font-mono text-[7.8pt] tabular-nums ${
+                          a
+                            ? "bg-[#fef2f2]/60 font-semibold text-[#b91c1c]"
+                            : isEven
+                              ? "bg-[#f8fafc] text-[#94a3b8]"
+                              : "bg-white text-[#94a3b8]"
+                        }`}
+                      >
                         {a ? i + 1 : ""}
-                      </td>
-                      <td className="border-[.3mm] border-black align-top">
+                      </div>
+
+                      {/* Replaced Item Cell */}
+                      <div
+                        className={`flex flex-col justify-center px-[1.8mm] py-[0.8mm] leading-tight ${
+                          isEven ? "bg-[#fffafa]" : "bg-white"
+                        }`}
+                      >
                         {a && (
-                          <div className="px-[1.5mm] leading-tight break-words whitespace-pre-wrap">
-                            <div className="flex flex-wrap items-baseline gap-1.5">
-                              <span className="text-[10pt] font-semibold">
+                          <>
+                            <div className="flex flex-wrap items-baseline gap-x-1.5">
+                              <span className="text-[9.2pt] font-semibold text-[#0f172a]">
                                 {a.names.am}
                               </span>
-                              {/* FIX: Made English bold and black */}
-                              <span className="text-[8.5pt] font-bold text-black">
+                              <span className="text-[8.1pt] font-bold text-[#991b1b]">
                                 / {a.names.en}
                               </span>
+                              {a.quantity > 1 && (
+                                <span className="font-mono text-[7.2pt] font-bold tabular-nums text-[#dc2626]">
+                                  ×{a.quantity}
+                                </span>
+                              )}
                             </div>
-                            {a.remark && (
-                              <div className="text-[7pt] text-black mt-[1px] break-words">
-                                {a.remark}
+                            {(aMeta || a.isRecovery || a.remark) && (
+                              <div className="mt-[0.4mm] flex flex-wrap items-center gap-x-1.5 text-[6.7pt] text-[#475569]">
+                                {aMeta && (
+                                  <span className="font-semibold text-[#334155]">
+                                    {aMeta}
+                                  </span>
+                                )}
+                                {a.isRecovery && (
+                                  <span className="font-bold text-[#b45309]">
+                                    {aMeta ? "· " : ""}Salvage Recovery
+                                  </span>
+                                )}
+                                {a.remark && (
+                                  <span className="text-[#475569] break-words">
+                                    {aMeta || a.isRecovery ? "· " : ""}
+                                    {a.remark}
+                                  </span>
+                                )}
                               </div>
                             )}
-                            {aMeta && (
-                              <div className="text-[6pt] font-semibold tracking-wide text-gray-700">
-                                {aMeta}
-                              </div>
-                            )}
-                          </div>
+                          </>
                         )}
-                      </td>
-                      <td className="border-[.3mm] border-black text-center text-[8pt]">
+                      </div>
+
+                      {/* Repaired Index */}
+                      <div
+                        className={`flex items-center justify-center border-l-[0.45mm] border-r border-l-[#64748b] border-r-[#e2e8f0] font-mono text-[7.8pt] tabular-nums ${
+                          b
+                            ? "bg-[#eff6ff]/70 font-semibold text-[#005baa]"
+                            : isEven
+                              ? "bg-[#f8fafc] text-[#94a3b8]"
+                              : "bg-white text-[#94a3b8]"
+                        }`}
+                      >
                         {b ? i + 1 : ""}
-                      </td>
-                      <td className="border-[.3mm] border-black align-top">
+                      </div>
+
+                      {/* Repaired Item Cell */}
+                      <div
+                        className={`flex flex-col justify-center px-[1.8mm] py-[0.8mm] leading-tight ${
+                          isEven ? "bg-[#f8fbff]" : "bg-white"
+                        }`}
+                      >
                         {b && (
-                          <div className="px-[1.5mm] leading-tight break-words whitespace-pre-wrap">
-                            <div className="flex flex-wrap items-baseline gap-1.5">
-                              <span className="text-[10pt] font-semibold">
+                          <>
+                            <div className="flex flex-wrap items-baseline gap-x-1.5">
+                              <span className="text-[9.2pt] font-semibold text-[#0f172a]">
                                 {b.names.am}
                               </span>
-                              {/* FIX: Made English bold and black */}
-                              <span className="text-[8.5pt] font-bold text-black">
+                              <span className="text-[8.1pt] font-bold text-[#004687]">
                                 / {b.names.en}
                               </span>
+                              {b.quantity > 1 && (
+                                <span className="font-mono text-[7.2pt] font-bold tabular-nums text-[#005baa]">
+                                  ×{b.quantity}
+                                </span>
+                              )}
                             </div>
-                            {b.remark && (
-                              <div className="text-[7pt] text-black mt-[1px] break-words">
-                                {b.remark}
+                            {(bMeta || b.remark) && (
+                              <div className="mt-[0.4mm] flex flex-wrap items-center gap-x-1.5 text-[6.7pt] text-[#475569]">
+                                {bMeta && (
+                                  <span className="font-semibold text-[#334155]">
+                                    {bMeta}
+                                  </span>
+                                )}
+                                {b.remark && (
+                                  <span className="text-[#475569] break-words">
+                                    {bMeta ? "· " : ""}
+                                    {b.remark}
+                                  </span>
+                                )}
                               </div>
                             )}
-                            {bMeta && (
-                              <div className="text-[6pt] font-semibold tracking-wide text-gray-700">
-                                {bMeta}
-                              </div>
-                            )}
-                          </div>
+                          </>
                         )}
-                      </td>
-                    </tr>
+                      </div>
+                    </div>
                   );
                 })}
-              </tbody>
-            </table>
+              </div>
+            </div>
 
+            {/* Official Clauses & Salvage Reference Footer */}
             {isLast && (
               <div
-                className="mt-[3mm] text-[8.6pt] leading-snug"
+                className="mt-[2.5mm] rounded-[1.2mm] border border-[#cbd5e1] bg-[#f8fafc] px-[3mm] py-[2mm] text-[8.1pt] leading-snug text-[#1e293b]"
                 style={{ breakInside: "avoid", pageBreakInside: "avoid" }}
               >
-                <u className="text-[9.5pt] font-bold">{messages.notes.title}</u>
-                <ol className="ml-[5mm] mt-1 list-decimal">
+                <div className="text-[8.8pt] font-bold text-[#0f172a] underline">
+                  {messages.notes.title}
+                </div>
+                <ol className="ml-[4.5mm] mt-[1mm] list-decimal space-y-[0.5mm]">
                   <li>{messages.notes.n1}</li>
                   <li>{messages.notes.n2}</li>
                   <li>{messages.notes.n3}</li>
                   <li>
                     {messages.notes.n4Prefix}{" "}
-                    <span className="underline">
-                      {recNums || "\u00A0".repeat(30)}
+                    <span className="font-mono font-bold text-[#92400e] underline">
+                      {recNums || "\u00A0".repeat(28)}
                     </span>{" "}
                     {messages.notes.n4Suffix}
                   </li>
@@ -217,8 +418,11 @@ export function PrintSheet({
             )}
 
             {pages > 1 && (
-              <div className="absolute bottom-4 right-4 text-[8pt] text-gray-500">
-                ገጽ {p + 1} / {pages}
+              <div className="mt-[1.5mm] flex items-center justify-between text-[7.5pt] font-mono tabular-nums text-[#64748b]">
+                <span>Awash Insurance S.C. · {report.reportNo ?? "DRAFT"}</span>
+                <span>
+                  ገጽ {p + 1} / {pages}
+                </span>
               </div>
             )}
           </section>
@@ -271,50 +475,17 @@ function conditionMeta(item: ReportItem | undefined): string {
   if (item.origin === "genuine") parts.push("ኦሪጅናል / Genuine");
   else if (item.origin === "local") parts.push("ሎካል / Local");
 
-  return parts.join("  ·  ");
-}
-
-function PrintField({
-  label,
-  value,
-}: {
-  label: string;
-  value: string | number | null | undefined;
-}) {
-  return (
-    <div className="flex h-[5.8mm] items-end gap-2">
-      <b className="whitespace-nowrap">{label}</b>
-      <i className="min-h-[4mm] flex-1 border-b-[.3mm] border-black px-1 not-italic">
-        {value ?? ""}
-      </i>
-    </div>
-  );
+  return parts.join(" · ");
 }
 
 function Box({ checked }: { checked: boolean }) {
   return (
-    <span className="inline-flex h-[4.6mm] w-[9mm] items-center justify-center border-[.3mm] border-black">
-      {checked && (
-        <svg
-          viewBox="0 0 16 16"
-          className="h-[4mm] w-[4mm]"
-          fill="none"
-          stroke="#000"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <path d="M3 8.5 6.5 12 13 4" />
-        </svg>
-      )}
+    <span
+      className={`inline-flex h-[4.2mm] w-[7.5mm] items-center justify-center border-[0.35mm] ${
+        checked ? "border-[#005baa] bg-[#eff6ff]" : "border-[#334155] bg-white"
+      }`}
+    >
+      {checked && <Check className="h-[3.3mm] w-[3.3mm] stroke-[2.75] text-[#005baa]" />}
     </span>
-  );
-}
-
-function Th({ children }: { children: React.ReactNode }) {
-  return (
-    <th className="border-[.3mm] border-black bg-[#f3f3f3] text-[10pt] font-bold">
-      {children}
-    </th>
   );
 }

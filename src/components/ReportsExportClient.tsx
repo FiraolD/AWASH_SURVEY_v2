@@ -487,7 +487,8 @@ export function ReportsExportClient({
           )}
           <Button
             variant="secondary"
-            onClick={() => openReportCatalogPrompt("pdf")}
+            onClick={() => triggerDownload("pdf")}
+            loading={downloading === "pdf"}
             disabled={loadingPreview || effectiveSummary.totalReports === 0}
             icon={<FileText className="h-4 w-4 text-[color:var(--rep)]" />}
           >
@@ -497,7 +498,8 @@ export function ReportsExportClient({
           </Button>
           <Button
             variant="secondary"
-            onClick={() => openReportCatalogPrompt("xlsx")}
+            onClick={() => triggerDownload("xlsx")}
+            loading={downloading === "xlsx"}
             disabled={loadingPreview || effectiveSummary.totalReports === 0}
             icon={<FileSpreadsheet className="h-4 w-4 text-[color:var(--success)]" />}
           >
@@ -518,6 +520,91 @@ export function ReportsExportClient({
           </Button>
         </div>
       </header>
+
+      {/* On-Page Report Type Chooser Bar */}
+      <section
+        aria-label={tr("የሚላከውን የሪፖርት ዓይነት ይምረጡ", "Select Report Type to Export")}
+        className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-[color:var(--card)] p-4 shadow-[var(--shadow-xs)]"
+      >
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="space-y-0.5">
+              <label
+                htmlFor="onpage-export-type"
+                className="block text-xs font-semibold text-[color:var(--ink)]"
+              >
+                {tr("የሚላከውን የሪፖርት ዓይነት ይምረጡ", "Choose Report to Export")}
+              </label>
+              <p className="text-xs text-[color:var(--mut)]">
+                {selectedCatalogOption.includes}
+              </p>
+              {salvageMissingInScope && (
+                <p className="text-xs font-medium text-[color:var(--warn)]">
+                  {tr(
+                    "በተመረጡት ሪፖርቶች ውስጥ የቅሪት (Salvage) እቃ የለም።",
+                    "No salvage recovery items exist in the currently matched or selected reports.",
+                  )}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div
+              role="group"
+              aria-label={tr("የሪፖርት ዓይነቶች", "Report types")}
+              className="inline-flex flex-wrap rounded-[var(--r)] border border-[color:var(--line)] bg-[color:var(--surface-subtle)] p-1 gap-1"
+            >
+              {reportCatalog.map((item) => {
+                const Icon = item.icon;
+                const active = exportType === item.id;
+                const shortLabel =
+                  item.id === "reports_register"
+                    ? tr("የተጠናቀቁ ሪፖርቶች", "Finalized Reports")
+                    : item.id === "salvage_detail"
+                      ? tr("ቅሪት (Salvage)", "Salvage Items")
+                      : item.id === "executive_summary"
+                        ? tr("ማጠቃለያ", "Summary")
+                        : tr("ሙሉ የተጠቃለለ", "Consolidated");
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => handleSelectExportType(item.id)}
+                    className={
+                      "inline-flex items-center gap-1.5 rounded-[6px] px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors " +
+                      (active
+                        ? "bg-[color:var(--card)] text-[color:var(--acc)] shadow-[var(--shadow-xs)]"
+                        : "text-[color:var(--mut)] hover:text-[color:var(--ink)]")
+                    }
+                  >
+                    <Icon className="h-3.5 w-3.5 shrink-0" />
+                    <span>{shortLabel}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="w-full sm:w-64">
+              <Select
+                id="onpage-export-type"
+                aria-label={tr("የሪፖርት ካታሎግ ዓይነት", "Report catalog type")}
+                value={exportType}
+                onChange={(e) =>
+                  handleSelectExportType(e.target.value as ExportReportType)
+                }
+              >
+                {reportCatalog.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.title}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          </div>
+        </div>
+      </section>
 
       {/* Report Catalog Selection Modal Prompt */}
       <Modal
