@@ -25,9 +25,8 @@ const nextConfig = {
       allowedOrigins: [
         "**.run.app",
         "**.googleusercontent.com",
-        "localhost:3099",
-        "localhost:3099",
-        "127.0.0.1:3099",
+        "localhost:3000",
+        "127.0.0.1:3000",
         ...(appHost ? [appHost] : []),
       ],
     },
@@ -41,9 +40,9 @@ const nextConfig = {
   // ---------------------------------------------------------------
   // Packages that must not be bundled by webpack
   // ---------------------------------------------------------------
-  // Keeps pdfkit and @react-pdf/renderer external so Next.js doesn't 
+  // Keeps pdfkit, exceljs, and @react-pdf/renderer external so Next.js doesn't 
   // break their internal file paths (fixes the Helvetica font crash).
-  serverExternalPackages: ["@react-pdf/renderer", "pdfkit", "bcryptjs"],
+  serverExternalPackages: ["@react-pdf/renderer", "pdfkit", "exceljs", "bcryptjs"],
 
   // ---------------------------------------------------------------
   // Images
