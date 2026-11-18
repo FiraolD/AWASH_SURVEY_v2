@@ -54,9 +54,9 @@ export function ToastHost() {
   useEffect(() => { setItems([]); }, [pathname]);
 
   const ring: Record<Kind, string> = {
-    success: "border-[color:var(--line)] bg-white",
-    error:   "border-[#fecaca] bg-white",
-    info:    "border-[color:var(--line)] bg-white",
+    success: "border-[color:var(--line)] bg-[color:var(--card)]",
+    error:   "border-[color:var(--rep-line)] bg-[color:var(--card)]",
+    info:    "border-[color:var(--line)] bg-[color:var(--card)]",
   };
   const iconMap: Record<Kind, React.ReactNode> = {
     success: <CheckCircle2 className="h-4 w-4" />,

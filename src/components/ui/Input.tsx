@@ -3,7 +3,7 @@ import { forwardRef, type InputHTMLAttributes, type SelectHTMLAttributes } from 
 import { ChevronDown } from "lucide-react";
 
 const BASE =
-  "h-10 w-full rounded-[var(--r)] border border-[color:var(--line-2)] bg-white px-3 text-sm text-[color:var(--ink)] " +
+  "h-10 w-full rounded-[var(--r)] border border-[color:var(--line-2)] bg-[color:var(--card)] px-3 text-sm text-[color:var(--ink)] " +
   "placeholder:text-[color:var(--mut)] " +
   "focus:border-[color:var(--acc)] focus:outline-none focus:ring-2 focus:ring-[color:var(--acc-ring)] " +
   "disabled:bg-[color:var(--bg)] disabled:text-[color:var(--mut)] disabled:cursor-not-allowed transition-shadow";

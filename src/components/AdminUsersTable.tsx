@@ -120,7 +120,7 @@ export function AdminUsersTable({
 
   return (
     <>
-      <div className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white p-4 shadow-[var(--shadow-xs)]">
+      <div className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-[color:var(--card)] p-4 shadow-[var(--shadow-xs)]">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-12">
           <div className="relative lg:col-span-4">
             <Search
@@ -196,7 +196,7 @@ export function AdminUsersTable({
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white shadow-[var(--shadow-xs)]">
+      <div className="overflow-hidden rounded-[var(--r-lg)] border border-[color:var(--line)] bg-[color:var(--card)] shadow-[var(--shadow-xs)]">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="border-b border-[color:var(--line)] bg-[color:var(--bg)] text-left text-[11px] font-semibold uppercase tracking-wider text-[color:var(--mut)]">
@@ -245,7 +245,7 @@ export function AdminUsersTable({
                   >
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-2.5">
-                        <span className="flex h-8 w-8 flex-none items-center justify-center rounded-md border border-[#bfdbfe] bg-[color:var(--acc-2)] text-xs font-semibold text-[color:var(--acc)]">
+                        <span className="flex h-8 w-8 flex-none items-center justify-center rounded-md border border-[color:var(--acc-line)] bg-[color:var(--acc-2)] text-xs font-semibold text-[color:var(--acc)]">
                           {r.fullName
                             .split(" ")
                             .filter(Boolean)
@@ -650,7 +650,7 @@ function ResetPasswordModal({
               `Are you sure you want to reset the password for ${user.fullName}?`,
             )}
           </p>
-          <p className="mt-3 rounded-[var(--r)] border border-[#fde68a] bg-[color:var(--warn-2)] px-3 py-2 text-xs text-[#b45309]">
+          <p className="mt-3 rounded-[var(--r)] border border-[color:var(--warn-line)] bg-[color:var(--warn-2)] px-3 py-2 text-xs text-[color:var(--warn)]">
             {tr(
               "የይለፍ ቃሉ ወደ Insurance123 ይመለሳል። ተጠቃሚው በሚቀጥለው ጊዜ ሲገባ እንዲቀይረው ይጠየቃል።",
               "The password will be reset to Insurance123. The user will be forced to change it on their next login.",

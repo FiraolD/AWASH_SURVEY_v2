@@ -107,7 +107,7 @@ export default async function HelpPage({
         {steps.map((s) => (
           <div
             key={s.num}
-            className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white p-5 shadow-[var(--shadow-xs)]"
+            className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-[color:var(--card)] p-5 shadow-[var(--shadow-xs)]"
           >
             <div className="mb-3 flex items-center justify-between">
               <span className="flex h-8 w-8 items-center justify-center rounded-md border border-[color:var(--line)] bg-[color:var(--surface-subtle)]">
@@ -128,7 +128,7 @@ export default async function HelpPage({
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <section className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white p-5 shadow-[var(--shadow-xs)]">
+        <section className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-[color:var(--card)] p-5 shadow-[var(--shadow-xs)]">
           <div className="mb-4 flex items-center gap-2">
             <Keyboard className="h-4 w-4 text-[color:var(--acc)]" />
             <h2 className="text-sm font-semibold text-[color:var(--ink)]">
@@ -150,7 +150,7 @@ export default async function HelpPage({
           </div>
         </section>
 
-        <section className="flex flex-col justify-between rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white p-5 shadow-[var(--shadow-xs)]">
+        <section className="flex flex-col justify-between rounded-[var(--r-lg)] border border-[color:var(--line)] bg-[color:var(--card)] p-5 shadow-[var(--shadow-xs)]">
           <div>
             <div className="mb-3 flex items-center gap-2">
               <CheckCircle2 className="h-4 w-4 text-[color:var(--success)]" />

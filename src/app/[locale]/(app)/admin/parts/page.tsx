@@ -52,7 +52,7 @@ export default async function AdminPartsPage({
         {can(user.role, "parts.edit") && (
           <Link
             href={`/${currentLocale}/admin/custom-parts`}
-            className="inline-flex h-9 items-center gap-1.5 rounded-[var(--r)] border border-[color:var(--line)] bg-white px-3 text-xs font-medium text-[color:var(--ink-2)] hover:bg-[color:var(--surface-subtle)] hover:text-[color:var(--ink)] whitespace-nowrap"
+            className="inline-flex h-9 items-center gap-1.5 rounded-[var(--r)] border border-[color:var(--line)] bg-[color:var(--card)] px-3 text-xs font-medium text-[color:var(--ink-2)] hover:bg-[color:var(--surface-subtle)] hover:text-[color:var(--ink)] whitespace-nowrap"
           >
             <PackagePlus className="h-3.5 w-3.5 text-[color:var(--mut)]" />
             <span>{tr("በእጅ የተጨመሩ እቃዎች", "Review custom parts")}</span>
@@ -63,7 +63,7 @@ export default async function AdminPartsPage({
       {waiting > 0 && (
         <Link
           href={`/${currentLocale}/admin/custom-parts`}
-          className="flex items-center justify-between gap-3 rounded-[var(--r-lg)] border border-[#fde68a] bg-[color:var(--warn-2)] px-4 py-3 text-sm text-[color:var(--warn)] hover:underline"
+          className="flex items-center justify-between gap-3 rounded-[var(--r-lg)] border border-[color:var(--warn-line)] bg-[color:var(--warn-2)] px-4 py-3 text-sm text-[color:var(--warn)] hover:underline"
         >
           <span>
             {tr(

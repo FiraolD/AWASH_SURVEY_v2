@@ -11,7 +11,7 @@ export default function ReportsLoading() {
       </div>
 
       {/* Stats + Chart card skeleton */}
-      <div className="overflow-hidden rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white shadow-[var(--shadow-xs)]">
+      <div className="overflow-hidden rounded-[var(--r-lg)] border border-[color:var(--line)] bg-[color:var(--card)] shadow-[var(--shadow-xs)]">
         <div className="flex items-center justify-between border-b border-[color:var(--line)] px-5 py-4">
           <div className="space-y-1.5">
             <div className="skeleton h-4 w-48" />
@@ -33,7 +33,7 @@ export default function ReportsLoading() {
       </div>
 
       {/* Filter bar skeleton */}
-      <div className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white p-4 shadow-[var(--shadow-xs)]">
+      <div className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-[color:var(--card)] p-4 shadow-[var(--shadow-xs)]">
         <div className="mb-4 flex items-center justify-between border-b border-[color:var(--line)] pb-3.5">
           <div className="skeleton h-8 w-72 rounded-[var(--r)]" />
           <div className="skeleton h-4 w-44" />
@@ -49,7 +49,7 @@ export default function ReportsLoading() {
       </div>
 
       {/* Table skeleton */}
-      <div className="overflow-hidden rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white shadow-[var(--shadow-xs)]">
+      <div className="overflow-hidden rounded-[var(--r-lg)] border border-[color:var(--line)] bg-[color:var(--card)] shadow-[var(--shadow-xs)]">
         <div className="border-b border-[color:var(--line)] bg-[color:var(--bg)] px-4 py-3">
           <div className="skeleton h-4 w-full max-w-2xl" />
         </div>

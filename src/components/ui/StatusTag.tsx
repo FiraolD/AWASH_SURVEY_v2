@@ -6,15 +6,15 @@ const TONE_MAP: Record<StatusTone, string> = {
   neutral:
     "border-[color:var(--line)] bg-[color:var(--surface-subtle)] text-[color:var(--ink-2)]",
   accent:
-    "border-[#bfdbfe] bg-[color:var(--acc-2)] text-[color:var(--acc)]",
+    "border-[color:var(--acc-line)] bg-[color:var(--acc-2)] text-[color:var(--acc)]",
   success:
-    "border-[#bbf7d0] bg-[color:var(--success-2)] text-[#15803d]",
+    "border-[color:var(--success-line)] bg-[color:var(--success-2)] text-[color:var(--success)]",
   warn:
-    "border-[#fde68a] bg-[color:var(--warn-2)] text-[#b45309]",
+    "border-[color:var(--warn-line)] bg-[color:var(--warn-2)] text-[color:var(--warn)]",
   danger:
-    "border-[#fecaca] bg-[color:var(--rep-2)] text-[color:var(--rep)]",
+    "border-[color:var(--rep-line)] bg-[color:var(--rep-2)] text-[color:var(--rep)]",
   info:
-    "border-[#bfdbfe] bg-[color:var(--fix-2)] text-[color:var(--fix)]",
+    "border-[color:var(--fix-line)] bg-[color:var(--fix-2)] text-[color:var(--fix)]",
 };
 
 export function StatusTag({

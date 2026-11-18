@@ -74,7 +74,7 @@ export function ReportsFilterBar({
   ] as const;
 
   return (
-    <div className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white p-4 shadow-[var(--shadow-xs)]">
+    <div className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-[color:var(--card)] p-4 shadow-[var(--shadow-xs)]">
       {/* Quick status switcher */}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-[color:var(--line)] pb-3.5">
         <div
@@ -94,7 +94,7 @@ export function ReportsFilterBar({
                 className={
                   "rounded-[var(--r-sm)] px-3 py-1 text-xs font-medium whitespace-nowrap transition-colors " +
                   (active
-                    ? "bg-white text-[color:var(--ink)] shadow-[var(--shadow-xs)]"
+                    ? "bg-[color:var(--card)] text-[color:var(--ink)] shadow-[var(--shadow-xs)]"
                     : "text-[color:var(--mut)] hover:text-[color:var(--ink)]")
                 }
               >

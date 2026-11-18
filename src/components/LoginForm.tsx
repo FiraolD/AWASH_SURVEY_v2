@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useFormStatus } from "react-dom";
 import { AlertCircle, ArrowRight, Eye, EyeOff, Loader2, Lock, User } from "lucide-react";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import type { Messages } from "@/lib/i18n";
 
 export function LoginForm({
@@ -25,7 +26,7 @@ export function LoginForm({
   return (
     <div className="w-full max-w-md anim-slide">
       <div className="mb-8 flex items-center justify-center gap-3 lg:hidden">
-        <div className="flex h-11 w-11 items-center justify-center rounded-[var(--r)] border border-[color:var(--line)] bg-white p-1 shadow-[var(--shadow-xs)]">
+        <div className="flex h-11 w-11 items-center justify-center rounded-[var(--r)] border border-[color:var(--line)] bg-[color:var(--card)] p-1 shadow-[var(--shadow-xs)]">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/logo.jpg" alt="Awash" className="h-8 w-8 rounded-[var(--r-sm)] object-contain" />
         </div>
@@ -35,7 +36,7 @@ export function LoginForm({
         </div>
       </div>
 
-      <div className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white p-8 shadow-[var(--shadow)] sm:p-10">
+      <div className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-[color:var(--card)] p-8 shadow-[var(--shadow)] sm:p-10">
         <div className="mb-8">
           <h1 className="text-balance text-2xl font-bold tracking-tight text-[color:var(--ink)]">
             {messages.login.title}
@@ -48,7 +49,7 @@ export function LoginForm({
         </div>
 
         {locked > 0 && (
-          <div className="mb-5 flex items-start gap-2.5 rounded-[var(--r)] border border-[#fecaca] bg-[color:var(--rep-2)] px-3.5 py-3 text-sm text-[color:var(--rep)] anim-fade">
+          <div className="mb-5 flex items-start gap-2.5 rounded-[var(--r)] border border-[color:var(--rep-line)] bg-[color:var(--rep-2)] px-3.5 py-3 text-sm text-[color:var(--rep)] anim-fade">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
             <span>
               {locale === "am"
@@ -59,7 +60,7 @@ export function LoginForm({
         )}
 
         {expired && !error && locked === 0 && (
-          <div className="mb-5 flex items-start gap-2.5 rounded-[var(--r)] border border-[#fde68a] bg-[color:var(--warn-2)] px-3.5 py-3 text-sm text-[color:var(--warn)] anim-fade">
+          <div className="mb-5 flex items-start gap-2.5 rounded-[var(--r)] border border-[color:var(--warn-line)] bg-[color:var(--warn-2)] px-3.5 py-3 text-sm text-[color:var(--warn)] anim-fade">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
             <span>
               {locale === "am"
@@ -70,7 +71,7 @@ export function LoginForm({
         )}
 
         {error && (
-          <div className="mb-5 flex items-start gap-2.5 rounded-[var(--r)] border border-[#fecaca] bg-[color:var(--rep-2)] px-3.5 py-3 text-sm text-[color:var(--rep)] anim-fade">
+          <div className="mb-5 flex items-start gap-2.5 rounded-[var(--r)] border border-[color:var(--rep-line)] bg-[color:var(--rep-2)] px-3.5 py-3 text-sm text-[color:var(--rep)] anim-fade">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
             <span>{messages.login.error}</span>
           </div>
@@ -96,7 +97,7 @@ export function LoginForm({
                 autoComplete="username"
                 autoFocus
                 placeholder={locale === "am" ? "ለምሳሌ admin" : "e.g. admin"}
-                className="h-10 w-full rounded-[var(--r)] border border-[color:var(--line-2)] bg-white pl-10 pr-3 text-sm text-[color:var(--ink)] placeholder:text-[color:var(--mut)] focus:border-[color:var(--acc)] focus:outline-none focus:ring-2 focus:ring-[color:var(--acc-ring)] transition-shadow"
+                className="h-10 w-full rounded-[var(--r)] border border-[color:var(--line-2)] bg-[color:var(--card)] pl-10 pr-3 text-sm text-[color:var(--ink)] placeholder:text-[color:var(--mut)] focus:border-[color:var(--acc)] focus:outline-none focus:ring-2 focus:ring-[color:var(--acc-ring)] transition-shadow"
               />
             </div>
           </div>
@@ -119,7 +120,7 @@ export function LoginForm({
                 required
                 autoComplete="current-password"
                 placeholder="••••••••"
-                className="h-10 w-full rounded-[var(--r)] border border-[color:var(--line-2)] bg-white pl-10 pr-11 text-sm text-[color:var(--ink)] placeholder:text-[color:var(--mut)] focus:border-[color:var(--acc)] focus:outline-none focus:ring-2 focus:ring-[color:var(--acc-ring)] transition-shadow"
+                className="h-10 w-full rounded-[var(--r)] border border-[color:var(--line-2)] bg-[color:var(--card)] pl-10 pr-11 text-sm text-[color:var(--ink)] placeholder:text-[color:var(--mut)] focus:border-[color:var(--acc)] focus:outline-none focus:ring-2 focus:ring-[color:var(--acc-ring)] transition-shadow"
               />
               <button
                 type="button"
@@ -148,17 +149,15 @@ export function LoginForm({
           </div>
         </form>
 
-        <div className="mt-7 flex items-center justify-between border-t border-[color:var(--line)] pt-5 text-xs">
-          <span className="text-[color:var(--mut)]">
-            {locale === "am" ? "ቋንቋ" : "Language"}
-          </span>
+        <div className="mt-7 flex flex-wrap items-center justify-between gap-3 border-t border-[color:var(--line)] pt-5 text-xs">
+          <ThemeToggle locale={locale} />
           <div className="inline-flex items-center rounded-[var(--r)] border border-[color:var(--line)] bg-[color:var(--surface-subtle)] p-0.5">
             <a
               href="/en/login"
               className={
                 "rounded-[6px] px-3 py-1 font-medium whitespace-nowrap transition-colors " +
                 (locale === "en"
-                  ? "bg-white text-[color:var(--ink)] shadow-[var(--shadow-xs)]"
+                  ? "bg-[color:var(--card)] text-[color:var(--ink)] shadow-[var(--shadow-xs)]"
                   : "text-[color:var(--mut)] hover:text-[color:var(--ink)]")
               }
             >
@@ -169,7 +168,7 @@ export function LoginForm({
               className={
                 "rounded-[6px] px-3 py-1 font-medium whitespace-nowrap transition-colors " +
                 (locale === "am"
-                  ? "bg-white text-[color:var(--ink)] shadow-[var(--shadow-xs)]"
+                  ? "bg-[color:var(--card)] text-[color:var(--ink)] shadow-[var(--shadow-xs)]"
                   : "text-[color:var(--mut)] hover:text-[color:var(--ink)]")
               }
             >

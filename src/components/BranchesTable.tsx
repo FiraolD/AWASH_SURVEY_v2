@@ -64,7 +64,7 @@ export function BranchesTable({ rows, locale }: { rows: Row[]; locale: string })
         {rows.map((r) => (
           <div
             key={r.id}
-            className={"rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white p-4 shadow-[var(--shadow-xs)] " + (r.isActive ? "" : "opacity-60")}
+            className={"rounded-[var(--r-lg)] border border-[color:var(--line)] bg-[color:var(--card)] p-4 shadow-[var(--shadow-xs)] " + (r.isActive ? "" : "opacity-60")}
           >
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
@@ -92,7 +92,7 @@ export function BranchesTable({ rows, locale }: { rows: Row[]; locale: string })
       </div>
 
       {/* tablets and desktops */}
-      <div className="hidden overflow-hidden rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white shadow-[var(--shadow-xs)] md:block">
+      <div className="hidden overflow-hidden rounded-[var(--r-lg)] border border-[color:var(--line)] bg-[color:var(--card)] shadow-[var(--shadow-xs)] md:block">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="border-b border-[color:var(--line)] bg-[color:var(--bg)] text-left text-[11px] font-semibold uppercase tracking-wider text-[color:var(--mut)]">

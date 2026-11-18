@@ -16,6 +16,8 @@ import {
   ChevronUp,
   Download,
   GripVertical,
+  MessageSquarePlus,
+  Pencil,
   Trash2,
   X,
 } from "lucide-react";
@@ -880,7 +882,7 @@ export function ReportForm({
                 className={
                   "flex flex-1 items-center justify-center gap-1.5 rounded-[var(--r)] px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors sm:text-sm " +
                   (tab === k
-                    ? "bg-white text-[color:var(--ink)] shadow-[var(--shadow-xs)]"
+                    ? "bg-[color:var(--card)] text-[color:var(--ink)] shadow-[var(--shadow-xs)]"
                     : "text-[color:var(--mut)] hover:text-[color:var(--ink)]")
                 }
               >
@@ -893,7 +895,7 @@ export function ReportForm({
                         ? "bg-[color:var(--rep-2)] text-[color:var(--rep)]"
                         : tab === k
                           ? "bg-[color:var(--acc-2)] text-[color:var(--acc)]"
-                          : "bg-white/70 text-[color:var(--ink-2)]")
+                          : "bg-[color:var(--card)]/70 text-[color:var(--ink-2)]")
                     }
                   >
                     {badge}
@@ -913,7 +915,7 @@ export function ReportForm({
               (report.status === "finalized"
                 ? "border-[color:var(--success)] bg-[color:var(--success-2)]"
                 : report.status === "void"
-                  ? "border-[#fecaca] bg-[color:var(--rep-2)]"
+                  ? "border-[color:var(--rep-line)] bg-[color:var(--rep-2)]"
                   : "border-[color:var(--line-2)] bg-[color:var(--bg)]")
             }
           >
@@ -964,7 +966,7 @@ export function ReportForm({
           </div>
         )}
 
-        <div className={"rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white p-5 shadow-[var(--shadow-sm)] " + hideUnless("details")}>
+        <div className={"rounded-[var(--r-lg)] border border-[color:var(--line)] bg-[color:var(--card)] p-5 shadow-[var(--shadow-sm)] " + hideUnless("details")}>
           {!readonly && !headerOpen ? (
             <div className="flex flex-wrap items-center gap-3">
               <div className="min-w-0 flex-1">
@@ -975,8 +977,8 @@ export function ReportForm({
                       className={
                         "rounded-full border px-2 py-0.5 text-xs font-medium " +
                         (header.coverage === "comprehensive"
-                          ? "border-[#b3d4f0] bg-[color:var(--acc-2)] text-[color:var(--acc)]"
-                          : "border-[#fde68a] bg-[color:var(--warn-2)] text-[color:var(--warn)]")
+                          ? "border-[color:var(--acc-line)] bg-[color:var(--acc-2)] text-[color:var(--acc)]"
+                          : "border-[color:var(--warn-line)] bg-[color:var(--warn-2)] text-[color:var(--warn)]")
                       }
                     >
                       {header.coverage === "comprehensive" ? tr("ሙሉ", "Comprehensive") : tr("ሦስተኛ ወገን", "Third party")}
@@ -1009,8 +1011,8 @@ export function ReportForm({
                     className={
                       "rounded-full border px-2 py-0.5 text-xs font-medium " +
                       (header.coverage === "comprehensive"
-                        ? "border-[#b3d4f0] bg-[color:var(--acc-2)] text-[color:var(--acc)]"
-                        : "border-[#fde68a] bg-[color:var(--warn-2)] text-[color:var(--warn)]")
+                        ? "border-[color:var(--acc-line)] bg-[color:var(--acc-2)] text-[color:var(--acc)]"
+                        : "border-[color:var(--warn-line)] bg-[color:var(--warn-2)] text-[color:var(--warn)]")
                     }
                   >
                     {header.coverage === "comprehensive"
@@ -1152,7 +1154,7 @@ export function ReportForm({
         </div>
 
         {!readonly && (
-          <div className={"rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white p-5 shadow-[var(--shadow-sm)] " + hideUnless("parts")}>
+          <div className={"rounded-[var(--r-lg)] border border-[color:var(--line)] bg-[color:var(--card)] p-5 shadow-[var(--shadow-sm)] " + hideUnless("parts")}>
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-xs font-medium uppercase tracking-wider text-[color:var(--mut)]">
                 {messages.form.searchParts}
@@ -1317,7 +1319,7 @@ export function ReportForm({
         )}
 
         {!readonly && historyRef.current.length > 0 && (
-          <div className="flex items-center justify-between rounded-[var(--r)] border border-[color:var(--line)] bg-white px-3 py-2 text-sm shadow-[var(--shadow-xs)]">
+          <div className="flex items-center justify-between rounded-[var(--r)] border border-[color:var(--line)] bg-[color:var(--card)] px-3 py-2 text-sm shadow-[var(--shadow-xs)]">
             <span className="text-[color:var(--mut)]">
               {historyRef.current.length} {tr("ለውጦች መመለስ ይቻላል", "changes available to undo")}
             </span>
@@ -1497,14 +1499,24 @@ export function ReportForm({
           }
           return "";
         })()}
-        title={conditionFor?.kind === "bulk-move" ? tr("ወደ መተኪያ ማዛወር", "Move to Replace") : undefined}
+        title={
+          conditionFor?.kind === "bulk-move"
+            ? tr("ወደ መተኪያ ማዛወር", "Move to Replace")
+            : conditionFor?.kind === "edit"
+              ? conditionFor.item.action === "replace"
+                ? tr("የመተኪያ ዝርዝር እና መግለጫ አርትዕ", "Edit part details & remark")
+                : tr("የጥገና መግለጫ አርትዕ", "Edit repair remark")
+              : undefined
+        }
         submitLabel={
           conditionFor?.kind === "bulk-move"
             ? tr(
                 `${conditionFor.ids.length} እቃዎችን አዛውር`,
                 `Move ${conditionFor.ids.length} item${conditionFor.ids.length === 1 ? "" : "s"}`,
               )
-            : undefined
+            : conditionFor?.kind === "edit"
+              ? tr("ለውጦችን አስቀምጥ", "Save changes")
+              : undefined
         }
       />
 
@@ -1521,7 +1533,7 @@ export function ReportForm({
       />
       {!readonly && (
         <div
-          className="fixed inset-x-0 bottom-0 z-30 border-t border-[color:var(--line)] bg-white/95 px-3 pt-2 backdrop-blur lg:hidden"
+          className="fixed inset-x-0 bottom-0 z-30 border-t border-[color:var(--line)] bg-[color:var(--card)]/95 px-3 pt-2 backdrop-blur lg:hidden"
           style={{ paddingBottom: "calc(0.5rem + env(safe-area-inset-bottom))" }}
         >
           <div className="mx-auto flex max-w-[1280px] items-center gap-2">
@@ -1578,7 +1590,7 @@ export function ReportForm({
               rows={3}
               maxLength={300}
               autoFocus
-              className="w-full resize-none rounded-[var(--r)] border border-[color:var(--line-2)] bg-white p-2 text-sm focus:border-[color:var(--acc)] focus:outline-none focus:ring-2 focus:ring-[color:var(--acc-ring)]"
+              className="w-full resize-none rounded-[var(--r)] border border-[color:var(--line-2)] bg-[color:var(--card)] p-2 text-sm text-[color:var(--ink)] focus:border-[color:var(--acc)] focus:outline-none focus:ring-2 focus:ring-[color:var(--acc-ring)]"
               placeholder={tr("ለምሳሌ፡ በስህተት የተፈጠረ ሪፖርት", "e.g. Created by mistake / wrong vehicle")}
             />
           </label>
@@ -1621,7 +1633,7 @@ export function ReportForm({
       >
         <div className="space-y-3 text-sm">
           {missing.length > 0 && (
-            <div className="rounded-[var(--r)] border border-[#fecaca] bg-[color:var(--rep-2)] p-3 text-[color:var(--rep)]">
+            <div className="rounded-[var(--r)] border border-[color:var(--rep-line)] bg-[color:var(--rep-2)] p-3 text-[color:var(--rep)]">
               <p className="font-semibold">{tr("እነዚህ አስፈላጊ መስኮች ይጎድላሉ፦", "These required details are missing:")}</p>
               <ul className="mt-1 list-disc pl-5">
                 {missing.map((k) => (
@@ -1713,13 +1725,13 @@ function ItemList({
   };
 
   return (
-    <div className="overflow-hidden rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white shadow-[var(--shadow-sm)]">
+    <div className="overflow-hidden rounded-[var(--r-lg)] border border-[color:var(--line)] bg-[color:var(--card)] shadow-[var(--shadow-sm)]">
       <div
         className={
           "flex items-center gap-2 px-4 py-3 " +
           (isRep
-            ? "bg-[color:var(--rep-2)] border-b border-[#fecaca]"
-            : "bg-[color:var(--fix-2)] border-b border-[#c7d2fe]")
+            ? "bg-[color:var(--rep-2)] border-b border-[color:var(--rep-line)]"
+            : "bg-[color:var(--fix-2)] border-b border-[color:var(--fix-line)]")
         }
       >
         <span
@@ -1808,38 +1820,74 @@ function ItemList({
                     )}
                   </div>
                   {it.remark && (
-                    <div className="truncate text-[11px] text-[color:var(--mut)] italic mt-0.5">
+                    <div
+                      onClick={!readonly ? () => onEditDetails?.(it) : undefined}
+                      className={
+                        "mt-0.5 truncate text-[11px] text-[color:var(--mut)] italic " +
+                        (!readonly ? "cursor-pointer hover:text-[color:var(--ink-2)]" : "")
+                      }
+                      title={!readonly ? (locale === "am" ? "መግለጫውን ለመቀየር ጠቅ ያድርጉ" : "Click to modify remark") : it.remark}
+                    >
                       {it.remark}
                     </div>
                   )}
-                  {isRep && hasBadge && (
-                    <button
-                      type="button"
-                      disabled={readonly}
-                      onClick={() => onEditDetails?.(it)}
-                      className={
-                        "mt-1 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide transition-all " +
-                        (cond === "new"
-                          ? "border-[#b3d4f0] bg-[color:var(--acc-2)] text-[color:var(--acc)]"
-                          : "border-[#fde68a] bg-[color:var(--warn-2)] text-[color:var(--warn)]") +
-                        (readonly ? "" : " hover:brightness-95 hover:shadow-[var(--shadow-xs)]")
-                      }
-                      title={readonly ? "" : locale === "am" ? "ለመቀየር ጠቅ ያድርጉ" : "Click to change"}
-                    >
-                      {cond && conditionLabel[cond]}
-                      {cond && orig && <span className="opacity-50">/</span>}
-                      {orig && <span className="opacity-80">{originLabel[orig]}</span>}
-                    </button>
-                  )}
-                  {!isRep && !readonly && !it.remark && (
-                    <button
-                      type="button"
-                      onClick={() => onEditDetails?.(it)}
-                      className="mt-1 text-[10px] text-[color:var(--acc)] hover:underline"
-                    >
-                      {locale === "am" ? "+ መግለጫ ጨምር" : "+ Add remark"}
-                    </button>
-                  )}
+                  <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                    {isRep && hasBadge && (
+                      <button
+                        type="button"
+                        disabled={readonly}
+                        onClick={() => onEditDetails?.(it)}
+                        className={
+                          "inline-flex items-center gap-1 rounded-[var(--r-sm)] border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide transition-all " +
+                          (cond === "new"
+                            ? "border-[color:var(--acc-line)] bg-[color:var(--acc-2)] text-[color:var(--acc)]"
+                            : "border-[color:var(--warn-line)] bg-[color:var(--warn-2)] text-[color:var(--warn)]") +
+                          (readonly ? "" : " hover:brightness-95 hover:shadow-[var(--shadow-xs)]")
+                        }
+                        title={readonly ? "" : locale === "am" ? "ሁኔታ/ምንጭ ለመቀየር ጠቅ ያድርጉ" : "Click to change condition/origin"}
+                      >
+                        {cond && conditionLabel[cond]}
+                        {cond && orig && <span className="opacity-50">/</span>}
+                        {orig && <span className="opacity-80">{originLabel[orig]}</span>}
+                      </button>
+                    )}
+
+                    {!readonly && (
+                      <button
+                        type="button"
+                        onClick={() => onEditDetails?.(it)}
+                        className="inline-flex items-center gap-1 rounded-[var(--r-sm)] border border-[color:var(--line)] bg-[color:var(--surface-subtle)] px-1.5 py-0.5 text-[11px] font-medium text-[color:var(--acc)] hover:border-[color:var(--acc-line)] hover:bg-[color:var(--acc-2)] transition-colors"
+                        title={
+                          it.remark
+                            ? locale === "am"
+                              ? "መግለጫ እና ዝርዝር አርትዕ"
+                              : "Edit remark & details"
+                            : locale === "am"
+                              ? "መግለጫ ጨምር"
+                              : "Add remark"
+                        }
+                      >
+                        {it.remark ? (
+                          <Pencil className="h-3 w-3" />
+                        ) : (
+                          <MessageSquarePlus className="h-3 w-3" />
+                        )}
+                        <span>
+                          {it.remark
+                            ? isRep
+                              ? locale === "am"
+                                ? "መግለጫ / ዝርዝር አርትዕ"
+                                : "Edit remark / details"
+                              : locale === "am"
+                                ? "መግለጫ አርትዕ"
+                                : "Edit remark"
+                            : locale === "am"
+                              ? "+ መግለጫ ጨምር"
+                              : "Add remark"}
+                        </span>
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 {isRep && onToggleRecovery && !readonly && (
@@ -1919,11 +1967,11 @@ function AddButtons({
     "px-2 py-1 text-xs font-medium text-[color:var(--rep)] hover:bg-[color:var(--rep-2)] max-md:px-3 max-md:py-2";
   return (
     <div className="flex flex-none flex-wrap items-center justify-end gap-1.5">
-      <div className="inline-flex overflow-hidden rounded-[var(--r)] border border-[#fecaca]">
+      <div className="inline-flex overflow-hidden rounded-[var(--r)] border border-[color:var(--rep-line)]">
         <button type="button" className={seg} onClick={() => onReplace("new")}>
           + {tr("መተኪያ", "Replace")} · {messages.form.conditionNew}
         </button>
-        <button type="button" className={seg + " border-l border-[#fecaca]"} onClick={() => onReplace("used")}>
+        <button type="button" className={seg + " border-l border-[color:var(--rep-line)]"} onClick={() => onReplace("used")}>
           {messages.form.conditionUsed}
         </button>
       </div>

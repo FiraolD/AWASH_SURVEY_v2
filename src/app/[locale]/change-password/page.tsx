@@ -61,9 +61,9 @@ export default function ChangePasswordPage() {
 
   return (
     <div className="flex min-h-[80vh] items-center justify-center p-4">
-      <div className="w-full max-w-md rounded-xl border border-[color:var(--line)] bg-white p-6 shadow-lg sm:p-8">
-        <h1 className="mb-2 text-2xl font-semibold text-ink">{tr("የይለፍ ቃል ቀይር", "Change password")}</h1>
-        <p className="mb-6 text-sm text-mut">
+      <div className="w-full max-w-md rounded-xl border border-[color:var(--line)] bg-[color:var(--card)] p-6 shadow-lg sm:p-8">
+        <h1 className="mb-2 text-2xl font-semibold text-[color:var(--ink)]">{tr("የይለፍ ቃል ቀይር", "Change password")}</h1>
+        <p className="mb-6 text-sm text-[color:var(--mut)]">
           {tr(
             "ለደህንነት ሲባል ከመቀጠልዎ በፊት ነባሪውን የይለፍ ቃል መቀየር አለብዎት።",
             "For security reasons, you must change your default password before continuing.",

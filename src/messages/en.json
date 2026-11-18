@@ -17,6 +17,8 @@
     },
     "nav": {
       "reports": "Reports",
+      "export": "Export Reports",
+      "help": "Guide & Help",
       "admin": "Admin",
       "parts": "Parts",
       "users": "Users",

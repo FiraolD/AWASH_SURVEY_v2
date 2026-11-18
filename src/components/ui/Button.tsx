@@ -16,7 +16,7 @@ const VARIANTS: Record<Variant, string> = {
   primary:
     "bg-[color:var(--acc)] text-white border border-transparent shadow-[var(--shadow-xs)] hover:bg-[color:var(--acc-h)] disabled:opacity-50",
   secondary:
-    "bg-white text-[color:var(--ink)] border border-[color:var(--line-2)] shadow-[var(--shadow-xs)] hover:bg-[color:var(--bg)] disabled:opacity-50",
+    "bg-[color:var(--card)] text-[color:var(--ink)] border border-[color:var(--line-2)] shadow-[var(--shadow-xs)] hover:bg-[color:var(--surface-subtle)] disabled:opacity-50",
   danger:
     "bg-[color:var(--rep)] text-white border border-transparent shadow-[var(--shadow-xs)] hover:bg-[color:var(--rep-h)] disabled:opacity-50",
   success:
@@ -24,7 +24,7 @@ const VARIANTS: Record<Variant, string> = {
   ghost:
     "text-[color:var(--ink-2)] border border-transparent hover:bg-[color:var(--surface-subtle)] hover:text-[color:var(--ink)] disabled:opacity-40",
   "outline-danger":
-    "bg-white border border-[#fecaca] text-[color:var(--rep)] hover:bg-[color:var(--rep-2)] disabled:opacity-50",
+    "bg-[color:var(--card)] border border-[color:var(--rep-line)] text-[color:var(--rep)] hover:bg-[color:var(--rep-2)] disabled:opacity-50",
   icon:
     "text-[color:var(--mut)] border border-transparent hover:bg-[color:var(--surface-subtle)] hover:text-[color:var(--ink)] disabled:opacity-35",
 };

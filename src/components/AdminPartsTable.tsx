@@ -105,7 +105,7 @@ export function AdminPartsTable({
 
   return (
     <>
-      <div className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white p-4 shadow-[var(--shadow-xs)]">
+      <div className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-[color:var(--card)] p-4 shadow-[var(--shadow-xs)]">
         <div className="grid grid-cols-1 gap-3 md:grid-cols-[1fr_180px_auto_auto_auto]">
           <div className="relative">
             <Search
@@ -147,7 +147,7 @@ export function AdminPartsTable({
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white shadow-[var(--shadow-xs)]">
+      <div className="overflow-hidden rounded-[var(--r-lg)] border border-[color:var(--line)] bg-[color:var(--card)] shadow-[var(--shadow-xs)]">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="border-b border-[color:var(--line)] bg-[color:var(--bg)] text-left text-[11px] font-semibold uppercase tracking-wider text-[color:var(--mut)]">

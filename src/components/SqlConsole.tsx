@@ -113,7 +113,7 @@ export function SqlConsole({
 
   return (
     <div className="space-y-6">
-      <section className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white p-6 shadow-[var(--shadow-xs)]">
+      <section className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-[color:var(--card)] p-6 shadow-[var(--shadow-xs)]">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-sm font-semibold text-[color:var(--ink)]">
@@ -175,7 +175,7 @@ export function SqlConsole({
         </ul>
 
         {pending.length > 0 && (
-          <p className="mt-3 rounded-[var(--r)] border border-[#fde68a] bg-[color:var(--warn-2)] px-3 py-2 text-xs font-medium tabular-nums text-[#b45309]">
+          <p className="mt-3 rounded-[var(--r)] border border-[color:var(--warn-line)] bg-[color:var(--warn-2)] px-3 py-2 text-xs font-medium tabular-nums text-[color:var(--warn)]">
             {tr(
               `${pending.length} ማይግሬሽኖች በመጠበቅ ላይ ናቸው።`,
               `${pending.length} migration${pending.length === 1 ? "" : "s"} pending.`,
@@ -184,7 +184,7 @@ export function SqlConsole({
         )}
       </section>
 
-      <section className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white p-6 shadow-[var(--shadow-xs)]">
+      <section className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-[color:var(--card)] p-6 shadow-[var(--shadow-xs)]">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-sm font-semibold text-[color:var(--ink)]">
@@ -207,7 +207,7 @@ export function SqlConsole({
               "inline-flex cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors " +
               (readOnly
                 ? "border-[color:var(--line-2)] bg-[color:var(--bg)] text-[color:var(--ink-2)]"
-                : "border-[#fecaca] bg-[color:var(--rep-2)] text-[color:var(--rep)]")
+                : "border-[color:var(--rep-line)] bg-[color:var(--rep-2)] text-[color:var(--rep)]")
             }
           >
             <input
@@ -279,13 +279,13 @@ export function SqlConsole({
       </section>
 
       {result && (
-        <section className="overflow-hidden rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white shadow-[var(--shadow-xs)]">
+        <section className="overflow-hidden rounded-[var(--r-lg)] border border-[color:var(--line)] bg-[color:var(--card)] shadow-[var(--shadow-xs)]">
           <div
             className={
               "flex items-center justify-between border-b px-5 py-3 " +
               (result.ok
-                ? "border-[#bbf7d0] bg-[color:var(--success-2)]"
-                : "border-[#fecaca] bg-[color:var(--rep-2)]")
+                ? "border-[color:var(--success-line)] bg-[color:var(--success-2)]"
+                : "border-[color:var(--rep-line)] bg-[color:var(--rep-2)]")
             }
           >
             <div className="flex flex-wrap items-center gap-2 text-sm">

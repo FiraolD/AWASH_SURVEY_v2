@@ -46,9 +46,9 @@ export default function AppSegmentError({
         );
 
   return (
-    <div className="mx-auto my-10 max-w-lg rounded-[var(--r-lg)] border border-[#fecaca] bg-white p-8 shadow-[var(--shadow-sm)]">
+    <div className="mx-auto my-10 max-w-lg rounded-[var(--r-lg)] border border-[color:var(--rep-line)] bg-[color:var(--card)] p-8 shadow-[var(--shadow-sm)]">
       <div className="flex items-start gap-3.5">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#fecaca] bg-[color:var(--rep-2)] text-[color:var(--rep)]">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[color:var(--rep-line)] bg-[color:var(--rep-2)] text-[color:var(--rep)]">
           {isForbidden ? (
             <ShieldAlert className="h-5 w-5" />
           ) : (
@@ -88,7 +88,7 @@ export default function AppSegmentError({
             ) : null}
             <Link
               href={`/${locale}/reports`}
-              className="inline-flex h-9 items-center gap-1.5 rounded-[var(--r)] border border-[color:var(--line)] bg-white px-3.5 text-xs font-medium text-[color:var(--ink-2)] hover:bg-[color:var(--surface-subtle)]"
+              className="inline-flex h-9 items-center gap-1.5 rounded-[var(--r)] border border-[color:var(--line)] bg-[color:var(--card)] px-3.5 text-xs font-medium text-[color:var(--ink-2)] hover:bg-[color:var(--surface-subtle)]"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               <span>{tr("ወደ ሪፖርቶች ተመለስ", "Back to reports")}</span>

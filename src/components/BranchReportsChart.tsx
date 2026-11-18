@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useTheme } from "next-themes";
 import {
   BarChart,
   Bar,
@@ -37,6 +38,8 @@ export function BranchReportsChart({ data, locale }: BranchReportsChartProps) {
   const [isExpanded, setIsExpanded] = useState(true);
   const [filterMode, setFilterMode] = useState<"top" | "all">("top");
   const [activeBar, setActiveBar] = useState<string | null>(null);
+  const { resolvedTheme } = useTheme();
+  const isDark = resolvedTheme === "dark";
 
   const tr = (am: string, en: string) => (locale === "am" ? am : en);
 
@@ -102,12 +105,12 @@ export function BranchReportsChart({ data, locale }: BranchReportsChartProps) {
   return (
     <section
       aria-labelledby="branch-reports-chart-heading"
-      className="overflow-hidden rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white shadow-[var(--shadow-xs)] transition-all"
+      className="overflow-hidden rounded-[var(--r-lg)] border border-[color:var(--line)] bg-[color:var(--card)] shadow-[var(--shadow-xs)] transition-all"
     >
       {/* Header bar with unboxed month metadata and collapse toggle */}
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[color:var(--line)] px-5 py-4">
         <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--r)] border border-[#bfdbfe] bg-[color:var(--acc-2)] text-[color:var(--acc)]">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--r)] border border-[color:var(--acc-line)] bg-[color:var(--acc-2)] text-[color:var(--acc)]">
             <BarChart3 className="h-4 w-4" />
           </div>
           <div>
@@ -147,7 +150,7 @@ export function BranchReportsChart({ data, locale }: BranchReportsChartProps) {
                 className={
                   "h-7 rounded-[6px] px-2.5 font-medium whitespace-nowrap transition-colors " +
                   (filterMode === "top"
-                    ? "bg-white text-[color:var(--ink)] shadow-[var(--shadow-xs)]"
+                    ? "bg-[color:var(--card)] text-[color:var(--ink)] shadow-[var(--shadow-xs)]"
                     : "text-[color:var(--mut)] hover:text-[color:var(--ink)]")
                 }
               >
@@ -159,7 +162,7 @@ export function BranchReportsChart({ data, locale }: BranchReportsChartProps) {
                 className={
                   "h-7 rounded-[6px] px-2.5 font-medium whitespace-nowrap transition-colors " +
                   (filterMode === "all"
-                    ? "bg-white text-[color:var(--ink)] shadow-[var(--shadow-xs)]"
+                    ? "bg-[color:var(--card)] text-[color:var(--ink)] shadow-[var(--shadow-xs)]"
                     : "text-[color:var(--mut)] hover:text-[color:var(--ink)]")
                 }
               >
@@ -177,7 +180,7 @@ export function BranchReportsChart({ data, locale }: BranchReportsChartProps) {
                 ? tr("ስታትስቲክስ ሰብስብ", "Collapse chart")
                 : tr("ስታትስቲክስ ዘርጋ", "Expand chart")
             }
-            className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--r)] border border-[color:var(--line)] bg-white text-[color:var(--mut)] hover:bg-[color:var(--surface-subtle)] hover:text-[color:var(--ink)]"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--r)] border border-[color:var(--line)] bg-[color:var(--card)] text-[color:var(--mut)] hover:bg-[color:var(--surface-subtle)] hover:text-[color:var(--ink)]"
           >
             {isExpanded ? (
               <ChevronUp className="h-4 w-4" />
@@ -203,21 +206,21 @@ export function BranchReportsChart({ data, locale }: BranchReportsChartProps) {
             </div>
 
             <div className="border-l border-[color:var(--line)] px-5 py-3.5 sm:border-l-0">
-              <span className="flex items-center gap-1.5 text-xs font-medium text-[#15803d]">
+              <span className="flex items-center gap-1.5 text-xs font-medium text-[color:var(--success)]">
                 <FileCheck2 className="h-3.5 w-3.5" />
                 <span>{tr("የተጠናቀቁ", "Finalized")}</span>
               </span>
-              <div className="mt-1 font-mono text-2xl font-bold tabular-nums text-[#15803d]">
+              <div className="mt-1 font-mono text-2xl font-bold tabular-nums text-[color:var(--success)]">
                 {summary.finalized.toLocaleString()}
               </div>
             </div>
 
             <div className="border-t border-[color:var(--line)] px-5 py-3.5 sm:border-t-0">
-              <span className="flex items-center gap-1.5 text-xs font-medium text-[#b45309]">
+              <span className="flex items-center gap-1.5 text-xs font-medium text-[color:var(--warn)]">
                 <FileEdit className="h-3.5 w-3.5" />
                 <span>{tr("ረቂቅ / በመሰራት ላይ", "Drafts Pending")}</span>
               </span>
-              <div className="mt-1 font-mono text-2xl font-bold tabular-nums text-[#b45309]">
+              <div className="mt-1 font-mono text-2xl font-bold tabular-nums text-[color:var(--warn)]">
                 {summary.draft.toLocaleString()}
               </div>
             </div>
@@ -265,29 +268,29 @@ export function BranchReportsChart({ data, locale }: BranchReportsChartProps) {
                   <CartesianGrid
                     strokeDasharray="3 3"
                     vertical={false}
-                    stroke="#e2e8f0"
+                    stroke={isDark ? "#1e293b" : "#e2e8f0"}
                   />
                   <XAxis
                     dataKey="displayName"
-                    tick={{ fill: "#64748b", fontSize: 11, fontFamily: "var(--font-mono)" }}
-                    tickLine={{ stroke: "#cbd5e1" }}
-                    axisLine={{ stroke: "#cbd5e1" }}
+                    tick={{ fill: isDark ? "#94a3b8" : "#64748b", fontSize: 11, fontFamily: "var(--font-mono)" }}
+                    tickLine={{ stroke: isDark ? "#334155" : "#cbd5e1" }}
+                    axisLine={{ stroke: isDark ? "#334155" : "#cbd5e1" }}
                     interval={0}
                   />
                   <YAxis
                     allowDecimals={false}
                     domain={[0, maxTotal]}
-                    tick={{ fill: "#64748b", fontSize: 11, fontFamily: "var(--font-mono)" }}
-                    tickLine={{ stroke: "#cbd5e1" }}
-                    axisLine={{ stroke: "#cbd5e1" }}
+                    tick={{ fill: isDark ? "#94a3b8" : "#64748b", fontSize: 11, fontFamily: "var(--font-mono)" }}
+                    tickLine={{ stroke: isDark ? "#334155" : "#cbd5e1" }}
+                    axisLine={{ stroke: isDark ? "#334155" : "#cbd5e1" }}
                   />
                   <Tooltip
-                    cursor={{ fill: "rgba(0, 91, 170, 0.05)" }}
+                    cursor={{ fill: isDark ? "rgba(59, 130, 246, 0.08)" : "rgba(0, 91, 170, 0.05)" }}
                     content={({ active, payload }) => {
                       if (!active || !payload || !payload.length) return null;
                       const item = payload[0].payload;
                       return (
-                        <div className="rounded-lg border border-[color:var(--line)] bg-white p-3 shadow-[var(--shadow-md)]">
+                        <div className="rounded-lg border border-[color:var(--line)] bg-[color:var(--card)] p-3 shadow-[var(--shadow)]">
                           <div className="font-semibold text-[color:var(--ink)]">
                             {item.fullName}
                           </div>
@@ -307,7 +310,7 @@ export function BranchReportsChart({ data, locale }: BranchReportsChartProps) {
                               <span className="text-[color:var(--mut)]">
                                 {tr("ተጠናቋል", "Finalized")}:
                               </span>
-                              <span className="font-mono font-medium tabular-nums text-[#15803d]">
+                              <span className="font-mono font-medium tabular-nums text-[color:var(--success)]">
                                 {item.finalized}
                               </span>
                             </div>
@@ -315,7 +318,7 @@ export function BranchReportsChart({ data, locale }: BranchReportsChartProps) {
                               <span className="text-[color:var(--mut)]">
                                 {tr("ረቂቅ", "Draft")}:
                               </span>
-                              <span className="font-mono font-medium tabular-nums text-[#b45309]">
+                              <span className="font-mono font-medium tabular-nums text-[color:var(--warn)]">
                                 {item.draft}
                               </span>
                             </div>
@@ -335,10 +338,10 @@ export function BranchReportsChart({ data, locale }: BranchReportsChartProps) {
                         key={`cell-${entry.id}`}
                         fill={
                           activeBar === entry.displayName
-                            ? "#004687"
+                            ? isDark ? "#2563eb" : "#004687"
                             : entry.total > 0
-                            ? "#005baa"
-                            : "#cbd5e1"
+                            ? isDark ? "#3b82f6" : "#005baa"
+                            : isDark ? "#334155" : "#cbd5e1"
                         }
                       />
                     ))}

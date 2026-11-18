@@ -1,5 +1,5 @@
 import "server-only";
-import { and, desc, eq, ilike, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "~db/index";
 import { branches, reportItems, surveyReports, users } from "~db/schema";
 
@@ -169,5 +169,297 @@ export async function getMonthlyBranchReportStats(
     monthLabel,
     totalMonthReports,
     stats,
+  };
+}
+
+export type ExportFilters = {
+  dateFrom?: string;
+  dateTo?: string;
+  branchId?: number;
+  surveyorId?: string;
+  coverage?: "comprehensive" | "third_party";
+  reportNo?: string;
+  plate?: string;
+  chassis?: string;
+  vehicleType?: string;
+  model?: string;
+  yearFrom?: number;
+  yearTo?: number;
+  hasSalvage?: "all" | "yes" | "no";
+  sortBy?: "date_desc" | "date_asc" | "report_no_asc" | "report_no_desc";
+  includeItems?: boolean;
+};
+
+export type ExportReportItem = {
+  id: string;
+  action: "replace" | "repair";
+  position: number;
+  nameEn: string;
+  nameAm: string;
+  condition: "new" | "used" | null;
+  origin: "genuine" | "local" | null;
+  isRecovery: boolean;
+  quantity: number;
+  remark: string | null;
+};
+
+export type ExportReportRow = {
+  id: string;
+  reportNo: string;
+  reportDate: string;
+  finalizedAt: string | null;
+  claimRef: string | null;
+  coverage: "comprehensive" | "third_party" | null;
+  branchId: number;
+  branchCode: string;
+  branchNameEn: string;
+  branchNameAm: string;
+  surveyorId: string;
+  surveyorName: string;
+  plateNo: string;
+  chassisNo: string;
+  engineNo: string | null;
+  vehicleType: string;
+  model: string;
+  manufactureYear: number | null;
+  printLang: string;
+  remarks: string | null;
+  replaceCount: number;
+  repairCount: number;
+  salvageCount: number;
+  totalItemsCount: number;
+  items: ExportReportItem[];
+};
+
+export type ExportSummary = {
+  totalReports: number;
+  totalReplaceItems: number;
+  totalRepairItems: number;
+  totalSalvageItems: number;
+  comprehensiveCount: number;
+  thirdPartyCount: number;
+  uniqueBranches: number;
+};
+
+export type ExportResult = {
+  rows: ExportReportRow[];
+  summary: ExportSummary;
+};
+
+function toDateStr(v: unknown): string {
+  if (!v) return "";
+  if (v instanceof Date) return v.toISOString().slice(0, 10);
+  const s = String(v);
+  return s.length >= 10 ? s.slice(0, 10) : s;
+}
+
+function toIsoOrNull(v: unknown): string | null {
+  if (!v) return null;
+  if (v instanceof Date) return v.toISOString();
+  const s = String(v);
+  return s || null;
+}
+
+export async function listFinalizedReportsForExport(
+  filters: ExportFilters,
+): Promise<ExportResult> {
+  const baseConds = [eq(surveyReports.status, "finalized")];
+  if (filters.branchId) baseConds.push(eq(surveyReports.branchId, filters.branchId));
+  if (filters.surveyorId) baseConds.push(eq(surveyReports.surveyorId, filters.surveyorId));
+  if (filters.coverage) baseConds.push(eq(surveyReports.coverage, filters.coverage));
+
+  const rawReports = await db
+    .select({
+      report: surveyReports,
+      branchCode: branches.code,
+      branchNames: branches.names,
+      surveyorName: users.fullName,
+    })
+    .from(surveyReports)
+    .leftJoin(branches, eq(surveyReports.branchId, branches.id))
+    .leftJoin(users, eq(surveyReports.surveyorId, users.id))
+    .where(and(...baseConds))
+    .orderBy(desc(surveyReports.reportDate), desc(surveyReports.createdAt));
+
+  // Filter report-level fields consistently on both Postgres & in-memory mock DB
+  const reportNoQ = filters.reportNo?.trim().toLowerCase() ?? "";
+  const plateQ = filters.plate?.trim().toLowerCase() ?? "";
+  const chassisQ = filters.chassis?.trim().toLowerCase() ?? "";
+  const vehicleTypeQ = filters.vehicleType?.trim().toLowerCase() ?? "";
+  const modelQ = filters.model?.trim().toLowerCase() ?? "";
+  const dateFrom = filters.dateFrom?.trim() ?? "";
+  const dateTo = filters.dateTo?.trim() ?? "";
+  const yearFrom =
+    typeof filters.yearFrom === "number" && !Number.isNaN(filters.yearFrom)
+      ? filters.yearFrom
+      : null;
+  const yearTo =
+    typeof filters.yearTo === "number" && !Number.isNaN(filters.yearTo)
+      ? filters.yearTo
+      : null;
+
+  const filteredReports = rawReports.filter((row) => {
+    const r = row.report;
+    if (r.status !== "finalized") return false;
+    if (filters.branchId && r.branchId !== filters.branchId) return false;
+    if (filters.surveyorId && r.surveyorId !== filters.surveyorId) return false;
+    if (filters.coverage && r.coverage !== filters.coverage) return false;
+
+    const rDate = toDateStr(r.reportDate);
+    if (dateFrom && rDate < dateFrom) return false;
+    if (dateTo && rDate > dateTo) return false;
+
+    if (reportNoQ && !(r.reportNo ?? "").toLowerCase().includes(reportNoQ)) {
+      return false;
+    }
+    if (plateQ && !(r.plateNo ?? "").toLowerCase().includes(plateQ)) {
+      return false;
+    }
+    if (chassisQ && !(r.chassisNo ?? "").toLowerCase().includes(chassisQ)) {
+      return false;
+    }
+    if (
+      vehicleTypeQ &&
+      !(r.vehicleType ?? "").toLowerCase().includes(vehicleTypeQ)
+    ) {
+      return false;
+    }
+    if (modelQ && !(r.model ?? "").toLowerCase().includes(modelQ)) {
+      return false;
+    }
+    if (yearFrom !== null) {
+      if (r.manufactureYear == null || r.manufactureYear < yearFrom) return false;
+    }
+    if (yearTo !== null) {
+      if (r.manufactureYear == null || r.manufactureYear > yearTo) return false;
+    }
+    return true;
+  });
+
+  const reportIds = filteredReports.map((r) => r.report.id);
+  const itemsByReport = new Map<string, ExportReportItem[]>();
+
+  if (reportIds.length > 0) {
+    // Query in chunks of 200 ids to stay well within SQL parameter limits
+    for (let i = 0; i < reportIds.length; i += 200) {
+      const chunk = reportIds.slice(i, i + 200);
+      const itemRows = await db
+        .select()
+        .from(reportItems)
+        .where(inArray(reportItems.reportId, chunk))
+        .orderBy(asc(reportItems.action), asc(reportItems.position));
+
+      for (const it of itemRows) {
+        const list = itemsByReport.get(it.reportId) ?? [];
+        const names = (it.names ?? {}) as Record<string, string>;
+        list.push({
+          id: it.id,
+          action: it.action,
+          position: it.position,
+          nameEn: names.en ?? "",
+          nameAm: names.am ?? "",
+          condition: (it.condition ?? null) as "new" | "used" | null,
+          origin: (it.origin ?? null) as "genuine" | "local" | null,
+          isRecovery: Boolean(it.isRecovery),
+          quantity: Number(it.quantity ?? 1),
+          remark: it.remark ?? null,
+        });
+        itemsByReport.set(it.reportId, list);
+      }
+    }
+  }
+
+  let rows: ExportReportRow[] = filteredReports.map((entry) => {
+    const r = entry.report;
+    const rawItems = itemsByReport.get(r.id) ?? [];
+    rawItems.sort((a, b) => {
+      if (a.action !== b.action) return a.action === "replace" ? -1 : 1;
+      return a.position - b.position;
+    });
+
+    const replaceCount = rawItems.filter((it) => it.action === "replace").length;
+    const repairCount = rawItems.filter((it) => it.action === "repair").length;
+    const salvageCount = rawItems.filter(
+      (it) => it.action === "replace" && it.isRecovery,
+    ).length;
+
+    const bNames = (entry.branchNames ?? {}) as Record<string, string>;
+
+    return {
+      id: r.id,
+      reportNo: r.reportNo ?? "—",
+      reportDate: toDateStr(r.reportDate),
+      finalizedAt: toIsoOrNull(r.finalizedAt),
+      claimRef: r.claimRef ?? null,
+      coverage: (r.coverage ?? null) as "comprehensive" | "third_party" | null,
+      branchId: r.branchId,
+      branchCode: entry.branchCode ?? "",
+      branchNameEn: bNames.en || entry.branchCode || "",
+      branchNameAm: bNames.am || bNames.en || entry.branchCode || "",
+      surveyorId: r.surveyorId,
+      surveyorName: entry.surveyorName ?? "",
+      plateNo: r.plateNo ?? "",
+      chassisNo: r.chassisNo ?? "",
+      engineNo: r.engineNo ?? null,
+      vehicleType: r.vehicleType ?? "",
+      model: r.model ?? "",
+      manufactureYear: r.manufactureYear ?? null,
+      printLang: r.printLang ?? "am",
+      remarks: r.remarks ?? null,
+      replaceCount,
+      repairCount,
+      salvageCount,
+      totalItemsCount: rawItems.length,
+      items: filters.includeItems ? rawItems : [],
+    };
+  });
+
+  if (filters.hasSalvage === "yes") {
+    rows = rows.filter((r) => r.salvageCount > 0);
+  } else if (filters.hasSalvage === "no") {
+    rows = rows.filter((r) => r.salvageCount === 0);
+  }
+
+  const sortBy = filters.sortBy ?? "date_desc";
+  rows.sort((a, b) => {
+    if (sortBy === "date_asc") {
+      return a.reportDate.localeCompare(b.reportDate) || a.reportNo.localeCompare(b.reportNo);
+    }
+    if (sortBy === "report_no_asc") {
+      return a.reportNo.localeCompare(b.reportNo);
+    }
+    if (sortBy === "report_no_desc") {
+      return b.reportNo.localeCompare(a.reportNo);
+    }
+    return b.reportDate.localeCompare(a.reportDate) || b.reportNo.localeCompare(a.reportNo);
+  });
+
+  const branchSet = new Set<number>();
+  let totalReplaceItems = 0;
+  let totalRepairItems = 0;
+  let totalSalvageItems = 0;
+  let comprehensiveCount = 0;
+  let thirdPartyCount = 0;
+
+  for (const r of rows) {
+    branchSet.add(r.branchId);
+    totalReplaceItems += r.replaceCount;
+    totalRepairItems += r.repairCount;
+    totalSalvageItems += r.salvageCount;
+    if (r.coverage === "comprehensive") comprehensiveCount += 1;
+    if (r.coverage === "third_party") thirdPartyCount += 1;
+  }
+
+  return {
+    rows,
+    summary: {
+      totalReports: rows.length,
+      totalReplaceItems,
+      totalRepairItems,
+      totalSalvageItems,
+      comprehensiveCount,
+      thirdPartyCount,
+      uniqueBranches: branchSet.size,
+    },
   };
 }

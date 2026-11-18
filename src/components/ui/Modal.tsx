@@ -43,7 +43,7 @@ export function Modal({
       onClick={onClose}
     >
       <div
-        className={`w-full ${width} anim-pop rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white shadow-[var(--shadow-lg)]`}
+        className={`w-full ${width} anim-pop rounded-[var(--r-lg)] border border-[color:var(--line)] bg-[color:var(--card)] shadow-[var(--shadow-lg)]`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-4 border-b border-[color:var(--line)] px-6 py-4">

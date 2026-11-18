@@ -34,7 +34,7 @@ export default async function CustomParts({
 
         <Link
           href={`/${currentLocale}/admin/parts`}
-          className="inline-flex h-9 items-center gap-1.5 rounded-[var(--r)] border border-[color:var(--line)] bg-white px-3 text-xs font-medium text-[color:var(--ink-2)] hover:bg-[color:var(--surface-subtle)] hover:text-[color:var(--ink)] whitespace-nowrap"
+          className="inline-flex h-9 items-center gap-1.5 rounded-[var(--r)] border border-[color:var(--line)] bg-[color:var(--card)] px-3 text-xs font-medium text-[color:var(--ink-2)] hover:bg-[color:var(--surface-subtle)] hover:text-[color:var(--ink)] whitespace-nowrap"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           <span>{tr("ወደ እቃዎች ዝርዝር", "Back to parts")}</span>

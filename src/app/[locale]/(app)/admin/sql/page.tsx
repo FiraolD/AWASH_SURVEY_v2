@@ -18,7 +18,7 @@ export default async function SqlPage({
 
   if (!env.ALLOW_SQL_CONSOLE) {
     return (
-      <div className="mx-auto my-8 max-w-md rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white p-8 text-center shadow-[var(--shadow-sm)]">
+      <div className="mx-auto my-8 max-w-md rounded-[var(--r-lg)] border border-[color:var(--line)] bg-[color:var(--card)] p-8 text-center shadow-[var(--shadow-sm)]">
         <div className="mx-auto mb-3.5 flex h-10 w-10 items-center justify-center rounded-lg border border-[color:var(--line)] bg-[color:var(--surface-subtle)] text-[color:var(--mut)]">
           <Lock className="h-5 w-5" />
         </div>
@@ -58,12 +58,12 @@ export default async function SqlPage({
         </div>
       </header>
 
-      <div className="rounded-[var(--r-lg)] border border-[#fde68a] bg-[color:var(--warn-2)] p-4">
+      <div className="rounded-[var(--r-lg)] border border-[color:var(--warn-line)] bg-[color:var(--warn-2)] p-4">
         <div className="flex items-start gap-3">
-          <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-[#fde68a] bg-white text-[color:var(--warn)]">
+          <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-[color:var(--warn-line)] bg-[color:var(--card)] text-[color:var(--warn)]">
             <AlertTriangle className="h-4 w-4" />
           </div>
-          <div className="text-sm text-[#92400e]">
+          <div className="text-sm text-[color:var(--warn)]">
             <p className="font-semibold">
               {tr("ይህ መሳሪያ ኃይለኛ ነው", "Proceed with caution")}
             </p>

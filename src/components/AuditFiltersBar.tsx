@@ -44,7 +44,7 @@ export function AuditFiltersBar({
   };
 
   return (
-    <div className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white p-4 shadow-[var(--shadow-xs)]">
+    <div className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-[color:var(--card)] p-4 shadow-[var(--shadow-xs)]">
       <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
         <div className="md:col-span-3">
           <Select value={entity} onChange={(e) => setEntity(e.target.value)}>

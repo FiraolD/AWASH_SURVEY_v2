@@ -28,7 +28,7 @@ export function Pagination({
   const window = Array.from({ length: Math.min(5, pages) }, (_, i) => first + i);
 
   const btnCls =
-    "inline-flex h-8 w-8 items-center justify-center rounded-md border border-[color:var(--line-2)] bg-white text-[color:var(--ink-2)] hover:bg-[color:var(--bg)] disabled:cursor-not-allowed disabled:opacity-40";
+    "inline-flex h-8 w-8 items-center justify-center rounded-md border border-[color:var(--line-2)] bg-[color:var(--card)] text-[color:var(--ink-2)] hover:bg-[color:var(--surface-subtle)] disabled:cursor-not-allowed disabled:opacity-40";
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
@@ -64,7 +64,7 @@ export function Pagination({
               "inline-flex h-8 min-w-8 items-center justify-center rounded-md px-2.5 text-xs font-medium tabular-nums " +
               (p === page
                 ? "bg-[color:var(--acc)] text-white"
-                : "border border-[color:var(--line-2)] bg-white text-[color:var(--ink-2)] hover:bg-[color:var(--bg)]")
+                : "border border-[color:var(--line-2)] bg-[color:var(--card)] text-[color:var(--ink-2)] hover:bg-[color:var(--surface-subtle)]")
             }
           >
             {p}

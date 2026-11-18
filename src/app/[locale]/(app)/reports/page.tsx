@@ -4,6 +4,7 @@ import {
   Ban,
   CheckCircle2,
   FileEdit,
+  FileSpreadsheet,
   FileText,
   Plus,
   Printer,
@@ -108,11 +109,18 @@ export default async function ReportsPage({
             )}
           </p>
         </div>
-        <Link href={`/${currentLocale}/reports/new`}>
-          <Button variant="primary" icon={<Plus className="h-4 w-4" />}>
-            {messages.reports.new}
-          </Button>
-        </Link>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Link href={`/${currentLocale}/reports/export`}>
+            <Button variant="secondary" icon={<FileSpreadsheet className="h-4 w-4" />}>
+              {tr("ሪፖርት ላክ", "Export reports")}
+            </Button>
+          </Link>
+          <Link href={`/${currentLocale}/reports/new`}>
+            <Button variant="primary" icon={<Plus className="h-4 w-4" />}>
+              {messages.reports.new}
+            </Button>
+          </Link>
+        </div>
       </header>
 
       {canSeeStats && monthlyStats && (
@@ -121,7 +129,7 @@ export default async function ReportsPage({
 
       <ReportsFilterBar branches={branches} messages={messages} />
 
-      <div className="overflow-hidden rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white shadow-[var(--shadow-xs)]">
+      <div className="overflow-hidden rounded-[var(--r-lg)] border border-[color:var(--line)] bg-[color:var(--card)] shadow-[var(--shadow-xs)]">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="border-b border-[color:var(--line)] bg-[color:var(--bg)] text-left text-[11px] font-semibold uppercase tracking-wider text-[color:var(--mut)]">
@@ -262,7 +270,7 @@ export default async function ReportsPage({
                         <Link
                           href={`/${currentLocale}/reports/${r.id}/preview`}
                           title={messages.app.print}
-                          className="inline-flex h-7 items-center gap-1 rounded-md border border-[color:var(--line)] bg-white px-2 text-xs font-medium text-[color:var(--ink-2)] hover:bg-[color:var(--surface-subtle)] hover:text-[color:var(--ink)]"
+                          className="inline-flex h-7 items-center gap-1 rounded-md border border-[color:var(--line)] bg-[color:var(--card)] px-2 text-xs font-medium text-[color:var(--ink-2)] hover:bg-[color:var(--surface-subtle)] hover:text-[color:var(--ink)]"
                         >
                           <Printer className="h-3 w-3" />
                           <span className="hidden sm:inline">
@@ -271,7 +279,7 @@ export default async function ReportsPage({
                         </Link>
                         <Link
                           href={`/${currentLocale}/reports/${r.id}`}
-                          className="inline-flex h-7 items-center gap-1 rounded-md border border-[#bfdbfe] bg-[color:var(--acc-2)] px-2 text-xs font-medium text-[color:var(--acc)] hover:bg-[#dbeafe]"
+                          className="inline-flex h-7 items-center gap-1 rounded-md border border-[color:var(--acc-line)] bg-[color:var(--acc-2)] px-2 text-xs font-medium text-[color:var(--acc)] hover:opacity-90"
                         >
                           <span>{tr("ክፈት", "Open")}</span>
                           <ArrowUpRight className="h-3 w-3" />

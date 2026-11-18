@@ -20,11 +20,11 @@ export default async function PreviewPage({
 
   return (
     <div className="space-y-6">
-      <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white px-4 py-3 shadow-[var(--shadow-xs)]">
+      <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-[var(--r-lg)] border border-[color:var(--line)] bg-[color:var(--card)] px-4 py-3 shadow-[var(--shadow-xs)]">
         <div className="flex items-center gap-3">
           <Link
             href={`/${currentLocale}/reports/${id}`}
-            className="inline-flex h-9 items-center gap-1.5 rounded-[var(--r)] border border-[color:var(--line)] bg-white px-3 text-xs font-medium text-[color:var(--ink-2)] hover:bg-[color:var(--surface-subtle)] hover:text-[color:var(--ink)] whitespace-nowrap"
+            className="inline-flex h-9 items-center gap-1.5 rounded-[var(--r)] border border-[color:var(--line)] bg-[color:var(--card)] px-3 text-xs font-medium text-[color:var(--ink-2)] hover:bg-[color:var(--surface-subtle)] hover:text-[color:var(--ink)] whitespace-nowrap"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             <span>

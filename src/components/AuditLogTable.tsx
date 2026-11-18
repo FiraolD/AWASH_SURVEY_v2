@@ -72,7 +72,7 @@ export function AuditLogTable({
   };
 
   return (
-    <div className="overflow-hidden rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white shadow-[var(--shadow-xs)]">
+    <div className="overflow-hidden rounded-[var(--r-lg)] border border-[color:var(--line)] bg-[color:var(--card)] shadow-[var(--shadow-xs)]">
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="border-b border-[color:var(--line)] bg-[color:var(--bg)] text-left text-[11px] font-semibold uppercase tracking-wider text-[color:var(--mut)]">
@@ -202,7 +202,7 @@ export function AuditLogTable({
                             <div className="text-[11px] font-semibold uppercase tracking-wider text-[color:var(--mut)]">
                               {tr("ሙሉ መዝገብ", "Full record")}
                             </div>
-                            <pre className="overflow-auto rounded-[var(--r)] border border-[color:var(--line)] bg-white p-3 font-mono text-[11px] leading-relaxed text-[color:var(--ink-2)]">
+                            <pre className="overflow-auto rounded-[var(--r)] border border-[color:var(--line)] bg-[color:var(--card)] p-3 font-mono text-[11px] leading-relaxed text-[color:var(--ink-2)]">
                               {JSON.stringify(r.changes || {}, null, 2)}
                             </pre>
                           </div>

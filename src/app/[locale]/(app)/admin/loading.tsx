@@ -9,7 +9,7 @@ export default function AdminLoading() {
         <div className="skeleton h-9 w-36 rounded-[var(--r)]" />
       </div>
 
-      <div className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white p-4 shadow-[var(--shadow-xs)]">
+      <div className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-[color:var(--card)] p-4 shadow-[var(--shadow-xs)]">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div className="skeleton h-9 w-full rounded-[var(--r)]" />
           <div className="skeleton h-9 w-full rounded-[var(--r)]" />
@@ -17,7 +17,7 @@ export default function AdminLoading() {
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white shadow-[var(--shadow-xs)]">
+      <div className="overflow-hidden rounded-[var(--r-lg)] border border-[color:var(--line)] bg-[color:var(--card)] shadow-[var(--shadow-xs)]">
         <div className="border-b border-[color:var(--line)] bg-[color:var(--bg)] px-4 py-3">
           <div className="skeleton h-4 w-full max-w-xl" />
         </div>

@@ -26,7 +26,7 @@ export function LangSwitch({ current }: { current: Locale }) {
             className={
               "h-7 rounded-[6px] px-2.5 text-xs font-medium whitespace-nowrap transition-all " +
               (active
-                ? "bg-white text-[color:var(--ink)] shadow-[var(--shadow-xs)]"
+                ? "bg-[color:var(--card)] text-[color:var(--ink)] shadow-[var(--shadow-xs)]"
                 : "text-[color:var(--mut)] hover:text-[color:var(--ink)]")
             }
           >

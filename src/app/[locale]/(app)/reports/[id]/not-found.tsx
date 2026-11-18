@@ -3,7 +3,7 @@ import { ArrowLeft, FileQuestion } from "lucide-react";
 
 export default function ReportNotFound() {
   return (
-    <div className="mx-auto my-8 max-w-md rounded-[var(--r-lg)] border border-[color:var(--line)] bg-white p-10 text-center shadow-[var(--shadow-sm)]">
+    <div className="mx-auto my-8 max-w-md rounded-[var(--r-lg)] border border-[color:var(--line)] bg-[color:var(--card)] p-10 text-center shadow-[var(--shadow-sm)]">
       <div className="mx-auto mb-4 flex h-11 w-11 items-center justify-center rounded-lg border border-[color:var(--line)] bg-[color:var(--surface-subtle)] text-[color:var(--mut)]">
         <FileQuestion className="h-5 w-5" />
       </div>
