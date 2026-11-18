@@ -3,6 +3,7 @@
 import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
 import {
+  AlertTriangle,
   ArrowUpRight,
   BarChart3,
   Calendar,
@@ -25,6 +26,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input, Select } from "@/components/ui/Input";
+import { Modal } from "@/components/ui/Modal";
 import { toast } from "@/components/ui/Toast";
 import type { ExportReportType, ExportResult } from "@/server/queries/reports";
 
@@ -77,7 +79,6 @@ const EMPTY_FILTERS: FilterState = {
 const EXPORT_FILENAME_SLUGS: Record<ExportReportType, string> = {
   reports_register: "awash-reports-register",
   salvage_detail: "awash-salvage-report",
-  parts_breakdown: "awash-parts-breakdown",
   executive_summary: "awash-executive-summary",
   consolidated: "awash-consolidated-reports",
 };
@@ -110,6 +111,8 @@ export function ReportsExportClient({
 
   const [filters, setFilters] = useState<FilterState>(EMPTY_FILTERS);
   const [exportType, setExportType] = useState<ExportReportType>("reports_register");
+  const [modalOpen, setModalOpen] = useState(false);
+  const [modalFormat, setModalFormat] = useState<"xlsx" | "pdf">("xlsx");
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [data, setData] = useState<ExportResult>(initialData);
   const [previewTab, setPreviewTab] = useState<"reports" | "salvage" | "summary">("reports");
@@ -117,55 +120,61 @@ export function ReportsExportClient({
   const [loadingPreview, setLoadingPreview] = useState(false);
   const [downloading, setDownloading] = useState<"xlsx" | "pdf" | null>(null);
 
-  const reportOptions = useMemo(
-    () =>
-      [
-        {
-          id: "reports_register" as const,
-          title: tr("የተጠናቀቁ ሪፖርቶች መዝገብ", "Reports Register"),
-          desc: tr(
-            "ዋና የሪፖርት ዝርዝር፣ ቅርንጫፍ፣ ተሽከርካሪ እና የእቃ ብዛት።",
-            "Concise list of reports, vehicles, coverage & item counts.",
-          ),
-          icon: FileCheck2,
-        },
-        {
-          id: "salvage_detail" as const,
-          title: tr("የቅሪት (Salvage) ዝርዝር", "Salvage Recovery"),
-          desc: tr(
-            "የሚመለሱ ቅሪት እቃዎች ከሪፖርት ቁጥር እና ከሰርቬየር ጋር።",
-            "Recovery items with part name, report no., surveyor & claim.",
-          ),
-          icon: Recycle,
-        },
-        {
-          id: "parts_breakdown" as const,
-          title: tr("የእቃዎች ዝርዝር", "Parts Breakdown"),
-          desc: tr(
-            "የሚለወጡ እና የሚጠገኑ እቃዎች ዝርዝር በእያንዳንዱ ሪፖርት።",
-            "Itemized replace & repair line items per report.",
-          ),
-          icon: Wrench,
-        },
-        {
-          id: "executive_summary" as const,
-          title: tr("የቅርንጫፍ እና ሰርቬየር ማጠቃለያ", "Branch & Surveyor Summary"),
-          desc: tr(
-            "በቅርንጫፍ እና በሰርቬየር የተጠቃለሉ አኃዞች ብቻ።",
-            "Aggregated KPIs, branch breakdown & surveyor activity.",
-          ),
-          icon: BarChart3,
-        },
-        {
-          id: "consolidated" as const,
-          title: tr("ሙሉ የተጠቃለለ ፓኬጅ", "Full Consolidated"),
-          desc: tr(
-            "አራቱም ሪፖርቶች በአንድ ፋይል (ሁሉንም ክፍሎች ያካትታል)።",
-            "All 4 report sections combined into one multi-part file.",
-          ),
-          icon: Layers,
-        },
-      ] as const,
+  const reportCatalog = useMemo(
+    () => [
+      {
+        id: "reports_register" as const,
+        title: tr("የተጠናቀቁ ሪፖርቶች መዝገብ", "Finalized Reports Register"),
+        desc: tr(
+          "ዋና የሪፖርት ቁጥሮች፣ ክሌም መለያ፣ ቅርንጫፍ፣ ሽፋን፣ ተሽከርካሪ፣ ሰርቬየር እና የእቃ ብዛት ማጠቃለያ።",
+          "Complete register of finalized reports with claim ref, branch, coverage, vehicle, surveyor & part counts.",
+        ),
+        includes: tr(
+          "20 ዓምዶች · የተሽከርካሪ እና ሰርቬየር ዝርዝር · ጠቅላላ ድምር",
+          "Includes Report No., Branch, Coverage, Vehicle, Chassis, Surveyor & Replace/Repair/Salvage totals",
+        ),
+        icon: FileCheck2,
+      },
+      {
+        id: "salvage_detail" as const,
+        title: tr("የቅሪት (Salvage) እቃዎች ዝርዝር ሪፖርት", "Salvage Recovery Report"),
+        desc: tr(
+          "ለኩባንያ የሚመለሱ ቅሪት እቃዎች ከእቃ ስም፣ ብዛት፣ ሪፖርት ቁጥር፣ ሰርቬየር እና ተሽከርካሪ መረጃ ጋር።",
+          "Detailed register of company-recovery salvage parts including part names, condition, report no., surveyor & vehicle.",
+        ),
+        includes: tr(
+          "የእቃ ስም (አማ/እን) · ሁኔታ/ምንጭ · ሪፖርት ቁጥር · ሰርቬየር እና ቅርንጫፍ",
+          "Includes Bilingual Part Name, Spec/Qty, Report No., Date, Claim Ref, Vehicle & Surveyor details",
+        ),
+        icon: Recycle,
+      },
+      {
+        id: "executive_summary" as const,
+        title: tr("የቅርንጫፍ እና ሰርቬየር ማጠቃለያ ሪፖርት", "Branch & Surveyor Analytics Summary"),
+        desc: tr(
+          "የቅርንጫፍ እና የሰርቬየሮች አፈጻጸም፣ የመተኪያ/ጥገና/ቅሪት ድምር እና የድርሻ መቶኛ ትንተና።",
+          "Management analytics report with key metrics, branch breakdown & surveyor activity totals.",
+        ),
+        includes: tr(
+          "ዋና መለኪያዎች · በቅርንጫፍ ስርጭት · በሰርቬየር አፈጻጸም",
+          "Includes Executive KPIs, Branch Breakdown table & Surveyor Activity table with share %",
+        ),
+        icon: BarChart3,
+      },
+      {
+        id: "consolidated" as const,
+        title: tr("ሙሉ የተጠቃለለ ሪፖርት (ሁሉንም ክፍሎች)", "Full Consolidated Report"),
+        desc: tr(
+          "የተጠናቀቁ ሪፖርቶች መዝገብ፣ የቅሪት እቃዎች ዝርዝር እና የቅርንጫፍ/ሰርቬየር ማጠቃለያ በአንድ ፋይል (ያለ እቃ ዝርዝር)።",
+          "Combined package containing Reports Register, Salvage Recovery & Analytics Summary (excludes line-item parts breakdown).",
+        ),
+        includes: tr(
+          "3 የተደራጁ ክፍሎች/ገጾች፡ ሪፖርቶች + ቅሪት + ማጠቃለያ",
+          "3 organized sheets/sections: Finalized Reports + Salvage Items + Summary & Analytics",
+        ),
+        icon: Layers,
+      },
+    ],
     [isAm],
   );
 
@@ -180,6 +189,11 @@ export function ReportsExportClient({
     }
   };
 
+  const openReportCatalogPrompt = (preferredFormat: "xlsx" | "pdf") => {
+    setModalFormat(preferredFormat);
+    setModalOpen(true);
+  };
+
   const buildQueryParams = useCallback(
     (
       f: FilterState,
@@ -192,9 +206,6 @@ export function ReportsExportClient({
       qs.set("locale", locale);
       if (format !== "preview") {
         qs.set("exportType", type);
-        if (type === "parts_breakdown" || type === "consolidated") {
-          qs.set("includeItems", "1");
-        }
         if (ids.size > 0) {
           qs.set("reportIds", Array.from(ids).join(","));
         }
@@ -325,11 +336,26 @@ export function ReportsExportClient({
     });
   };
 
-  const selectedOption =
-    reportOptions.find((opt) => opt.id === exportType) ?? reportOptions[0];
+  const selectedCatalogOption =
+    reportCatalog.find((opt) => opt.id === exportType) ?? reportCatalog[0]!;
+
+  const effectiveSummary = useMemo(() => {
+    if (selectedIds.size === 0) return data.summary;
+    const chosen = data.rows.filter((r) => selectedIds.has(r.id));
+    return {
+      ...data.summary,
+      totalReports: chosen.length,
+      totalReplaceItems: chosen.reduce((a, r) => a + r.replaceCount, 0),
+      totalRepairItems: chosen.reduce((a, r) => a + r.repairCount, 0),
+      totalSalvageItems: chosen.reduce((a, r) => a + r.salvageCount, 0),
+    };
+  }, [data.rows, data.summary, selectedIds]);
+
+  const salvageMissingInScope =
+    exportType === "salvage_detail" && effectiveSummary.totalSalvageItems === 0;
 
   const triggerDownload = async (format: "xlsx" | "pdf") => {
-    if (data.summary.totalReports === 0) {
+    if (effectiveSummary.totalReports === 0) {
       toast.error(
         tr(
           "ለመላክ ምንም የተጠናቀቁ ሪፖርቶች አልተገኙም",
@@ -338,22 +364,14 @@ export function ReportsExportClient({
       );
       return;
     }
-    if (exportType === "salvage_detail") {
-      const salvageInScope =
-        selectedIds.size > 0
-          ? data.rows
-              .filter((r) => selectedIds.has(r.id))
-              .reduce((acc, r) => acc + r.salvageCount, 0)
-          : data.salvageItems.length;
-      if (salvageInScope === 0) {
-        toast.error(
-          tr(
-            "በተመረጡት ሪፖርቶች ውስጥ ምንም የቅሪት (Salvage) እቃዎች የሉም",
-            "No salvage recovery items exist in the selected reports",
-          ),
-        );
-        return;
-      }
+    if (salvageMissingInScope) {
+      toast.error(
+        tr(
+          "በተመረጡት ሪፖርቶች ውስጥ ምንም የቅሪት (Salvage) እቃዎች የሉም",
+          "No salvage recovery items exist in the selected reports",
+        ),
+      );
+      return;
     }
 
     setDownloading(format);
@@ -384,15 +402,16 @@ export function ReportsExportClient({
       a.remove();
       URL.revokeObjectURL(objectUrl);
 
+      setModalOpen(false);
       toast.success(
         format === "xlsx"
           ? tr(
-              `${selectedOption.title} (Excel) በተሳካ ሁኔታ ወርዷል`,
-              `${selectedOption.title} downloaded as Excel`,
+              `${selectedCatalogOption.title} (Excel) በተሳካ ሁኔታ ወርዷል`,
+              `${selectedCatalogOption.title} downloaded as Excel`,
             )
           : tr(
-              `${selectedOption.title} (PDF) በተሳካ ሁኔታ ወርዷል`,
-              `${selectedOption.title} downloaded as PDF`,
+              `${selectedCatalogOption.title} (PDF) በተሳካ ሁኔታ ወርዷል`,
+              `${selectedCatalogOption.title} downloaded as PDF`,
             ),
       );
     } catch {
@@ -435,17 +454,7 @@ export function ReportsExportClient({
     return filters.dateFrom === `${now.getFullYear()}-01-01` && filters.dateTo === today;
   };
 
-  const effectiveSummary = useMemo(() => {
-    if (selectedIds.size === 0) return data.summary;
-    const chosen = data.rows.filter((r) => selectedIds.has(r.id));
-    return {
-      ...data.summary,
-      totalReports: chosen.length,
-      totalReplaceItems: chosen.reduce((a, r) => a + r.replaceCount, 0),
-      totalRepairItems: chosen.reduce((a, r) => a + r.repairCount, 0),
-      totalSalvageItems: chosen.reduce((a, r) => a + r.salvageCount, 0),
-    };
-  }, [data.rows, data.summary, selectedIds]);
+  const SelectedCatalogIcon = selectedCatalogOption.icon;
 
   return (
     <div className="space-y-6">
@@ -457,8 +466,8 @@ export function ReportsExportClient({
           </h1>
           <p className="text-sm text-[color:var(--mut)]">
             {tr(
-              "የተጠናቀቁ ብቻ · የሚፈልጉትን የሪፖርት ዓይነት ይምረጡ፣ ሪፖርቶችን ያጣሩ ወይም በተናጠል መርጠው በExcel ወይም PDF ያውርዱ።",
-              "Choose your preferred report format, filter across any criteria or select specific reports below, and download clean Excel or PDF outputs.",
+              "የተጠናቀቁ ብቻ · በማንኛውም መመዘኛ ያጣሩ ወይም ሪፖርቶችን በተናጠል ይምረጡ፣ ከዚያም ከሪፖርት ካታሎግ መርጠው በExcel ወይም PDF ያውርዱ።",
+              "Filter across any criteria or select specific finalized reports below, then generate your chosen report from the catalog in Excel or PDF.",
             )}
           </p>
         </div>
@@ -478,8 +487,7 @@ export function ReportsExportClient({
           )}
           <Button
             variant="secondary"
-            onClick={() => triggerDownload("pdf")}
-            loading={downloading === "pdf"}
+            onClick={() => openReportCatalogPrompt("pdf")}
             disabled={loadingPreview || effectiveSummary.totalReports === 0}
             icon={<FileText className="h-4 w-4 text-[color:var(--rep)]" />}
           >
@@ -488,11 +496,10 @@ export function ReportsExportClient({
               : tr("PDF አውርድ", "Export PDF")}
           </Button>
           <Button
-            variant="primary"
-            onClick={() => triggerDownload("xlsx")}
-            loading={downloading === "xlsx"}
+            variant="secondary"
+            onClick={() => openReportCatalogPrompt("xlsx")}
             disabled={loadingPreview || effectiveSummary.totalReports === 0}
-            icon={<FileSpreadsheet className="h-4 w-4" />}
+            icon={<FileSpreadsheet className="h-4 w-4 text-[color:var(--success)]" />}
           >
             {selectedIds.size > 0
               ? tr(
@@ -501,81 +508,166 @@ export function ReportsExportClient({
                 )
               : tr("Excel አውርድ (.xlsx)", "Export Excel (.xlsx)")}
           </Button>
+          <Button
+            variant="primary"
+            onClick={() => openReportCatalogPrompt(modalFormat)}
+            disabled={loadingPreview || effectiveSummary.totalReports === 0}
+            icon={<Download className="h-4 w-4" />}
+          >
+            {tr("ሪፖርት አውጣ", "Generate Report")}
+          </Button>
         </div>
       </header>
 
-      {/* Report Type Selector Card */}
-      <section
-        aria-label={tr("የሪፖርት ዓይነት ምርጫ", "Choose report format")}
-        className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-[color:var(--card)] p-4 shadow-[var(--shadow-xs)]"
-      >
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-sm font-semibold text-[color:var(--ink)]">
-              {tr("1. የሚላከውን የሪፖርት ዓይነት ይምረጡ", "1. Choose Report Format to Export")}
-            </h2>
-            <p className="text-xs text-[color:var(--mut)]">
-              {tr(
-                "በየትኛውም ጊዜ የሚፈልጉትን አንድ ሪፖርት ብቻ ወይም ሙሉውን የተጠቃለለ ፓኬጅ መርጠው ማውረድ ይችላሉ።",
-                "Export only the report you need right now instead of downloading every section at once.",
-              )}
-            </p>
-          </div>
-          <span className="font-mono text-xs tabular-nums text-[color:var(--mut)]">
-            {selectedIds.size > 0
-              ? tr(
-                  `ወሰን: ${selectedIds.size} የተመረጡ ሪፖርቶች`,
-                  `Scope: ${selectedIds.size} selected of ${data.rows.length}`,
+      {/* Report Catalog Selection Modal Prompt */}
+      <Modal
+        open={modalOpen}
+        onClose={() => !downloading && setModalOpen(false)}
+        title={tr("ከሪፖርት ካታሎግ ይምረጡ እና ያውርዱ", "Generate Report from Catalog")}
+        width="max-w-lg"
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setModalOpen(false)}
+              disabled={Boolean(downloading)}
+            >
+              {tr("ሰርዝ", "Cancel")}
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => triggerDownload(modalFormat)}
+              loading={Boolean(downloading)}
+              disabled={effectiveSummary.totalReports === 0 || salvageMissingInScope}
+              icon={
+                modalFormat === "xlsx" ? (
+                  <FileSpreadsheet className="h-4 w-4" />
+                ) : (
+                  <FileText className="h-4 w-4" />
                 )
-              : tr(
-                  `ወሰን: ሁሉም ${data.rows.length} የተገኙ ሪፖርቶች`,
-                  `Scope: All ${data.rows.length} matched reports`,
-                )}
-          </span>
-        </div>
+              }
+            >
+              {modalFormat === "xlsx"
+                ? tr("Excel (.xlsx) አውርድ", "Generate & Download Excel")
+                : tr("PDF (.pdf) አውርድ", "Generate & Download PDF")}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          {/* Catalog Dropdown */}
+          <div>
+            <label
+              htmlFor="export-catalog-select"
+              className="mb-1.5 block text-xs font-semibold text-[color:var(--ink)]"
+            >
+              {tr("የሪፖርት ካታሎግ ዓይነት", "Report Catalog Type")}
+            </label>
+            <Select
+              id="export-catalog-select"
+              value={exportType}
+              onChange={(e) =>
+                handleSelectExportType(e.target.value as ExportReportType)
+              }
+            >
+              {reportCatalog.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.title}
+                </option>
+              ))}
+            </Select>
+          </div>
 
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
-          {reportOptions.map((opt) => {
-            const Icon = opt.icon;
-            const active = exportType === opt.id;
-            return (
+          {/* Selected Catalog Report Details Card */}
+          <div className="rounded-[var(--r)] border border-[color:var(--line)] bg-[color:var(--surface-subtle)] p-3.5">
+            <div className="flex items-start gap-2.5">
+              <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-[color:var(--acc-line)] bg-[color:var(--acc-2)] text-[color:var(--acc)]">
+                <SelectedCatalogIcon className="h-4 w-4" />
+              </div>
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="text-sm font-semibold text-[color:var(--ink)]">
+                  {selectedCatalogOption.title}
+                </div>
+                <p className="text-xs leading-relaxed text-[color:var(--ink-2)]">
+                  {selectedCatalogOption.desc}
+                </p>
+                <p className="pt-1 text-[11px] font-medium text-[color:var(--mut)]">
+                  {selectedCatalogOption.includes}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {salvageMissingInScope && (
+            <div className="flex items-start gap-2 rounded-[var(--r)] border border-[color:var(--warn)]/40 bg-[color:var(--warn-2)] px-3 py-2.5 text-xs text-[color:var(--warn)]">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>
+                {tr(
+                  "በተመረጡት ሪፖርቶች ውስጥ ምንም የቅሪት (Salvage) እቃዎች የሉም። ሌላ ሪፖርት ይምረጡ ወይም ማጣሪያውን ያስተካክሉ።",
+                  "No salvage recovery items exist in the currently matched or selected reports. Choose another report type or broaden your filters.",
+                )}
+              </span>
+            </div>
+          )}
+
+          {/* Output Format Toggle */}
+          <div>
+            <span className="mb-1.5 block text-xs font-semibold text-[color:var(--ink)]">
+              {tr("የፋይል ቅርጸት", "Export Format")}
+            </span>
+            <div className="grid grid-cols-2 gap-2.5">
               <button
-                key={opt.id}
                 type="button"
-                onClick={() => handleSelectExportType(opt.id)}
-                aria-pressed={active}
+                onClick={() => setModalFormat("xlsx")}
                 className={
-                  "flex flex-col items-start gap-1.5 rounded-[var(--r)] border p-3 text-left transition-colors " +
-                  (active
-                    ? "border-[color:var(--acc)] bg-[color:var(--acc-2)]"
-                    : "border-[color:var(--line)] bg-[color:var(--surface-subtle)] hover:border-[color:var(--line-2)] hover:bg-[color:var(--card)]")
+                  "flex items-center justify-center gap-2 rounded-[var(--r)] border px-3 py-2.5 text-xs font-semibold transition-colors " +
+                  (modalFormat === "xlsx"
+                    ? "border-[color:var(--acc)] bg-[color:var(--acc-2)] text-[color:var(--acc)]"
+                    : "border-[color:var(--line)] bg-[color:var(--card)] text-[color:var(--ink-2)] hover:text-[color:var(--ink)]")
                 }
               >
-                <div className="flex w-full items-center justify-between gap-2">
-                  <span
-                    className={
-                      "inline-flex items-center gap-1.5 text-xs font-semibold " +
-                      (active ? "text-[color:var(--acc)]" : "text-[color:var(--ink)]")
-                    }
-                  >
-                    <Icon className="h-3.5 w-3.5 shrink-0" />
-                    <span>{opt.title}</span>
-                  </span>
-                  <span
-                    className={
-                      "h-2 w-2 shrink-0 rounded-full " +
-                      (active ? "bg-[color:var(--acc)]" : "bg-[color:var(--line-2)]")
-                    }
-                  />
-                </div>
-                <p className="text-[11px] leading-relaxed text-[color:var(--mut)]">
-                  {opt.desc}
-                </p>
+                <FileSpreadsheet className="h-4 w-4" />
+                <span>Excel (.xlsx)</span>
               </button>
-            );
-          })}
+              <button
+                type="button"
+                onClick={() => setModalFormat("pdf")}
+                className={
+                  "flex items-center justify-center gap-2 rounded-[var(--r)] border px-3 py-2.5 text-xs font-semibold transition-colors " +
+                  (modalFormat === "pdf"
+                    ? "border-[color:var(--acc)] bg-[color:var(--acc-2)] text-[color:var(--acc)]"
+                    : "border-[color:var(--line)] bg-[color:var(--card)] text-[color:var(--ink-2)] hover:text-[color:var(--ink)]")
+                }
+              >
+                <FileText className="h-4 w-4" />
+                <span>PDF Document (.pdf)</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Scope Summary Strip */}
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--r)] border border-[color:var(--line)] bg-[color:var(--bg)]/60 px-3.5 py-2 text-xs">
+            <span className="text-[color:var(--mut)]">
+              {tr("የተካተተ መጠን:", "Export Scope:")}
+            </span>
+            <span className="font-mono font-semibold tabular-nums text-[color:var(--ink)]">
+              {selectedIds.size > 0
+                ? tr(
+                    `${selectedIds.size} የተመረጡ (ከ${data.rows.length})`,
+                    `${selectedIds.size} selected (of ${data.rows.length})`,
+                  )
+                : tr(
+                    `ሁሉም ${data.rows.length} የተጠናቀቁ ሪፖርቶች`,
+                    `All ${data.rows.length} matched reports`,
+                  )}
+              {activeFilterCount > 0 &&
+                ` · ${activeFilterCount} ${tr("ማጣሪያ", "filters")}`}
+            </span>
+          </div>
         </div>
-      </section>
+      </Modal>
 
       {/* Hairline 4-Column KPI Summary Strip (Reflects Selection or Filter Scope) */}
       <div className="overflow-hidden rounded-[var(--r-lg)] border border-[color:var(--line)] bg-[color:var(--card)] shadow-[var(--shadow-xs)]">
@@ -908,7 +1000,7 @@ export function ReportsExportClient({
           <p className="text-xs text-[color:var(--mut)]">
             {tr(
               "ጠቃሚ ምክር፡ ከታች ባለው ሰንጠረዥ ውስጥ የሚፈልጉትን ሪፖርቶች ብቻ በመምረጥ (Checkbox) በተናጠል ማውረድ ይችላሉ።",
-              "Tip: Check specific rows in the table below to export only those reports, or leave unchecked to export all matching reports.",
+              "Tip: Check specific rows below to export only those reports, or leave unchecked to export all matching reports.",
             )}
           </p>
 
@@ -987,14 +1079,17 @@ export function ReportsExportClient({
             )}
           </div>
 
-          <div className="flex items-center gap-3 font-mono text-xs tabular-nums text-[color:var(--mut)]">
-            <span>
-              {tr("የተመረጠው ሪፖርት:", "Exporting:")}{" "}
-              <strong className="font-sans font-semibold text-[color:var(--ink)]">
-                {selectedOption.title}
-              </strong>
-            </span>
-          </div>
+          <span className="font-mono text-xs tabular-nums text-[color:var(--mut)]">
+            {selectedIds.size > 0
+              ? tr(
+                  `ወሰን: ${selectedIds.size} የተመረጡ ሪፖርቶች`,
+                  `Scope: ${selectedIds.size} selected of ${data.rows.length}`,
+                )
+              : tr(
+                  `ወሰን: ሁሉም ${data.rows.length} የተገኙ ሪፖርቶች`,
+                  `Scope: All ${data.rows.length} matched reports`,
+                )}
+          </span>
         </div>
 
         {previewTab === "reports" ? (

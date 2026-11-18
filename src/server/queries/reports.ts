@@ -273,7 +273,6 @@ export async function getMonthlyBranchReportStats(
 export type ExportReportType =
   | "reports_register"
   | "salvage_detail"
-  | "parts_breakdown"
   | "executive_summary"
   | "consolidated";
 
@@ -531,10 +530,7 @@ export async function listFinalizedReportsForExport(
     }
   }
 
-  const shouldEmbedItems =
-    Boolean(filters.includeItems) ||
-    filters.exportType === "parts_breakdown" ||
-    filters.exportType === "consolidated";
+  const shouldEmbedItems = Boolean(filters.includeItems);
 
   type InternalRow = ExportReportRow & { _allItems: ExportReportItem[] };
 

@@ -20,7 +20,6 @@ function parseIntOpt(val: string | null): number | undefined {
 const VALID_EXPORT_TYPES = new Set<ExportReportType>([
   "reports_register",
   "salvage_detail",
-  "parts_breakdown",
   "executive_summary",
   "consolidated",
 ]);
@@ -28,7 +27,6 @@ const VALID_EXPORT_TYPES = new Set<ExportReportType>([
 const FILENAME_SLUGS: Record<ExportReportType, string> = {
   reports_register: "awash-reports-register",
   salvage_detail: "awash-salvage-report",
-  parts_breakdown: "awash-parts-breakdown",
   executive_summary: "awash-executive-summary",
   consolidated: "awash-consolidated-reports",
 };
@@ -64,10 +62,7 @@ export async function GET(req: NextRequest) {
     : undefined;
 
   const includeItems =
-    exportType === "parts_breakdown" ||
-    exportType === "consolidated" ||
-    sp.get("includeItems") === "1" ||
-    sp.get("includeItems") === "true";
+    sp.get("includeItems") === "1" || sp.get("includeItems") === "true";
 
   const filters: ExportFilters = {
     dateFrom: sp.get("dateFrom") || undefined,
@@ -205,7 +200,7 @@ export async function GET(req: NextRequest) {
   const fileBase = FILENAME_SLUGS[exportType] ?? "awash-finalized-reports";
 
   if (format === "xlsx" || format === "excel") {
-    const bytes = buildFinalizedReportsWorkbook(data, filters, {
+    const bytes = await buildFinalizedReportsWorkbook(data, filters, {
       locale,
       exportedBy,
       exportedAt,

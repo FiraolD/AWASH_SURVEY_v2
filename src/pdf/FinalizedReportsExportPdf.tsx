@@ -9,7 +9,11 @@ import {
 } from "@react-pdf/renderer";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { ExportFilters, ExportResult } from "@/server/queries/reports";
+import type {
+  ExportFilters,
+  ExportReportType,
+  ExportResult,
+} from "@/server/queries/reports";
 
 const FONT_REGULAR = join(
   process.cwd(),
@@ -74,54 +78,71 @@ const styles = StyleSheet.create({
   page: {
     fontFamily: "Ethiopic",
     fontSize: 8,
-    paddingTop: 22,
-    paddingBottom: 34,
-    paddingHorizontal: 24,
+    paddingTop: 20,
+    paddingBottom: 32,
+    paddingHorizontal: 22,
     color: "#0f172a",
     backgroundColor: "#ffffff",
   },
-  // Corporate 3-Zone Header matching Awash Insurance S.C. institutional standard
+  // Corporate 3-Zone Header
   corpHeader: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    borderBottomWidth: 1.8,
+    borderBottomWidth: 2,
     borderBottomColor: "#005baa",
-    paddingBottom: 8,
-    marginBottom: 9,
+    paddingBottom: 9,
+    marginBottom: 8,
   },
   headerLeft: {
-    width: "22%",
+    width: "24%",
     flexDirection: "row",
     alignItems: "center",
+    gap: 8,
   },
   logo: {
-    width: 34,
-    height: 34,
+    width: 44,
+    height: 44,
     objectFit: "contain",
   },
+  deptBadge: {
+    borderLeftWidth: 1.5,
+    borderLeftColor: "#cbd5e1",
+    paddingLeft: 7,
+  },
+  deptTitle: {
+    fontSize: 7.4,
+    fontWeight: 700,
+    color: "#005baa",
+    textTransform: "uppercase",
+    letterSpacing: 0.4,
+  },
+  deptSub: {
+    fontSize: 6.4,
+    color: "#64748b",
+    marginTop: 1.5,
+  },
   headerCenter: {
-    width: "52%",
+    width: "50%",
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 6,
+    paddingHorizontal: 8,
   },
   companyName: {
-    fontSize: 12.5,
+    fontSize: 13.5,
     fontWeight: 700,
     color: "#0f172a",
     textAlign: "center",
   },
   reportTitle: {
-    fontSize: 10,
+    fontSize: 10.5,
     fontWeight: 700,
-    color: "#005baa",
     textAlign: "center",
     marginTop: 2,
   },
   reportSub: {
     fontSize: 7.2,
-    color: "#64748b",
+    color: "#475569",
     textAlign: "center",
     marginTop: 1.5,
   },
@@ -130,33 +151,39 @@ const styles = StyleSheet.create({
     alignItems: "flex-end",
     justifyContent: "center",
   },
-  metaTable: {
+  metaCard: {
     width: "100%",
-    borderLeftWidth: 0.75,
-    borderLeftColor: "#e2e8f0",
-    paddingLeft: 8,
+    backgroundColor: "#f8fafc",
+    borderWidth: 0.75,
+    borderColor: "#cbd5e1",
+    borderRadius: 3,
+    paddingVertical: 4.5,
+    paddingHorizontal: 8,
   },
   metaRow: {
     flexDirection: "row",
-    justifyContent: "flex-end",
+    alignItems: "center",
     marginBottom: 1.5,
   },
+  metaRowLast: {
+    marginBottom: 0,
+  },
   metaKey: {
-    width: 38,
-    fontSize: 7.2,
+    width: 36,
+    fontSize: 7.1,
     fontWeight: 700,
     color: "#475569",
     textAlign: "left",
   },
   metaColon: {
     width: 8,
-    fontSize: 7.2,
+    fontSize: 7.1,
     color: "#64748b",
     textAlign: "center",
   },
   metaVal: {
     flex: 1,
-    fontSize: 7.2,
+    fontSize: 7.1,
     color: "#0f172a",
     fontWeight: 700,
   },
@@ -167,9 +194,11 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     alignItems: "center",
     gap: 6,
-    backgroundColor: "#f8fafc",
+    backgroundColor: "#eff6ff",
     borderWidth: 0.75,
-    borderColor: "#cbd5e1",
+    borderColor: "#bfdbfe",
+    borderLeftWidth: 3,
+    borderLeftColor: "#005baa",
     borderRadius: 3,
     paddingVertical: 4.5,
     paddingHorizontal: 8,
@@ -189,42 +218,59 @@ const styles = StyleSheet.create({
     color: "#0f172a",
   },
 
-  // Executive 4-Cell KPI Strip
-  kpiRow: {
+  // 4-Card Color-Coded KPI Strip
+  kpiGrid: {
     flexDirection: "row",
+    gap: 8,
+    marginBottom: 9,
+  },
+  kpiCard: {
+    flex: 1,
     borderWidth: 0.75,
     borderColor: "#cbd5e1",
+    borderLeftWidth: 3.5,
     borderRadius: 3,
-    marginBottom: 9,
-    backgroundColor: "#ffffff",
-  },
-  kpiCell: {
-    flex: 1,
     paddingVertical: 6,
     paddingHorizontal: 9,
-    borderRightWidth: 0.75,
-    borderRightColor: "#e2e8f0",
   },
-  kpiCellLast: {
-    borderRightWidth: 0,
+  kpiGreen: {
+    backgroundColor: "#f0fdf4",
+    borderLeftColor: "#15803d",
+    borderColor: "#bbf7d0",
+  },
+  kpiRed: {
+    backgroundColor: "#fef2f2",
+    borderLeftColor: "#dc2626",
+    borderColor: "#fecaca",
+  },
+  kpiBlue: {
+    backgroundColor: "#eff6ff",
+    borderLeftColor: "#005baa",
+    borderColor: "#bfdbfe",
+  },
+  kpiAmber: {
+    backgroundColor: "#fffbeb",
+    borderLeftColor: "#b45309",
+    borderColor: "#fde68a",
+  },
+  kpiTeal: {
+    backgroundColor: "#f0fdfa",
+    borderLeftColor: "#0f766e",
+    borderColor: "#99f6e4",
   },
   kpiLabel: {
-    fontSize: 6.8,
+    fontSize: 6.7,
     fontWeight: 700,
-    color: "#64748b",
+    color: "#475569",
     textTransform: "uppercase",
   },
   kpiVal: {
     fontSize: 13.5,
     fontWeight: 700,
     marginTop: 1.5,
-    color: "#005baa",
   },
-  kpiValSuccess: { color: "#15803d" },
-  kpiValRep: { color: "#dc2626" },
-  kpiValWarn: { color: "#b45309" },
   kpiSub: {
-    fontSize: 6.7,
+    fontSize: 6.6,
     color: "#475569",
     marginTop: 1.5,
   },
@@ -233,21 +279,28 @@ const styles = StyleSheet.create({
   sectionBar: {
     flexDirection: "row",
     justifyContent: "space-between",
-    alignItems: "flex-end",
-    borderBottomWidth: 1,
+    alignItems: "center",
+    backgroundColor: "#f8fafc",
+    borderLeftWidth: 3.5,
+    borderBottomWidth: 0.75,
     borderBottomColor: "#cbd5e1",
-    paddingBottom: 3,
-    marginTop: 10,
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+    marginTop: 9,
     marginBottom: 5,
   },
   sectionHeading: {
     fontSize: 9.5,
     fontWeight: 700,
-    color: "#0f172a",
   },
-  sectionNote: {
-    fontSize: 7.2,
-    color: "#64748b",
+  sectionPill: {
+    fontSize: 7,
+    fontWeight: 700,
+    color: "#334155",
+    backgroundColor: "#e2e8f0",
+    paddingVertical: 2,
+    paddingHorizontal: 6,
+    borderRadius: 3,
   },
 
   // Tables
@@ -256,28 +309,33 @@ const styles = StyleSheet.create({
     borderColor: "#cbd5e1",
     borderRadius: 2,
   },
-  thead: {
+  theadBlue: {
     flexDirection: "row",
+    alignItems: "center",
     backgroundColor: "#005baa",
-    borderBottomWidth: 0.75,
-    borderBottomColor: "#004687",
+    borderBottomWidth: 1,
+    borderBottomColor: "#00407a",
   },
-  theadSalvage: {
+  theadAmber: {
     flexDirection: "row",
+    alignItems: "center",
     backgroundColor: "#92400e",
-    borderBottomWidth: 0.75,
+    borderBottomWidth: 1,
     borderBottomColor: "#78350f",
   },
-  theadSub: {
+  theadTeal: {
     flexDirection: "row",
-    backgroundColor: "#f1f5f9",
-    borderBottomWidth: 0.75,
-    borderBottomColor: "#cbd5e1",
+    alignItems: "center",
+    backgroundColor: "#0f766e",
+    borderBottomWidth: 1,
+    borderBottomColor: "#115e59",
   },
   tr: {
     flexDirection: "row",
+    alignItems: "center",
     borderBottomWidth: 0.6,
     borderBottomColor: "#e2e8f0",
+    backgroundColor: "#ffffff",
   },
   trAlt: {
     backgroundColor: "#f8fafc",
@@ -285,34 +343,38 @@ const styles = StyleSheet.create({
   trSalvageAlt: {
     backgroundColor: "#fffbeb",
   },
+  trTealAlt: {
+    backgroundColor: "#f0fdfa",
+  },
   tfoot: {
     flexDirection: "row",
-    backgroundColor: "#f1f5f9",
-    borderTopWidth: 0.75,
+    alignItems: "center",
+    backgroundColor: "#e2e8f0",
+    borderTopWidth: 1,
     borderTopColor: "#94a3b8",
   },
+  tfootAmber: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#fef3c7",
+    borderTopWidth: 1,
+    borderTopColor: "#b45309",
+  },
   thLight: {
-    paddingVertical: 4.5,
+    paddingVertical: 5,
     paddingHorizontal: 4,
     fontSize: 6.9,
     fontWeight: 700,
     color: "#ffffff",
   },
-  thDark: {
-    paddingVertical: 4,
-    paddingHorizontal: 4,
-    fontSize: 6.8,
-    fontWeight: 700,
-    color: "#334155",
-  },
   td: {
-    paddingVertical: 4,
+    paddingVertical: 4.5,
     paddingHorizontal: 4,
     fontSize: 7.1,
     color: "#0f172a",
   },
   tdSub: {
-    fontSize: 6.4,
+    fontSize: 6.3,
     color: "#475569",
     marginTop: 1,
   },
@@ -320,80 +382,98 @@ const styles = StyleSheet.create({
     fontWeight: 700,
     color: "#0f172a",
   },
+  tdBlueBold: {
+    fontWeight: 700,
+    color: "#005baa",
+  },
   tdMut: {
+    color: "#64748b",
+  },
+
+  // Coverage & Condition Pill Boxes inside table cells
+  badgeWrapCenter: {
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  covPillComp: {
+    backgroundColor: "#e0f2fe",
+    color: "#0369a1",
+    fontSize: 6.5,
+    fontWeight: 700,
+    paddingVertical: 2,
+    paddingHorizontal: 5,
+    borderRadius: 2.5,
+    textAlign: "center",
+  },
+  covPillThird: {
+    backgroundColor: "#f1f5f9",
     color: "#475569",
+    fontSize: 6.5,
+    fontWeight: 700,
+    paddingVertical: 2,
+    paddingHorizontal: 5,
+    borderRadius: 2.5,
+    textAlign: "center",
+  },
+  slvQtyCell: {
+    backgroundColor: "#fef3c7",
+    borderRadius: 2,
+    paddingVertical: 2,
+    paddingHorizontal: 4,
+    textAlign: "right",
+    color: "#92400e",
+    fontWeight: 700,
   },
 
   // Main Reports table column widths (sum = 100%)
   colIdx: { width: "3.5%", textAlign: "right" },
-  colNo: { width: "12.5%" },
-  colDate: { width: "8.5%" },
-  colBranch: { width: "8.5%" },
-  colCov: { width: "9%" },
-  colVeh: { width: "22%" },
-  colChassis: { width: "14%" },
-  colSurv: { width: "13%" },
-  colCounts: { width: "9%", textAlign: "right" },
+  colNo: { width: "12.5%", textAlign: "left" },
+  colDate: { width: "8%", textAlign: "center" },
+  colBranch: { width: "8.5%", textAlign: "center" },
+  colCov: { width: "9%", textAlign: "center" },
+  colVeh: { width: "20.5%", textAlign: "left" },
+  colChassis: { width: "13.5%", textAlign: "left" },
+  colSurv: { width: "12.5%", textAlign: "left" },
+  colRpl: { width: "4%", textAlign: "right" },
+  colRpr: { width: "4%", textAlign: "right" },
+  colSlv: { width: "4%", textAlign: "right" },
 
   // Salvage Detailed table column widths (sum = 100%)
   sIdx: { width: "3.5%", textAlign: "right" },
-  sPart: { width: "21%" },
-  sSpec: { width: "13.5%" },
-  sReport: { width: "14.5%" },
-  sVeh: { width: "20.5%" },
-  sSurveyor: { width: "14.5%" },
-  sRemark: { width: "12.5%" },
+  sPart: { width: "21%", textAlign: "left" },
+  sPos: { width: "4.5%", textAlign: "center" },
+  sSpec: { width: "11%", textAlign: "center" },
+  sQty: { width: "4.5%", textAlign: "right" },
+  sReport: { width: "12.5%", textAlign: "left" },
+  sVeh: { width: "20%", textAlign: "left" },
+  sSurveyor: { width: "13%", textAlign: "left" },
+  sRemark: { width: "10%", textAlign: "left" },
+
+  // Summary breakdown grid
+  summaryTwoCol: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  summaryColHalf: {
+    flex: 1,
+  },
 
   emptyBox: {
-    padding: 14,
+    padding: 16,
     textAlign: "center",
     color: "#64748b",
     fontSize: 8,
   },
 
-  // Breakdown per report
-  breakdownReport: {
-    marginTop: 7,
-    borderWidth: 0.75,
-    borderColor: "#cbd5e1",
-    borderRadius: 2,
-  },
-  breakdownHead: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    backgroundColor: "#eff6fc",
-    paddingVertical: 4.5,
-    paddingHorizontal: 7,
-    borderBottomWidth: 0.75,
-    borderBottomColor: "#bfdbfe",
-  },
-  breakdownTitle: {
-    fontSize: 7.8,
-    fontWeight: 700,
-    color: "#005baa",
-  },
-  breakdownSub: {
-    fontSize: 7.1,
-    color: "#334155",
-  },
-  breakdownSubRow: {
-    backgroundColor: "#f8fafc",
-    paddingVertical: 3,
-    paddingHorizontal: 7,
-    borderBottomWidth: 0.6,
-    borderBottomColor: "#e2e8f0",
-    fontSize: 6.9,
-    color: "#475569",
-  },
-
   // Fixed footer
   footer: {
     position: "absolute",
-    bottom: 12,
-    left: 24,
-    right: 24,
+    bottom: 11,
+    left: 22,
+    right: 22,
     flexDirection: "row",
     justifyContent: "space-between",
+    alignItems: "center",
     borderTopWidth: 0.75,
     borderTopColor: "#cbd5e1",
     paddingTop: 4.5,
@@ -423,7 +503,13 @@ export function FinalizedReportsExportPdf({
 }) {
   const isAm = locale === "am";
   const tr = (am: string, en: string) => (isAm ? am : en);
-  const exportType = filters.exportType ?? "reports_register";
+  const rawType = filters.exportType ?? "reports_register";
+  const exportType: ExportReportType =
+    rawType === "salvage_detail" ||
+    rawType === "executive_summary" ||
+    rawType === "consolidated"
+      ? rawType
+      : "reports_register";
 
   const showSummaryTables =
     exportType === "executive_summary" || exportType === "consolidated";
@@ -431,8 +517,6 @@ export function FinalizedReportsExportPdf({
     exportType === "reports_register" || exportType === "consolidated";
   const showSalvageTable =
     exportType === "salvage_detail" || exportType === "consolidated";
-  const showPartsBreakdown =
-    exportType === "parts_breakdown" || exportType === "consolidated";
 
   const salvageRate =
     data.summary.totalReplaceItems > 0
@@ -446,16 +530,20 @@ export function FinalizedReportsExportPdf({
     0,
   );
 
-  const reportTitles: Record<typeof exportType, { title: string; sub: string }> = {
+  const reportTitles: Record<
+    ExportReportType,
+    { title: string; sub: string; accent: string }
+  > = {
     reports_register: {
       title: tr(
-        "የተጠናቀቁ የተሽከርካሪ ጉዳት ዳሰሳ ሪፖርቶች ዝርዝር",
+        "የተጠናቀቁ የተሽከርካሪ ጉዳት ዳሰሳ ሪፖርቶች መዝገብ",
         "Finalized Motor Damage Survey Reports Register",
       ),
       sub: tr(
-        "የካሳ እና የቴክኒክ ምርመራ የስራ ክፍል — የተጠናቀቁ ሪፖርቶች",
-        "Motor Claims & Technical Assessment · Finalized Reports List",
+        "የካሳ እና የቴክኒክ ምርመራ የስራ ክፍል — የተጠናቀቁ ሪፖርቶች ዝርዝር",
+        "Motor Claims & Technical Assessment · Finalized Survey Reports",
       ),
+      accent: "#005baa",
     },
     salvage_detail: {
       title: tr(
@@ -466,16 +554,7 @@ export function FinalizedReportsExportPdf({
         "የቅሪት እቃዎች መቆጣጠሪያ — የእቃ ስም፣ ሪፖርት ቁጥር እና ሰርቬየር ዝርዝር",
         "Salvage Recovery Register · Part Names, Report Numbers & Surveyors",
       ),
-    },
-    parts_breakdown: {
-      title: tr(
-        "የተለወጡ እና የተጠገኑ እቃዎች ዝርዝር ሪፖርት",
-        "Itemized Replace & Repair Parts Breakdown Report",
-      ),
-      sub: tr(
-        "በእያንዳንዱ የተጠናቀቀ ሪፖርት ውስጥ የተመዘገቡ እቃዎች ዝርዝር",
-        "Complete Line-Item Spare Parts & Repair Breakdown",
-      ),
+      accent: "#92400e",
     },
     executive_summary: {
       title: tr(
@@ -484,18 +563,20 @@ export function FinalizedReportsExportPdf({
       ),
       sub: tr(
         "በቅርንጫፍ እና በሰርቬየር የተጠናቀቁ ሪፖርቶች ትንተና",
-        "Management Overview · Branch & Surveyor Breakdown",
+        "Management Overview · Branch & Surveyor Performance Breakdown",
       ),
+      accent: "#0f766e",
     },
     consolidated: {
       title: tr(
         "የተጠናቀቁ የተሽከርካሪ ጉዳት ዳሰሳ እና ቅሪት (Salvage) ሪፖርት",
-        "Consolidated Motor Damage Survey & Salvage Recovery Report",
+        "Consolidated Motor Survey, Salvage & Analytics Report",
       ),
       sub: tr(
-        "የካሳ እና የቴክኒክ ምርመራ የስራ ክፍል — ሙሉ የተቀናጀ ሪፖርት",
-        "Motor Claims & Technical Assessment · Full Consolidated Export",
+        "የካሳ እና የቴክኒክ ምርመራ የስራ ክፍል — የተቀናጀ ሪፖርት",
+        "Motor Claims & Technical Assessment · Consolidated Package",
       ),
+      accent: "#005baa",
     },
   };
 
@@ -508,21 +589,34 @@ export function FinalizedReportsExportPdf({
     >
       <Page size="A4" orientation="landscape" style={styles.page}>
         {/* Corporate Institutional Header (fixed across all pages) */}
-        <View style={styles.corpHeader} fixed>
+        <View
+          style={[styles.corpHeader, { borderBottomColor: activeTitle.accent }]}
+          fixed
+        >
           <View style={styles.headerLeft}>
             {LOGO_DATA_URL && <Image src={LOGO_DATA_URL} style={styles.logo} />}
+            <View style={styles.deptBadge}>
+              <Text style={[styles.deptTitle, { color: activeTitle.accent }]}>
+                {tr("የካሳ እና የቴክኒክ ምርመራ", "Motor Claims & Survey")}
+              </Text>
+              <Text style={styles.deptSub}>
+                {tr("ይፋዊ የስርዓት ሪፖርት", "Official System Report")}
+              </Text>
+            </View>
           </View>
 
           <View style={styles.headerCenter}>
             <Text style={styles.companyName}>
               {tr("አዋሽ ኢንሹራንስ አ.ማ. · Awash Insurance S.C.", "Awash Insurance S.C.")}
             </Text>
-            <Text style={styles.reportTitle}>{activeTitle.title}</Text>
+            <Text style={[styles.reportTitle, { color: activeTitle.accent }]}>
+              {activeTitle.title}
+            </Text>
             <Text style={styles.reportSub}>{activeTitle.sub}</Text>
           </View>
 
           <View style={styles.headerRight}>
-            <View style={styles.metaTable}>
+            <View style={styles.metaCard}>
               <View style={styles.metaRow}>
                 <Text style={styles.metaKey}>{tr("ተጠቃሚ", "User")}</Text>
                 <Text style={styles.metaColon}>:</Text>
@@ -533,7 +627,7 @@ export function FinalizedReportsExportPdf({
                 <Text style={styles.metaColon}>:</Text>
                 <Text style={styles.metaVal}>{exportedDate}</Text>
               </View>
-              <View style={styles.metaRow}>
+              <View style={[styles.metaRow, styles.metaRowLast]}>
                 <Text style={styles.metaKey}>{tr("ሰዓት", "Time")}</Text>
                 <Text style={styles.metaColon}>:</Text>
                 <Text style={styles.metaVal}>{exportedTime}</Text>
@@ -543,8 +637,10 @@ export function FinalizedReportsExportPdf({
         </View>
 
         {/* Filter Scope Strip */}
-        <View style={styles.filterStrip}>
-          <Text style={styles.filterLead}>
+        <View
+          style={[styles.filterStrip, { borderLeftColor: activeTitle.accent }]}
+        >
+          <Text style={[styles.filterLead, { color: activeTitle.accent }]}>
             {tr("የሪፖርት ማጣሪያዎች:", "Report Scope:")}
           </Text>
           {filterLabels.length === 0 ? (
@@ -561,14 +657,14 @@ export function FinalizedReportsExportPdf({
           )}
         </View>
 
-        {/* Executive KPI Summary Strip */}
+        {/* Color-Coded 4-Card KPI Summary Strip */}
         {exportType === "salvage_detail" ? (
-          <View style={styles.kpiRow}>
-            <View style={styles.kpiCell}>
+          <View style={styles.kpiGrid}>
+            <View style={[styles.kpiCard, styles.kpiAmber]}>
               <Text style={styles.kpiLabel}>
                 {tr("ጠቅላላ የቅሪት እቃዎች", "Total Salvage Items")}
               </Text>
-              <Text style={[styles.kpiVal, styles.kpiValWarn]}>
+              <Text style={[styles.kpiVal, { color: "#92400e" }]}>
                 {data.salvageItems.length}
               </Text>
               <Text style={styles.kpiSub}>
@@ -576,11 +672,11 @@ export function FinalizedReportsExportPdf({
               </Text>
             </View>
 
-            <View style={styles.kpiCell}>
+            <View style={[styles.kpiCard, styles.kpiGreen]}>
               <Text style={styles.kpiLabel}>
                 {tr("ቅሪት ያላቸው ሪፖርቶች", "Reports With Salvage")}
               </Text>
-              <Text style={[styles.kpiVal, styles.kpiValSuccess]}>
+              <Text style={[styles.kpiVal, { color: "#15803d" }]}>
                 {data.summary.reportsWithSalvage} / {data.summary.totalReports}
               </Text>
               <Text style={styles.kpiSub}>
@@ -588,75 +684,78 @@ export function FinalizedReportsExportPdf({
               </Text>
             </View>
 
-            <View style={styles.kpiCell}>
+            <View style={[styles.kpiCard, styles.kpiBlue]}>
               <Text style={styles.kpiLabel}>
                 {tr("የቅሪት ምጣኔ", "Recovery Rate")}
               </Text>
-              <Text style={styles.kpiVal}>{salvageRate}%</Text>
+              <Text style={[styles.kpiVal, { color: "#005baa" }]}>
+                {salvageRate}%
+              </Text>
               <Text style={styles.kpiSub}>
                 {data.summary.totalSalvageItems} / {data.summary.totalReplaceItems}{" "}
                 {tr("ከመተኪያ እቃዎች", "replace parts")}
               </Text>
             </View>
 
-            <View style={[styles.kpiCell, styles.kpiCellLast]}>
+            <View style={[styles.kpiCard, styles.kpiTeal]}>
               <Text style={styles.kpiLabel}>
                 {tr("ቅርንጫፎች እና ሰርቬየሮች", "Branches & Surveyors")}
               </Text>
-              <Text style={styles.kpiVal}>
+              <Text style={[styles.kpiVal, { color: "#0f766e" }]}>
                 {data.summary.uniqueBranches} / {data.summary.uniqueSurveyors}
               </Text>
               <Text style={styles.kpiSub}>
-                {tr("ንቁ ተሳታፊዎች", "Branches / Active surveyors")}
+                {tr("ንቁ ተሳታፊዎች", "Active branches / surveyors")}
               </Text>
             </View>
           </View>
         ) : (
-          <View style={styles.kpiRow}>
-            <View style={styles.kpiCell}>
+          <View style={styles.kpiGrid}>
+            <View style={[styles.kpiCard, styles.kpiGreen]}>
               <Text style={styles.kpiLabel}>
                 {tr("የተጠናቀቁ ሪፖርቶች", "Finalized Reports")}
               </Text>
-              <Text style={[styles.kpiVal, styles.kpiValSuccess]}>
+              <Text style={[styles.kpiVal, { color: "#15803d" }]}>
                 {data.summary.totalReports}
               </Text>
               <Text style={styles.kpiSub}>
-                {tr("ሙሉ", "Comp")}: {data.summary.comprehensiveCount}  ·{" "}
-                {tr("3ኛ ወገን", "3rd Party")}: {data.summary.thirdPartyCount}  ·{" "}
+                {tr("ሙሉ", "Comp")}: {data.summary.comprehensiveCount} ·{" "}
+                {tr("3ኛ ወገን", "3rd Party")}: {data.summary.thirdPartyCount} ·{" "}
                 {data.summary.uniqueBranches} {tr("ቅርንጫፎች", "branches")}
               </Text>
             </View>
 
-            <View style={styles.kpiCell}>
+            <View style={[styles.kpiCard, styles.kpiRed]}>
               <Text style={styles.kpiLabel}>
                 {tr("የሚለወጡ እቃዎች", "Replace Parts")}
               </Text>
-              <Text style={[styles.kpiVal, styles.kpiValRep]}>
+              <Text style={[styles.kpiVal, { color: "#dc2626" }]}>
                 {data.summary.totalReplaceItems}
               </Text>
               <Text style={styles.kpiSub}>
                 {tr("አዲስ", "New")}: {data.summary.newPartsCount} ·{" "}
                 {tr("ያገለገለ", "Used")}: {data.summary.usedPartsCount} |{" "}
-                {tr("ኦሪጅናል", "OEM")}: {data.summary.genuinePartsCount} ·{" "}
-                {tr("ሎካል", "Local")}: {data.summary.localPartsCount}
+                {tr("ኦሪጅናል", "OEM")}: {data.summary.genuinePartsCount}
               </Text>
             </View>
 
-            <View style={styles.kpiCell}>
+            <View style={[styles.kpiCard, styles.kpiBlue]}>
               <Text style={styles.kpiLabel}>
                 {tr("የሚጠገኑ እቃዎች", "Repair Parts")}
               </Text>
-              <Text style={styles.kpiVal}>{data.summary.totalRepairItems}</Text>
+              <Text style={[styles.kpiVal, { color: "#005baa" }]}>
+                {data.summary.totalRepairItems}
+              </Text>
               <Text style={styles.kpiSub}>
                 {tr("ሰርቬየሮች", "Active surveyors")}: {data.summary.uniqueSurveyors}
               </Text>
             </View>
 
-            <View style={[styles.kpiCell, styles.kpiCellLast]}>
+            <View style={[styles.kpiCard, styles.kpiAmber]}>
               <Text style={styles.kpiLabel}>
-                {tr("ሪከቨሪ (ቅሪት እቃዎች)", "Salvage Recovery Items")}
+                {tr("ሪከቨሪ (ቅሪት እቃዎች)", "Salvage Recovery")}
               </Text>
-              <Text style={[styles.kpiVal, styles.kpiValWarn]}>
+              <Text style={[styles.kpiVal, { color: "#b45309" }]}>
                 {data.summary.totalSalvageItems}
               </Text>
               <Text style={styles.kpiSub}>
@@ -667,161 +766,22 @@ export function FinalizedReportsExportPdf({
           </View>
         )}
 
-        {/* Executive Summary Tables (Branch & Surveyor Breakdown) */}
-        {showSummaryTables && data.summary.branchBreakdown.length > 0 && (
-          <View wrap={false}>
-            <View style={styles.sectionBar}>
-              <Text style={styles.sectionHeading}>
-                {tr("የቅርንጫፍ ማጠቃለያ", "Branch Summary")}
-              </Text>
-              <Text style={styles.sectionNote}>
-                {tr("በቅርንጫፍ የተጠናቀቁ ሪፖርቶች እና እቃዎች ድምር", "Aggregated totals per branch")}
-              </Text>
-            </View>
-            <View style={styles.table}>
-              <View style={styles.theadSub}>
-                <Text style={[styles.thDark, { width: "40%" }]}>
-                  {tr("ቅርንጫፍ", "Branch")}
-                </Text>
-                <Text style={[styles.thDark, { width: "15%", textAlign: "right" }]}>
-                  {tr("ሪፖርቶች", "Reports")}
-                </Text>
-                <Text style={[styles.thDark, { width: "15%", textAlign: "right" }]}>
-                  {tr("መተኪያ", "Replace")}
-                </Text>
-                <Text style={[styles.thDark, { width: "15%", textAlign: "right" }]}>
-                  {tr("ጥገና", "Repair")}
-                </Text>
-                <Text style={[styles.thDark, { width: "15%", textAlign: "right" }]}>
-                  {tr("ቅሪት (Salvage)", "Salvage")}
-                </Text>
-              </View>
-              {data.summary.branchBreakdown.map((b, idx) => (
-                <View
-                  key={b.key}
-                  style={[styles.tr, idx % 2 === 1 ? styles.trAlt : {}]}
-                >
-                  <Text style={[styles.td, styles.tdBold, { width: "40%" }]}>
-                    {isAm ? b.labelAm : b.labelEn}
-                  </Text>
-                  <Text style={[styles.td, { width: "15%", textAlign: "right" }]}>
-                    {b.reports}
-                  </Text>
-                  <Text
-                    style={[
-                      styles.td,
-                      { width: "15%", textAlign: "right", color: "#dc2626" },
-                    ]}
-                  >
-                    {b.replaceItems}
-                  </Text>
-                  <Text
-                    style={[
-                      styles.td,
-                      { width: "15%", textAlign: "right", color: "#005baa" },
-                    ]}
-                  >
-                    {b.repairItems}
-                  </Text>
-                  <Text
-                    style={[
-                      styles.td,
-                      { width: "15%", textAlign: "right", color: "#b45309", fontWeight: 700 },
-                    ]}
-                  >
-                    {b.salvageItems}
-                  </Text>
-                </View>
-              ))}
-            </View>
-          </View>
-        )}
-
-        {exportType === "executive_summary" && data.summary.surveyorBreakdown.length > 0 && (
-          <View wrap={false}>
-            <View style={styles.sectionBar}>
-              <Text style={styles.sectionHeading}>
-                {tr("የሰርቬየሮች አፈጻጸም ማጠቃለያ", "Surveyor Activity Summary")}
-              </Text>
-              <Text style={styles.sectionNote}>
-                {tr("በሰርቬየር የተጠናቀቁ ሪፖርቶች እና እቃዎች ድምር", "Aggregated totals per surveyor")}
-              </Text>
-            </View>
-            <View style={styles.table}>
-              <View style={styles.theadSub}>
-                <Text style={[styles.thDark, { width: "40%" }]}>
-                  {tr("ሰርቬየር", "Surveyor")}
-                </Text>
-                <Text style={[styles.thDark, { width: "15%", textAlign: "right" }]}>
-                  {tr("ሪፖርቶች", "Reports")}
-                </Text>
-                <Text style={[styles.thDark, { width: "15%", textAlign: "right" }]}>
-                  {tr("መተኪያ", "Replace")}
-                </Text>
-                <Text style={[styles.thDark, { width: "15%", textAlign: "right" }]}>
-                  {tr("ጥገና", "Repair")}
-                </Text>
-                <Text style={[styles.thDark, { width: "15%", textAlign: "right" }]}>
-                  {tr("ቅሪት (Salvage)", "Salvage")}
-                </Text>
-              </View>
-              {data.summary.surveyorBreakdown.map((s, idx) => (
-                <View
-                  key={s.key}
-                  style={[styles.tr, idx % 2 === 1 ? styles.trAlt : {}]}
-                >
-                  <Text style={[styles.td, styles.tdBold, { width: "40%" }]}>
-                    {s.labelEn}
-                  </Text>
-                  <Text style={[styles.td, { width: "15%", textAlign: "right" }]}>
-                    {s.reports}
-                  </Text>
-                  <Text
-                    style={[
-                      styles.td,
-                      { width: "15%", textAlign: "right", color: "#dc2626" },
-                    ]}
-                  >
-                    {s.replaceItems}
-                  </Text>
-                  <Text
-                    style={[
-                      styles.td,
-                      { width: "15%", textAlign: "right", color: "#005baa" },
-                    ]}
-                  >
-                    {s.repairItems}
-                  </Text>
-                  <Text
-                    style={[
-                      styles.td,
-                      { width: "15%", textAlign: "right", color: "#b45309", fontWeight: 700 },
-                    ]}
-                  >
-                    {s.salvageItems}
-                  </Text>
-                </View>
-              ))}
-            </View>
-          </View>
-        )}
-
-        {/* Finalized Reports Summary Table */}
+        {/* Section 1: Finalized Reports Register */}
         {showReportsTable && (
           <View>
-            <View style={styles.sectionBar}>
-              <Text style={styles.sectionHeading}>
+            <View style={[styles.sectionBar, { borderLeftColor: "#005baa" }]}>
+              <Text style={[styles.sectionHeading, { color: "#005baa" }]}>
                 {exportType === "consolidated"
-                  ? tr("1. የተጠናቀቁ ሪፖርቶች ዝርዝር", "1. Finalized Survey Reports")
-                  : tr("የተጠናቀቁ ሪፖርቶች ዝርዝር", "Finalized Survey Reports")}
+                  ? tr("1. የተጠናቀቁ ሪፖርቶች ዝርዝር", "1. Finalized Survey Reports Register")
+                  : tr("የተጠናቀቁ ሪፖርቶች ዝርዝር", "Finalized Survey Reports Register")}
               </Text>
-              <Text style={styles.sectionNote}>
-                {data.rows.length} {tr("ሪፖርቶች", "reports matched")}
+              <Text style={styles.sectionPill}>
+                {data.rows.length} {tr("ሪፖርቶች", "reports")}
               </Text>
             </View>
 
             <View style={styles.table}>
-              <View style={styles.thead} fixed>
+              <View style={styles.theadBlue} fixed>
                 <Text style={[styles.thLight, styles.colIdx]}>#</Text>
                 <Text style={[styles.thLight, styles.colNo]}>
                   {tr("የሪፖርት ቁጥር / ክሌም", "Report No. / Claim")}
@@ -844,7 +804,15 @@ export function FinalizedReportsExportPdf({
                 <Text style={[styles.thLight, styles.colSurv]}>
                   {tr("ሰርቬየር", "Surveyor")}
                 </Text>
-                <Text style={[styles.thLight, styles.colCounts]}>Rpl / Rpr / Slv</Text>
+                <Text style={[styles.thLight, styles.colRpl]}>
+                  {tr("መተ", "Rpl")}
+                </Text>
+                <Text style={[styles.thLight, styles.colRpr]}>
+                  {tr("ጥገ", "Rpr")}
+                </Text>
+                <Text style={[styles.thLight, styles.colSlv]}>
+                  {tr("ቅሪ", "Slv")}
+                </Text>
               </View>
 
               {data.rows.length === 0 ? (
@@ -866,13 +834,18 @@ export function FinalizedReportsExportPdf({
                         {idx + 1}
                       </Text>
                       <View style={[styles.td, styles.colNo]}>
-                        <Text style={styles.tdBold}>{r.reportNo}</Text>
+                        <Text style={styles.tdBlueBold}>{r.reportNo}</Text>
                         {r.claimRef && (
                           <Text style={styles.tdSub}>Claim: {r.claimRef}</Text>
                         )}
                       </View>
                       <View style={[styles.td, styles.colDate]}>
-                        <Text style={styles.tdMut}>{r.reportDate}</Text>
+                        <Text style={styles.tdBold}>{r.reportDate}</Text>
+                        {r.finalizedAt && (
+                          <Text style={styles.tdSub}>
+                            {r.finalizedAt.slice(11, 16)}
+                          </Text>
+                        )}
                       </View>
                       <View style={[styles.td, styles.colBranch]}>
                         <Text style={styles.tdBold}>{r.branchCode}</Text>
@@ -880,13 +853,19 @@ export function FinalizedReportsExportPdf({
                           {isAm ? r.branchNameAm : r.branchNameEn}
                         </Text>
                       </View>
-                      <Text style={[styles.td, styles.colCov]}>
-                        {r.coverage === "comprehensive"
-                          ? tr("ሙሉ", "Comprehensive")
-                          : r.coverage === "third_party"
-                            ? tr("ሦስተኛ ወገን", "Third party")
-                            : "—"}
-                      </Text>
+                      <View style={[styles.td, styles.colCov, styles.badgeWrapCenter]}>
+                        {r.coverage === "comprehensive" ? (
+                          <Text style={styles.covPillComp}>
+                            {tr("ሙሉ ኢንሹራንስ", "Comprehensive")}
+                          </Text>
+                        ) : r.coverage === "third_party" ? (
+                          <Text style={styles.covPillThird}>
+                            {tr("ሦስተኛ ወገን", "Third Party")}
+                          </Text>
+                        ) : (
+                          <Text style={styles.tdMut}>—</Text>
+                        )}
+                      </View>
                       <View style={[styles.td, styles.colVeh]}>
                         <Text style={styles.tdBold}>{r.plateNo || "—"}</Text>
                         <Text style={styles.tdSub}>
@@ -907,9 +886,37 @@ export function FinalizedReportsExportPdf({
                           <Text style={styles.tdSub}>{r.surveyorPhone}</Text>
                         )}
                       </View>
-                      <Text style={[styles.td, styles.colCounts, styles.tdBold]}>
-                        {r.replaceCount} / {r.repairCount} / {r.salvageCount}
+                      <Text
+                        style={[
+                          styles.td,
+                          styles.colRpl,
+                          {
+                            fontWeight: 700,
+                            color: r.replaceCount > 0 ? "#dc2626" : "#94a3b8",
+                          },
+                        ]}
+                      >
+                        {r.replaceCount}
                       </Text>
+                      <Text
+                        style={[
+                          styles.td,
+                          styles.colRpr,
+                          {
+                            fontWeight: 700,
+                            color: r.repairCount > 0 ? "#005baa" : "#94a3b8",
+                          },
+                        ]}
+                      >
+                        {r.repairCount}
+                      </Text>
+                      <View style={[styles.td, styles.colSlv]}>
+                        {r.salvageCount > 0 ? (
+                          <Text style={styles.slvQtyCell}>{r.salvageCount}</Text>
+                        ) : (
+                          <Text style={[styles.tdMut, { textAlign: "right" }]}>0</Text>
+                        )}
+                      </View>
                     </View>
                   ))}
 
@@ -924,8 +931,34 @@ export function FinalizedReportsExportPdf({
                     <Text style={[styles.td, styles.colVeh]} />
                     <Text style={[styles.td, styles.colChassis]} />
                     <Text style={[styles.td, styles.colSurv]} />
-                    <Text style={[styles.td, styles.colCounts, styles.tdBold]}>
-                      {data.summary.totalReplaceItems} / {data.summary.totalRepairItems} /{" "}
+                    <Text
+                      style={[
+                        styles.td,
+                        styles.colRpl,
+                        styles.tdBold,
+                        { color: "#dc2626" },
+                      ]}
+                    >
+                      {data.summary.totalReplaceItems}
+                    </Text>
+                    <Text
+                      style={[
+                        styles.td,
+                        styles.colRpr,
+                        styles.tdBold,
+                        { color: "#005baa" },
+                      ]}
+                    >
+                      {data.summary.totalRepairItems}
+                    </Text>
+                    <Text
+                      style={[
+                        styles.td,
+                        styles.colSlv,
+                        styles.tdBold,
+                        { color: "#92400e" },
+                      ]}
+                    >
                       {data.summary.totalSalvageItems}
                     </Text>
                   </View>
@@ -935,11 +968,11 @@ export function FinalizedReportsExportPdf({
           </View>
         )}
 
-        {/* Detailed Salvage / Recovery Items Register */}
+        {/* Section 2: Detailed Salvage / Recovery Items Register */}
         {showSalvageTable && (
           <View>
-            <View style={styles.sectionBar}>
-              <Text style={styles.sectionHeading}>
+            <View style={[styles.sectionBar, { borderLeftColor: "#92400e" }]}>
+              <Text style={[styles.sectionHeading, { color: "#92400e" }]}>
                 {exportType === "consolidated"
                   ? tr(
                       "2. ለኩባንያ የሚመለሱ የቅሪት (Salvage) እቃዎች ዝርዝር ሪፖርት",
@@ -950,20 +983,31 @@ export function FinalizedReportsExportPdf({
                       "Detailed Salvage & Company-Recovery Items Report",
                     )}
               </Text>
-              <Text style={styles.sectionNote}>
+              <Text
+                style={[
+                  styles.sectionPill,
+                  { backgroundColor: "#fef3c7", color: "#92400e" },
+                ]}
+              >
                 {data.salvageItems.length}{" "}
-                {tr("የቅሪት እቃዎች", "salvage items requiring recovery")}
+                {tr("የቅሪት እቃዎች", "salvage items")} · {tr("ብዛት", "Qty")}: {totalSalvageQty}
               </Text>
             </View>
 
             <View style={styles.table}>
-              <View style={styles.theadSalvage} fixed>
+              <View style={styles.theadAmber} fixed>
                 <Text style={[styles.thLight, styles.sIdx]}>#</Text>
                 <Text style={[styles.thLight, styles.sPart]}>
                   {tr("የእቃ ስም (አማርኛ / እንግሊዝኛ)", "Part Name (EN / AM)")}
                 </Text>
+                <Text style={[styles.thLight, styles.sPos]}>
+                  {tr("ተ.ቁ", "Pos #")}
+                </Text>
                 <Text style={[styles.thLight, styles.sSpec]}>
-                  {tr("ተ.ቁ · ሁኔታ · ምንጭ · ብዛት", "Pos # · Spec · Qty")}
+                  {tr("ሁኔታ እና ምንጭ", "Condition & Origin")}
+                </Text>
+                <Text style={[styles.thLight, styles.sQty]}>
+                  {tr("ብዛት", "Qty")}
                 </Text>
                 <Text style={[styles.thLight, styles.sReport]}>
                   {tr("የሪፖርት ቁጥር · ቀን · ክሌም", "Report No. · Date · Claim")}
@@ -1009,7 +1053,10 @@ export function FinalizedReportsExportPdf({
                       <View
                         key={s.id}
                         wrap={false}
-                        style={[styles.tr, idx % 2 === 1 ? styles.trSalvageAlt : {}]}
+                        style={[
+                          styles.tr,
+                          idx % 2 === 1 ? styles.trSalvageAlt : {},
+                        ]}
                       >
                         <Text style={[styles.td, styles.sIdx, styles.tdMut]}>
                           {idx + 1}
@@ -1026,17 +1073,45 @@ export function FinalizedReportsExportPdf({
                             </Text>
                           )}
                         </View>
+                        <Text
+                          style={[
+                            styles.td,
+                            styles.sPos,
+                            styles.tdBold,
+                            { color: "#475569" },
+                          ]}
+                        >
+                          #{s.position}
+                        </Text>
                         <View style={[styles.td, styles.sSpec]}>
-                          <Text style={styles.tdBold}>
-                            #{s.position} · {condText}
-                            {origText ? ` / ${origText}` : ""}
+                          <Text
+                            style={{
+                              textAlign: "center",
+                              fontWeight: 700,
+                              color: s.condition === "new" ? "#15803d" : "#475569",
+                            }}
+                          >
+                            {condText}
                           </Text>
-                          <Text style={styles.tdSub}>
-                            {tr("ብዛት", "Qty")}: {s.quantity}
-                          </Text>
+                          {origText && (
+                            <Text
+                              style={[
+                                styles.tdSub,
+                                {
+                                  textAlign: "center",
+                                  color: s.origin === "genuine" ? "#005baa" : "#64748b",
+                                },
+                              ]}
+                            >
+                              {origText}
+                            </Text>
+                          )}
+                        </View>
+                        <View style={[styles.td, styles.sQty]}>
+                          <Text style={styles.slvQtyCell}>{s.quantity}</Text>
                         </View>
                         <View style={[styles.td, styles.sReport]}>
-                          <Text style={styles.tdBold}>{s.reportNo}</Text>
+                          <Text style={styles.tdBlueBold}>{s.reportNo}</Text>
                           <Text style={styles.tdSub}>
                             {s.reportDate}
                             {s.claimRef ? ` · ${s.claimRef}` : ""}
@@ -1065,13 +1140,22 @@ export function FinalizedReportsExportPdf({
                     );
                   })}
 
-                  <View style={styles.tfoot} wrap={false}>
+                  <View style={styles.tfootAmber} wrap={false}>
                     <Text style={[styles.td, styles.sIdx]} />
                     <Text style={[styles.td, styles.sPart, styles.tdBold]}>
                       {tr("ጠቅላላ የቅሪት እቃዎች", "TOTAL SALVAGE")} ({data.salvageItems.length})
                     </Text>
-                    <Text style={[styles.td, styles.sSpec, styles.tdBold]}>
-                      {tr("ጠቅላላ ብዛት", "Qty")}: {totalSalvageQty}
+                    <Text style={[styles.td, styles.sPos]} />
+                    <Text style={[styles.td, styles.sSpec]} />
+                    <Text
+                      style={[
+                        styles.td,
+                        styles.sQty,
+                        styles.tdBold,
+                        { color: "#92400e" },
+                      ]}
+                    >
+                      {totalSalvageQty}
                     </Text>
                     <Text style={[styles.td, styles.sReport]} />
                     <Text style={[styles.td, styles.sVeh]} />
@@ -1084,136 +1168,279 @@ export function FinalizedReportsExportPdf({
           </View>
         )}
 
-        {/* Complete Itemized Parts Breakdown by Report */}
-        {showPartsBreakdown && data.rows.length > 0 && (
-          <View>
-            <View style={styles.sectionBar}>
-              <Text style={styles.sectionHeading}>
-                {exportType === "consolidated"
-                  ? tr(
-                      "3. የእያንዳንዱ ሪፖርት ሙሉ የእቃዎች ዝርዝር (Replace & Repair)",
-                      "3. Complete Itemized Parts Breakdown by Report",
-                    )
-                  : tr(
-                      "የእያንዳንዱ ሪፖርት ሙሉ የእቃዎች ዝርዝር (Replace & Repair)",
-                      "Complete Itemized Parts Breakdown by Report",
-                    )}
-              </Text>
-              <Text style={styles.sectionNote}>
-                {data.summary.totalReplaceItems + data.summary.totalRepairItems}{" "}
-                {tr("ጠቅላላ እቃዎች", "total parts across reports")}
-              </Text>
-            </View>
+        {/* Section 3: Branch & Surveyor Analytics Summary Tables */}
+        {showSummaryTables &&
+          (data.summary.branchBreakdown.length > 0 ||
+            data.summary.surveyorBreakdown.length > 0) && (
+            <View>
+              <View style={[styles.sectionBar, { borderLeftColor: "#0f766e" }]}>
+                <Text style={[styles.sectionHeading, { color: "#0f766e" }]}>
+                  {exportType === "consolidated"
+                    ? tr(
+                        "3. የቅርንጫፍ እና የሰርቬየር አፈጻጸም ማጠቃለያ",
+                        "3. Branch & Surveyor Analytics Summary",
+                      )
+                    : tr(
+                        "የቅርንጫፍ እና የሰርቬየር አፈጻጸም ማጠቃለያ",
+                        "Branch & Surveyor Analytics Summary",
+                      )}
+                </Text>
+                <Text
+                  style={[
+                    styles.sectionPill,
+                    { backgroundColor: "#ccfbf1", color: "#0f766e" },
+                  ]}
+                >
+                  {data.summary.uniqueBranches} {tr("ቅርንጫፎች", "branches")} ·{" "}
+                  {data.summary.uniqueSurveyors} {tr("ሰርቬየሮች", "surveyors")}
+                </Text>
+              </View>
 
-            {data.rows.map((r) => {
-              const veh = [r.vehicleType, r.model, r.manufactureYear]
-                .filter(Boolean)
-                .join(" ");
-              return (
-                <View key={`items-${r.id}`} style={styles.breakdownReport}>
-                  <View style={styles.breakdownHead} wrap={false}>
-                    <Text style={styles.breakdownTitle}>
-                      {r.reportNo} · {r.plateNo || "—"} ({r.branchCode}
-                      {r.claimRef ? ` · ${r.claimRef}` : ""})
-                    </Text>
-                    <Text style={styles.breakdownSub}>
-                      {r.reportDate} · {tr("ሰርቬየር", "Surveyor")}: {r.surveyorName || "—"} ·{" "}
-                      {tr("መተኪያ", "Replace")}: {r.replaceCount} |{" "}
-                      {tr("ጥገና", "Repair")}: {r.repairCount} |{" "}
-                      {tr("ቅሪት", "Salvage")}: {r.salvageCount}
-                    </Text>
-                  </View>
-                  <Text style={styles.breakdownSubRow}>
-                    {tr("ተሽከርካሪ", "Vehicle")}: {veh || "—"}   |{" "}
-                    {tr("ሻሲ", "Chassis")}: {r.chassisNo || "—"}   |{" "}
-                    {tr("ሽፋን", "Coverage")}:{" "}
-                    {r.coverage === "comprehensive"
-                      ? tr("ሙሉ", "Comprehensive")
-                      : r.coverage === "third_party"
-                        ? tr("ሦስተኛ ወገን", "Third party")
-                        : "—"}
-                    {r.remarks ? `   |   ${tr("አስተያየት", "Remarks")}: ${r.remarks}` : ""}
-                  </Text>
-
-                  {r.items.length === 0 ? (
-                    <Text style={[styles.td, styles.tdMut, { paddingHorizontal: 7 }]}>
-                      {tr("ምንም እቃ አልተመዘገበም", "No parts listed")}
-                    </Text>
-                  ) : (
-                    r.items.map((it, i) => (
-                      <View
-                        key={it.id}
-                        wrap={false}
-                        style={[styles.tr, i % 2 === 1 ? styles.trAlt : {}]}
-                      >
-                        <Text style={[styles.td, { width: "4.5%", textAlign: "right" }]}>
-                          {it.position}
+              <View style={styles.summaryTwoCol}>
+                {data.summary.branchBreakdown.length > 0 && (
+                  <View style={styles.summaryColHalf} wrap={false}>
+                    <View style={styles.table}>
+                      <View style={styles.theadBlue}>
+                        <Text style={[styles.thLight, { width: "42%" }]}>
+                          {tr("ቅርንጫፍ", "Branch")}
                         </Text>
                         <Text
-                          style={[
-                            styles.td,
-                            {
-                              width: "9.5%",
-                              fontWeight: 700,
-                              color: it.action === "replace" ? "#dc2626" : "#005baa",
-                            },
-                          ]}
+                          style={[styles.thLight, { width: "14%", textAlign: "right" }]}
                         >
-                          {it.action === "replace"
-                            ? tr("መተኪያ", "REPLACE")
-                            : tr("ጥገና", "REPAIR")}
-                        </Text>
-                        <Text style={[styles.td, { width: "36%" }]}>
-                          {isAm
-                            ? [it.nameAm, it.nameEn].filter(Boolean).join(" / ") || "—"
-                            : [it.nameEn, it.nameAm].filter(Boolean).join(" / ") || "—"}
-                        </Text>
-                        <Text style={[styles.td, { width: "16%" }]}>
-                          {it.action === "replace"
-                            ? [
-                                it.condition === "new"
-                                  ? tr("አዲስ", "New")
-                                  : it.condition === "used"
-                                    ? tr("ያገለገለ", "Used")
-                                    : "",
-                                it.origin === "genuine"
-                                  ? tr("ኦሪጅናል", "Genuine")
-                                  : it.origin === "local"
-                                    ? tr("ሎካል", "Local")
-                                    : "",
-                              ]
-                                .filter(Boolean)
-                                .join(" · ") || "—"
-                            : "—"}
+                          {tr("ሪፖርት", "Rpts")}
                         </Text>
                         <Text
-                          style={[
-                            styles.td,
-                            {
-                              width: "11%",
-                              fontWeight: it.isRecovery ? 700 : 400,
-                              color: it.isRecovery ? "#b45309" : "#64748b",
-                            },
-                          ]}
+                          style={[styles.thLight, { width: "14%", textAlign: "right" }]}
                         >
-                          {it.isRecovery
-                            ? tr("ቅሪት (SALVAGE)", "SALVAGE")
-                            : "—"}
+                          {tr("መተኪያ", "Rpl")}
                         </Text>
-                        <Text style={[styles.td, { width: "5%", textAlign: "right" }]}>
-                          {it.quantity}
+                        <Text
+                          style={[styles.thLight, { width: "14%", textAlign: "right" }]}
+                        >
+                          {tr("ጥገና", "Rpr")}
                         </Text>
-                        <Text style={[styles.td, styles.tdMut, { width: "18%" }]}>
-                          {it.remark || "—"}
+                        <Text
+                          style={[styles.thLight, { width: "16%", textAlign: "right" }]}
+                        >
+                          {tr("ቅሪት", "Slv")}
                         </Text>
                       </View>
-                    ))
-                  )}
-                </View>
-              );
-            })}
-          </View>
-        )}
+                      {data.summary.branchBreakdown.map((b, idx) => (
+                        <View
+                          key={b.key}
+                          style={[styles.tr, idx % 2 === 1 ? styles.trAlt : {}]}
+                        >
+                          <Text style={[styles.td, styles.tdBold, { width: "42%" }]}>
+                            {isAm ? b.labelAm : b.labelEn}
+                          </Text>
+                          <Text
+                            style={[
+                              styles.td,
+                              styles.tdBold,
+                              { width: "14%", textAlign: "right" },
+                            ]}
+                          >
+                            {b.reports}
+                          </Text>
+                          <Text
+                            style={[
+                              styles.td,
+                              { width: "14%", textAlign: "right", color: "#dc2626" },
+                            ]}
+                          >
+                            {b.replaceItems}
+                          </Text>
+                          <Text
+                            style={[
+                              styles.td,
+                              { width: "14%", textAlign: "right", color: "#005baa" },
+                            ]}
+                          >
+                            {b.repairItems}
+                          </Text>
+                          <Text
+                            style={[
+                              styles.td,
+                              {
+                                width: "16%",
+                                textAlign: "right",
+                                color: "#b45309",
+                                fontWeight: 700,
+                              },
+                            ]}
+                          >
+                            {b.salvageItems}
+                          </Text>
+                        </View>
+                      ))}
+                      <View style={styles.tfoot}>
+                        <Text style={[styles.td, styles.tdBold, { width: "42%" }]}>
+                          {tr("ጠቅላላ", "TOTAL")}
+                        </Text>
+                        <Text
+                          style={[
+                            styles.td,
+                            styles.tdBold,
+                            { width: "14%", textAlign: "right" },
+                          ]}
+                        >
+                          {data.summary.totalReports}
+                        </Text>
+                        <Text
+                          style={[
+                            styles.td,
+                            styles.tdBold,
+                            { width: "14%", textAlign: "right", color: "#dc2626" },
+                          ]}
+                        >
+                          {data.summary.totalReplaceItems}
+                        </Text>
+                        <Text
+                          style={[
+                            styles.td,
+                            styles.tdBold,
+                            { width: "14%", textAlign: "right", color: "#005baa" },
+                          ]}
+                        >
+                          {data.summary.totalRepairItems}
+                        </Text>
+                        <Text
+                          style={[
+                            styles.td,
+                            styles.tdBold,
+                            { width: "16%", textAlign: "right", color: "#92400e" },
+                          ]}
+                        >
+                          {data.summary.totalSalvageItems}
+                        </Text>
+                      </View>
+                    </View>
+                  </View>
+                )}
+
+                {data.summary.surveyorBreakdown.length > 0 && (
+                  <View style={styles.summaryColHalf} wrap={false}>
+                    <View style={styles.table}>
+                      <View style={styles.theadTeal}>
+                        <Text style={[styles.thLight, { width: "42%" }]}>
+                          {tr("ሰርቬየር", "Surveyor")}
+                        </Text>
+                        <Text
+                          style={[styles.thLight, { width: "14%", textAlign: "right" }]}
+                        >
+                          {tr("ሪፖርት", "Rpts")}
+                        </Text>
+                        <Text
+                          style={[styles.thLight, { width: "14%", textAlign: "right" }]}
+                        >
+                          {tr("መተኪያ", "Rpl")}
+                        </Text>
+                        <Text
+                          style={[styles.thLight, { width: "14%", textAlign: "right" }]}
+                        >
+                          {tr("ጥገና", "Rpr")}
+                        </Text>
+                        <Text
+                          style={[styles.thLight, { width: "16%", textAlign: "right" }]}
+                        >
+                          {tr("ቅሪት", "Slv")}
+                        </Text>
+                      </View>
+                      {data.summary.surveyorBreakdown.map((s, idx) => (
+                        <View
+                          key={s.key}
+                          style={[styles.tr, idx % 2 === 1 ? styles.trTealAlt : {}]}
+                        >
+                          <Text style={[styles.td, styles.tdBold, { width: "42%" }]}>
+                            {s.labelEn}
+                          </Text>
+                          <Text
+                            style={[
+                              styles.td,
+                              styles.tdBold,
+                              { width: "14%", textAlign: "right" },
+                            ]}
+                          >
+                            {s.reports}
+                          </Text>
+                          <Text
+                            style={[
+                              styles.td,
+                              { width: "14%", textAlign: "right", color: "#dc2626" },
+                            ]}
+                          >
+                            {s.replaceItems}
+                          </Text>
+                          <Text
+                            style={[
+                              styles.td,
+                              { width: "14%", textAlign: "right", color: "#005baa" },
+                            ]}
+                          >
+                            {s.repairItems}
+                          </Text>
+                          <Text
+                            style={[
+                              styles.td,
+                              {
+                                width: "16%",
+                                textAlign: "right",
+                                color: "#b45309",
+                                fontWeight: 700,
+                              },
+                            ]}
+                          >
+                            {s.salvageItems}
+                          </Text>
+                        </View>
+                      ))}
+                      <View style={styles.tfoot}>
+                        <Text style={[styles.td, styles.tdBold, { width: "42%" }]}>
+                          {tr("ጠቅላላ", "TOTAL")}
+                        </Text>
+                        <Text
+                          style={[
+                            styles.td,
+                            styles.tdBold,
+                            { width: "14%", textAlign: "right" },
+                          ]}
+                        >
+                          {data.summary.totalReports}
+                        </Text>
+                        <Text
+                          style={[
+                            styles.td,
+                            styles.tdBold,
+                            { width: "14%", textAlign: "right", color: "#dc2626" },
+                          ]}
+                        >
+                          {data.summary.totalReplaceItems}
+                        </Text>
+                        <Text
+                          style={[
+                            styles.td,
+                            styles.tdBold,
+                            { width: "14%", textAlign: "right", color: "#005baa" },
+                          ]}
+                        >
+                          {data.summary.totalRepairItems}
+                        </Text>
+                        <Text
+                          style={[
+                            styles.td,
+                            styles.tdBold,
+                            { width: "16%", textAlign: "right", color: "#92400e" },
+                          ]}
+                        >
+                          {data.summary.totalSalvageItems}
+                        </Text>
+                      </View>
+                    </View>
+                  </View>
+                )}
+              </View>
+            </View>
+          )}
 
         {/* Fixed Corporate Footer with page numbers */}
         <View style={styles.footer} fixed>
