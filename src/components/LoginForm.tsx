@@ -178,11 +178,7 @@ export function LoginForm({
         </div>
       </div>
 
-      <p className="mt-6 text-center text-xs text-[color:var(--mut)]">
-        {locale === "am"
-          ? "ችግር ካለ የቢሮ አስተዳዳሪዎን ያነጋግሩ።"
-          : "Need access? Contact your branch administrator."}
-      </p>
+      
     </div>
   );
 }
