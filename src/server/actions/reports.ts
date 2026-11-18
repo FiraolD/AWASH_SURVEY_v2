@@ -13,6 +13,17 @@ import {
   missingHeaderFields,
 } from "@/lib/zod";
 
+function revalidateReportPaths(reportId: string) {
+  revalidatePath(`/reports/${reportId}`);
+  revalidatePath(`/en/reports/${reportId}`);
+  revalidatePath(`/am/reports/${reportId}`);
+  revalidatePath(`/om/reports/${reportId}`);
+  revalidatePath("/reports");
+  revalidatePath("/en/reports");
+  revalidatePath("/am/reports");
+  revalidatePath("/om/reports");
+}
+
 export async function createDraftReport(_userId: string, _branchId: number) {
   const user = await requireUser();
 
@@ -130,7 +141,7 @@ export async function saveReportHeader(reportId: string, input: unknown) {
       },
     );
 
-    revalidatePath(`/reports/${reportId}`);
+    revalidateReportPaths(reportId);
     return { ok: true as const };
   });
 }
@@ -198,8 +209,7 @@ export async function finalizeReport(reportId: string) {
       },
     );
 
-    revalidatePath(`/reports/${reportId}`);
-    revalidatePath("/reports");
+    revalidateReportPaths(reportId);
     return { ok: true as const };
   });
 }
@@ -238,8 +248,7 @@ export async function voidReport(reportId: string, reason: string) {
         .where(eq(surveyReports.id, reportId));
     });
 
-    revalidatePath(`/reports/${reportId}`);
-    revalidatePath("/reports");
+    revalidateReportPaths(reportId);
     return { ok: true as const };
   });
 }
@@ -276,8 +285,7 @@ export async function reopenReport(reportId: string) {
       },
     );
 
-    revalidatePath(`/reports/${reportId}`);
-    revalidatePath("/reports");
+    revalidateReportPaths(reportId);
     return { ok: true as const };
   });
 }

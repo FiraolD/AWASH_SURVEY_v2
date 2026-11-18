@@ -22,7 +22,6 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input, Select } from "@/components/ui/Input";
-import { StatusTag } from "@/components/ui/StatusTag";
 import { toast } from "@/components/ui/Toast";
 import type { ExportResult } from "@/server/queries/reports";
 
@@ -96,6 +95,7 @@ export function ReportsExportClient({
 
   const [filters, setFilters] = useState<FilterState>(EMPTY_FILTERS);
   const [data, setData] = useState<ExportResult>(initialData);
+  const [previewTab, setPreviewTab] = useState<"reports" | "salvage">("reports");
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [loadingPreview, setLoadingPreview] = useState(false);
   const [downloading, setDownloading] = useState<"xlsx" | "pdf" | null>(null);
@@ -278,18 +278,13 @@ export function ReportsExportClient({
       {/* Page Header */}
       <header className="flex flex-wrap items-end justify-between gap-4 border-b border-[color:var(--line)] pb-5">
         <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <h1 className="text-balance text-2xl font-bold tracking-tight text-[color:var(--ink)] sm:text-3xl">
-              {tr("የተጠናቀቁ ሪፖርቶች መላኪያ", "Export Finalized Reports")}
-            </h1>
-            <StatusTag tone="success" icon={<FileCheck2 className="h-3 w-3" />}>
-              {tr("የተጠናቀቁ ብቻ", "Finalized only")}
-            </StatusTag>
-          </div>
+          <h1 className="text-balance text-2xl font-bold tracking-tight text-[color:var(--ink)] sm:text-3xl">
+            {tr("የተጠናቀቁ ሪፖርቶች መላኪያ", "Export Finalized Reports")}
+          </h1>
           <p className="text-sm text-[color:var(--mut)]">
             {tr(
-              "የተጠናቀቁ የዳሰሳ ሪፖርቶችን በቀን፣ ቅርንጫፍ፣ ተሽከርካሪ እና ሰርቬየር አጣርተው በExcel ወይም PDF ያውርዱ።",
-              "Filter completed survey reports across any criteria and download structured Excel (.xlsx) or PDF summaries.",
+              "የተጠናቀቁ ብቻ · በቀን፣ ቅርንጫፍ፣ ተሽከርካሪ እና ሰርቬየር አጣርተው የቅሪት ዝርዝር ጭምር በExcel ወይም PDF ያውርዱ።",
+              "Finalized reports only · Filter across any criteria and download executive Excel (.xlsx) or PDF reports including detailed salvage recovery lists.",
             )}
           </p>
         </div>
@@ -681,161 +676,316 @@ export function ReportsExportClient({
         </div>
       </section>
 
-      {/* Live Preview Table of Filtered Finalized Reports */}
+      {/* Live Preview: Finalized Reports & Detailed Salvage Items */}
       <div className="overflow-hidden rounded-[var(--r-lg)] border border-[color:var(--line)] bg-[color:var(--card)] shadow-[var(--shadow-xs)]">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[color:var(--line)] px-5 py-3.5">
-          <div className="flex items-center gap-2">
-            <h2 className="text-sm font-semibold text-[color:var(--ink)]">
-              {tr("የተጠናቀቁ ሪፖርቶች ቅድመ እይታ", "Filtered Finalized Reports Preview")}
-            </h2>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[color:var(--line)] px-5 py-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="inline-flex rounded-[var(--r)] border border-[color:var(--line)] bg-[color:var(--surface-subtle)] p-0.5 text-xs">
+              <button
+                type="button"
+                onClick={() => setPreviewTab("reports")}
+                className={
+                  "rounded-[6px] px-3 py-1.5 font-medium whitespace-nowrap transition-colors " +
+                  (previewTab === "reports"
+                    ? "bg-[color:var(--card)] text-[color:var(--ink)] shadow-[var(--shadow-xs)]"
+                    : "text-[color:var(--mut)] hover:text-[color:var(--ink)]")
+                }
+              >
+                {tr("የተጠናቀቁ ሪፖርቶች", "Finalized Reports")} ({data.rows.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setPreviewTab("salvage")}
+                className={
+                  "inline-flex items-center gap-1.5 rounded-[6px] px-3 py-1.5 font-medium whitespace-nowrap transition-colors " +
+                  (previewTab === "salvage"
+                    ? "bg-[color:var(--card)] text-[color:var(--warn)] shadow-[var(--shadow-xs)]"
+                    : "text-[color:var(--mut)] hover:text-[color:var(--ink)]")
+                }
+              >
+                <Recycle className="h-3.5 w-3.5" />
+                <span>
+                  {tr("የቅሪት (Salvage) እቃዎች ዝርዝር", "Salvage Items Detail")} ({data.salvageItems.length})
+                </span>
+              </button>
+            </div>
             {loadingPreview && (
               <Loader2 className="h-3.5 w-3.5 animate-spin text-[color:var(--acc)]" />
             )}
           </div>
+
           <span className="font-mono text-xs tabular-nums text-[color:var(--mut)]">
-            {data.rows.length.toLocaleString()}{" "}
-            {tr("ሪፖርቶች ለመላክ ዝግጁ ናቸው", data.rows.length === 1 ? "report ready" : "reports ready")}
+            {previewTab === "reports"
+              ? `${data.rows.length.toLocaleString()} ${tr(
+                  "ሪፖርቶች",
+                  data.rows.length === 1 ? "report" : "reports",
+                )}`
+              : `${data.salvageItems.length.toLocaleString()} ${tr(
+                  "ቅሪት እቃዎች",
+                  data.salvageItems.length === 1 ? "salvage item" : "salvage items",
+                )}`}
           </span>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="border-b border-[color:var(--line)] bg-[color:var(--bg)] text-left text-[11px] font-semibold uppercase tracking-wider text-[color:var(--mut)]">
-              <tr>
-                <th className="px-4 py-3 whitespace-nowrap">{tr("የሪፖርት ቁጥር", "Report no.")}</th>
-                <th className="px-4 py-3 whitespace-nowrap">{tr("ቀን", "Date")}</th>
-                <th className="px-4 py-3 whitespace-nowrap">{tr("ቅርንጫፍ", "Branch")}</th>
-                <th className="hidden px-4 py-3 whitespace-nowrap md:table-cell">{tr("ሽፋን", "Coverage")}</th>
-                <th className="px-4 py-3 whitespace-nowrap">{tr("ሰሌዳ", "Plate")}</th>
-                <th className="hidden px-4 py-3 whitespace-nowrap lg:table-cell">{tr("ተሽከርካሪ / ሞዴል", "Vehicle")}</th>
-                <th className="hidden px-4 py-3 whitespace-nowrap xl:table-cell">{tr("ሻሲ", "Chassis")}</th>
-                <th className="px-4 py-3 text-right whitespace-nowrap">{tr("መተኪያ / ጥገና / ቅሪት", "Rpl / Rpr / Slv")}</th>
-                {!isSurveyor && (
-                  <th className="hidden px-4 py-3 whitespace-nowrap xl:table-cell">{tr("ሰርቬየር", "Surveyor")}</th>
-                )}
-                <th className="w-24 px-4 py-3 text-right whitespace-nowrap">{tr("እርምጃ", "Actions")}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[color:var(--line)]">
-              {data.rows.length === 0 && (
+        {previewTab === "reports" ? (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="border-b border-[color:var(--line)] bg-[color:var(--bg)] text-left text-[11px] font-semibold uppercase tracking-wider text-[color:var(--mut)]">
                 <tr>
-                  <td
-                    colSpan={isSurveyor ? 9 : 10}
-                    className="px-4 py-16 text-center"
-                  >
-                    <div className="mx-auto flex max-w-sm flex-col items-center space-y-2.5">
-                      <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-[color:var(--line)] bg-[color:var(--surface-subtle)] text-[color:var(--mut)]">
-                        <Download className="h-5 w-5" />
-                      </div>
-                      <p className="text-sm font-medium text-[color:var(--ink)]">
-                        {tr("ምንም የተጠናቀቁ ሪፖርቶች አልተገኙም", "No finalized reports match")}
-                      </p>
-                      <p className="text-xs text-[color:var(--mut)]">
-                        {tr(
-                          "በተመረጡት ማጣሪያዎች የተጠናቀቀ ሪፖርት የለም። ማጣሪያዎቹን አጽድተው ይሞክሩ።",
-                          "Only finalized reports appear here. Adjust or reset your filters to broaden the export set.",
-                        )}
-                      </p>
-                      {activeFilterCount > 0 && (
-                        <Button variant="secondary" size="sm" onClick={resetAll}>
-                          {tr("ማጣሪያዎችን አጽዳ", "Reset filters")}
-                        </Button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              )}
-
-              {data.rows.map((r) => (
-                <tr
-                  key={r.id}
-                  className="transition-colors hover:bg-[color:var(--bg)]/60"
-                >
-                  <td className="px-4 py-3 whitespace-nowrap">
-                    <Link
-                      href={`/${locale}/reports/${r.id}`}
-                      className="font-mono text-xs font-semibold text-[color:var(--acc)] hover:underline"
-                    >
-                      {r.reportNo}
-                    </Link>
-                  </td>
-                  <td className="px-4 py-3 font-mono text-xs tabular-nums text-[color:var(--ink-2)] whitespace-nowrap">
-                    {r.reportDate}
-                  </td>
-                  <td className="px-4 py-3 font-mono text-xs text-[color:var(--ink)] whitespace-nowrap">
-                    {r.branchCode}
-                  </td>
-                  <td className="hidden px-4 py-3 text-xs whitespace-nowrap md:table-cell">
-                    {r.coverage === "comprehensive" ? (
-                      <span className="font-medium text-[color:var(--acc)]">
-                        {tr("ሙሉ", "Comprehensive")}
-                      </span>
-                    ) : r.coverage === "third_party" ? (
-                      <span className="text-[color:var(--ink-2)]">
-                        {tr("ሦስተኛ ወገን", "Third party")}
-                      </span>
-                    ) : (
-                      <span className="text-[color:var(--mut)]">—</span>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 font-mono text-xs text-[color:var(--ink)] whitespace-nowrap">
-                    {r.plateNo || "—"}
-                  </td>
-                  <td className="hidden px-4 py-3 text-xs text-[color:var(--ink-2)] whitespace-nowrap lg:table-cell">
-                    {[r.vehicleType, r.model, r.manufactureYear]
-                      .filter(Boolean)
-                      .join(" ") || "—"}
-                  </td>
-                  <td className="hidden px-4 py-3 font-mono text-xs text-[color:var(--mut)] whitespace-nowrap xl:table-cell">
-                    {r.chassisNo || "—"}
-                  </td>
-                  <td className="px-4 py-3 text-right font-mono text-xs tabular-nums whitespace-nowrap">
-                    <span className="font-semibold text-[color:var(--rep)]">
-                      {r.replaceCount}
-                    </span>
-                    <span className="mx-1 text-[color:var(--line-2)]">/</span>
-                    <span className="font-semibold text-[color:var(--fix)]">
-                      {r.repairCount}
-                    </span>
-                    <span className="mx-1 text-[color:var(--line-2)]">/</span>
-                    <span
-                      className={
-                        r.salvageCount > 0
-                          ? "font-semibold text-[color:var(--warn)]"
-                          : "text-[color:var(--mut)]"
-                      }
-                    >
-                      {r.salvageCount}
-                    </span>
-                  </td>
+                  <th className="px-4 py-3 whitespace-nowrap">{tr("የሪፖርት ቁጥር", "Report no.")}</th>
+                  <th className="px-4 py-3 whitespace-nowrap">{tr("ቀን", "Date")}</th>
+                  <th className="px-4 py-3 whitespace-nowrap">{tr("ቅርንጫፍ", "Branch")}</th>
+                  <th className="hidden px-4 py-3 whitespace-nowrap md:table-cell">{tr("ሽፋን", "Coverage")}</th>
+                  <th className="px-4 py-3 whitespace-nowrap">{tr("ሰሌዳ", "Plate")}</th>
+                  <th className="hidden px-4 py-3 whitespace-nowrap lg:table-cell">{tr("ተሽከርካሪ / ሞዴል", "Vehicle")}</th>
+                  <th className="hidden px-4 py-3 whitespace-nowrap xl:table-cell">{tr("ሻሲ", "Chassis")}</th>
+                  <th className="px-4 py-3 text-right whitespace-nowrap">{tr("መተኪያ / ጥገና / ቅሪት", "Rpl / Rpr / Slv")}</th>
                   {!isSurveyor && (
-                    <td className="hidden px-4 py-3 text-xs text-[color:var(--ink-2)] whitespace-nowrap xl:table-cell">
-                      {r.surveyorName || "—"}
-                    </td>
+                    <th className="hidden px-4 py-3 whitespace-nowrap xl:table-cell">{tr("ሰርቬየር", "Surveyor")}</th>
                   )}
-                  <td className="px-4 py-3 text-right whitespace-nowrap">
-                    <div className="inline-flex items-center justify-end gap-1.5">
-                      <Link
-                        href={`/${locale}/reports/${r.id}/preview`}
-                        title={tr("A4 ቅድመ እይታ", "A4 Preview")}
-                        className="inline-flex h-7 items-center gap-1 rounded-md border border-[color:var(--line)] bg-[color:var(--card)] px-2 text-xs font-medium text-[color:var(--ink-2)] hover:bg-[color:var(--surface-subtle)] hover:text-[color:var(--ink)]"
-                      >
-                        <Printer className="h-3 w-3" />
-                      </Link>
+                  <th className="w-24 px-4 py-3 text-right whitespace-nowrap">{tr("እርምጃ", "Actions")}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[color:var(--line)]">
+                {data.rows.length === 0 && (
+                  <tr>
+                    <td
+                      colSpan={isSurveyor ? 9 : 10}
+                      className="px-4 py-16 text-center"
+                    >
+                      <div className="mx-auto flex max-w-sm flex-col items-center space-y-2.5">
+                        <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-[color:var(--line)] bg-[color:var(--surface-subtle)] text-[color:var(--mut)]">
+                          <Download className="h-5 w-5" />
+                        </div>
+                        <p className="text-sm font-medium text-[color:var(--ink)]">
+                          {tr("ምንም የተጠናቀቁ ሪፖርቶች አልተገኙም", "No finalized reports match")}
+                        </p>
+                        <p className="text-xs text-[color:var(--mut)]">
+                          {tr(
+                            "በተመረጡት ማጣሪያዎች የተጠናቀቀ ሪፖርት የለም። ማጣሪያዎቹን አጽድተው ይሞክሩ።",
+                            "Only finalized reports appear here. Adjust or reset your filters to broaden the export set.",
+                          )}
+                        </p>
+                        {activeFilterCount > 0 && (
+                          <Button variant="secondary" size="sm" onClick={resetAll}>
+                            {tr("ማጣሪያዎችን አጽዳ", "Reset filters")}
+                          </Button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                )}
+
+                {data.rows.map((r) => (
+                  <tr
+                    key={r.id}
+                    className="transition-colors hover:bg-[color:var(--bg)]/60"
+                  >
+                    <td className="px-4 py-3 whitespace-nowrap">
                       <Link
                         href={`/${locale}/reports/${r.id}`}
-                        className="inline-flex h-7 items-center gap-1 rounded-md border border-[color:var(--acc-line)] bg-[color:var(--acc-2)] px-2 text-xs font-medium text-[color:var(--acc)] hover:opacity-90"
+                        className="font-mono text-xs font-semibold text-[color:var(--acc)] hover:underline"
                       >
-                        <span>{tr("ክፈት", "Open")}</span>
-                        <ArrowUpRight className="h-3 w-3" />
+                        {r.reportNo}
                       </Link>
-                    </div>
-                  </td>
+                      {r.claimRef && (
+                        <div className="font-mono text-[11px] text-[color:var(--mut)]">
+                          {r.claimRef}
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 font-mono text-xs tabular-nums text-[color:var(--ink-2)] whitespace-nowrap">
+                      {r.reportDate}
+                    </td>
+                    <td className="px-4 py-3 font-mono text-xs text-[color:var(--ink)] whitespace-nowrap">
+                      {r.branchCode}
+                    </td>
+                    <td className="hidden px-4 py-3 text-xs whitespace-nowrap md:table-cell">
+                      {r.coverage === "comprehensive" ? (
+                        <span className="font-medium text-[color:var(--acc)]">
+                          {tr("ሙሉ", "Comprehensive")}
+                        </span>
+                      ) : r.coverage === "third_party" ? (
+                        <span className="text-[color:var(--ink-2)]">
+                          {tr("ሦስተኛ ወገን", "Third party")}
+                        </span>
+                      ) : (
+                        <span className="text-[color:var(--mut)]">—</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 font-mono text-xs text-[color:var(--ink)] whitespace-nowrap">
+                      {r.plateNo || "—"}
+                    </td>
+                    <td className="hidden px-4 py-3 text-xs text-[color:var(--ink-2)] whitespace-nowrap lg:table-cell">
+                      {[r.vehicleType, r.model, r.manufactureYear]
+                        .filter(Boolean)
+                        .join(" ") || "—"}
+                    </td>
+                    <td className="hidden px-4 py-3 font-mono text-xs text-[color:var(--mut)] whitespace-nowrap xl:table-cell">
+                      {r.chassisNo || "—"}
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono text-xs tabular-nums whitespace-nowrap">
+                      <span className="font-semibold text-[color:var(--rep)]">
+                        {r.replaceCount}
+                      </span>
+                      <span className="mx-1 text-[color:var(--line-2)]">/</span>
+                      <span className="font-semibold text-[color:var(--fix)]">
+                        {r.repairCount}
+                      </span>
+                      <span className="mx-1 text-[color:var(--line-2)]">/</span>
+                      <span
+                        className={
+                          r.salvageCount > 0
+                            ? "font-semibold text-[color:var(--warn)]"
+                            : "text-[color:var(--mut)]"
+                        }
+                      >
+                        {r.salvageCount}
+                      </span>
+                    </td>
+                    {!isSurveyor && (
+                      <td className="hidden px-4 py-3 text-xs text-[color:var(--ink-2)] whitespace-nowrap xl:table-cell">
+                        {r.surveyorName || "—"}
+                      </td>
+                    )}
+                    <td className="px-4 py-3 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center justify-end gap-1.5">
+                        <Link
+                          href={`/${locale}/reports/${r.id}/preview`}
+                          title={tr("A4 ቅድመ እይታ", "A4 Preview")}
+                          className="inline-flex h-7 items-center gap-1 rounded-md border border-[color:var(--line)] bg-[color:var(--card)] px-2 text-xs font-medium text-[color:var(--ink-2)] hover:bg-[color:var(--surface-subtle)] hover:text-[color:var(--ink)]"
+                        >
+                          <Printer className="h-3 w-3" />
+                        </Link>
+                        <Link
+                          href={`/${locale}/reports/${r.id}`}
+                          className="inline-flex h-7 items-center gap-1 rounded-md border border-[color:var(--acc-line)] bg-[color:var(--acc-2)] px-2 text-xs font-medium text-[color:var(--acc)] hover:opacity-90"
+                        >
+                          <span>{tr("ክፈት", "Open")}</span>
+                          <ArrowUpRight className="h-3 w-3" />
+                        </Link>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="border-b border-[color:var(--line)] bg-[color:var(--bg)] text-left text-[11px] font-semibold uppercase tracking-wider text-[color:var(--mut)]">
+                <tr>
+                  <th className="px-4 py-3 whitespace-nowrap">#</th>
+                  <th className="px-4 py-3 whitespace-nowrap">{tr("የእቃ ስም (አማ / እን)", "Part Name")}</th>
+                  <th className="px-4 py-3 whitespace-nowrap">{tr("ዝርዝር እና ብዛት", "Spec & Qty")}</th>
+                  <th className="px-4 py-3 whitespace-nowrap">{tr("የሪፖርት ቁጥር / ቀን", "Report No. & Date")}</th>
+                  <th className="px-4 py-3 whitespace-nowrap">{tr("ሰርቬየር እና ቅርንጫፍ", "Surveyor & Branch")}</th>
+                  <th className="hidden px-4 py-3 whitespace-nowrap lg:table-cell">{tr("ተሽከርካሪ እና ሻሲ", "Vehicle & Chassis")}</th>
+                  <th className="hidden px-4 py-3 whitespace-nowrap xl:table-cell">{tr("መግለጫ", "Remark")}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className="divide-y divide-[color:var(--line)]">
+                {data.salvageItems.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="px-4 py-14 text-center">
+                      <div className="mx-auto flex max-w-sm flex-col items-center space-y-2">
+                        <Recycle className="h-7 w-7 text-[color:var(--mut)]" />
+                        <p className="text-sm font-medium text-[color:var(--ink)]">
+                          {tr("ምንም የቅሪት (Salvage) እቃዎች አልተገኙም", "No salvage items recorded")}
+                        </p>
+                        <p className="text-xs text-[color:var(--mut)]">
+                          {tr(
+                            "በተመረጡት የተጠናቀቁ ሪፖርቶች ውስጥ ለኩባንያ የሚመለስ ቅሪት እቃ የለም።",
+                            "No replacement parts flagged as salvage recovery exist within the matched reports.",
+                          )}
+                        </p>
+                      </div>
+                    </td>
+                  </tr>
+                ) : (
+                  data.salvageItems.map((s, idx) => (
+                    <tr
+                      key={s.id}
+                      className="transition-colors hover:bg-[color:var(--bg)]/60"
+                    >
+                      <td className="px-4 py-3 font-mono text-xs tabular-nums text-[color:var(--mut)] whitespace-nowrap">
+                        {idx + 1}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="text-xs font-semibold text-[color:var(--ink)]">
+                          {isAm ? s.partNameAm || s.partNameEn : s.partNameEn || s.partNameAm}
+                        </div>
+                        {s.partNameAm && s.partNameEn && (
+                          <div className="text-[11px] text-[color:var(--mut)]">
+                            {isAm ? s.partNameEn : s.partNameAm}
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-xs whitespace-nowrap">
+                        <div className="font-mono font-medium text-[color:var(--warn)]">
+                          #{s.position} ·{" "}
+                          {s.condition === "new"
+                            ? tr("አዲስ", "New")
+                            : s.condition === "used"
+                              ? tr("ያገለገለ", "Used")
+                              : "—"}
+                          {s.origin
+                            ? ` / ${
+                                s.origin === "genuine"
+                                  ? tr("ኦሪጅናል", "Genuine")
+                                  : tr("ሎካል", "Local")
+                              }`
+                            : ""}
+                        </div>
+                        <div className="font-mono text-[11px] text-[color:var(--mut)]">
+                          {tr("ብዛት", "Qty")}: {s.quantity}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <Link
+                          href={`/${locale}/reports/${s.reportId}`}
+                          className="font-mono text-xs font-semibold text-[color:var(--acc)] hover:underline"
+                        >
+                          {s.reportNo}
+                        </Link>
+                        <div className="font-mono text-[11px] text-[color:var(--mut)]">
+                          {s.reportDate}
+                          {s.claimRef ? ` · ${s.claimRef}` : ""}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <div className="text-xs font-medium text-[color:var(--ink)]">
+                          {s.surveyorName || "—"}
+                        </div>
+                        <div className="font-mono text-[11px] text-[color:var(--mut)]">
+                          {s.branchCode}
+                          {s.surveyorPhone ? ` · ${s.surveyorPhone}` : ""}
+                        </div>
+                      </td>
+                      <td className="hidden px-4 py-3 text-xs lg:table-cell">
+                        <div className="font-mono font-medium text-[color:var(--ink)]">
+                          {s.plateNo || "—"}{" "}
+                          <span className="font-sans font-normal text-[color:var(--ink-2)]">
+                            {[s.vehicleType, s.model, s.manufactureYear]
+                              .filter(Boolean)
+                              .join(" ")}
+                          </span>
+                        </div>
+                        <div className="font-mono text-[11px] text-[color:var(--mut)]">
+                          {s.chassisNo || "—"}
+                        </div>
+                      </td>
+                      <td className="hidden px-4 py-3 text-xs text-[color:var(--mut)] xl:table-cell">
+                        {s.remark || "—"}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </div>
   );

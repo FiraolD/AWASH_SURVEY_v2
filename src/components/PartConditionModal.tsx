@@ -217,8 +217,9 @@ export function PartConditionModal({
         <textarea
           value={remark}
           onChange={(e) => setRemark(e.target.value)}
-          rows={2}
+          rows={3}
           maxLength={500}
+          autoFocus={action === "repair"}
           placeholder={tr(
             "ለምሳሌ፡ በግራ በኩል የተሰበረ (በአማርኛ መጻፍ ይችላሉ)...",
             "e.g. Scratched on left side...",

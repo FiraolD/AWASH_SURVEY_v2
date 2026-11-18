@@ -113,6 +113,8 @@ export function ReportForm({
   const [selection, setSelection] = useState<Set<string>>(new Set());
   const lastClickedRef = useRef<string | null>(null);
   const historyRef = useRef<LocalItem[][]>([]);
+  const pendingIdsRef = useRef<Map<string, string>>(new Map());
+  const pendingPromisesRef = useRef<Map<string, Promise<string | null>>>(new Map());
 
   const replaces = useMemo(() => items.filter((i) => i.action === "replace"), [items]);
   const repairs = useMemo(() => items.filter((i) => i.action === "repair"), [items]);
@@ -333,7 +335,7 @@ export function ReportForm({
 
       setItems((prev) => [...prev, optimistic]);
 
-      start(async () => {
+      const savePromise = (async (): Promise<string | null> => {
         try {
           const saved = unwrap(await addItem({
             reportId: report.id,
@@ -346,6 +348,7 @@ export function ReportForm({
             condition: optimistic.condition as ItemCondition | null,
             origin: optimistic.origin as ItemOrigin | null,
           }));
+          pendingIdsRef.current.set(optimistic.id, saved.id);
           setItems((prev) =>
             prev.map((it) => (it.id === optimistic.id ? { ...it, id: saved.id } : it)),
           );
@@ -355,11 +358,16 @@ export function ReportForm({
               `"${hit.names.en || hit.names.am}" added`,
             ),
           );
+          return saved.id;
         } catch (err) {
           setItems((prev) => prev.filter((it) => it.id !== optimistic.id));
           toast.error(err instanceof Error ? err.message : "Failed to add");
+          return null;
+        } finally {
+          pendingPromisesRef.current.delete(optimistic.id);
         }
-      });
+      })();
+      pendingPromisesRef.current.set(optimistic.id, savePromise);
     },
     [items, report.id, readonly, snapshot, tr],
   );
@@ -598,11 +606,12 @@ export function ReportForm({
       });
       setCustom({ en: "", am: "" });
     } else if (conditionFor.kind === "edit") {
-      const id = conditionFor.item.id;
+      const capturedId = conditionFor.item.id;
+      const resolvedNow = pendingIdsRef.current.get(capturedId) ?? capturedId;
       snapshot();
       setItems((prev) =>
         prev.map((x) =>
-          x.id === id
+          x.id === capturedId || x.id === resolvedNow
             ? {
                 ...x,
                 condition: values.condition,
@@ -615,12 +624,22 @@ export function ReportForm({
       );
       start(async () => {
         try {
-          unwrap(await updateItemDetails(id, {
+          let targetId = pendingIdsRef.current.get(capturedId) ?? capturedId;
+          if (targetId.startsWith("pending-")) {
+            const inflight = pendingPromisesRef.current.get(targetId);
+            if (inflight) {
+              const savedId = await inflight;
+              if (!savedId) return;
+              targetId = savedId;
+            }
+          }
+          unwrap(await updateItemDetails(targetId, {
             condition: values.condition,
             origin: values.origin,
             isRecovery: values.isSalvage,
             remark: values.remark,
           }));
+          toast.success(tr("ለውጡ ተቀምጧል", "Remark and details saved"));
         } catch (err) {
           toast.error(err instanceof Error ? err.message : "Update failed");
         }
@@ -1860,11 +1879,11 @@ function ItemList({
                         title={
                           it.remark
                             ? locale === "am"
-                              ? "መግለጫ እና ዝርዝር አርትዕ"
-                              : "Edit remark & details"
+                              ? "መግለጫ እና ዝርዝር ቀይር"
+                              : "Modify remark & details"
                             : locale === "am"
                               ? "መግለጫ ጨምር"
-                              : "Add remark"
+                              : "Add / modify remark"
                         }
                       >
                         {it.remark ? (
@@ -1876,14 +1895,18 @@ function ItemList({
                           {it.remark
                             ? isRep
                               ? locale === "am"
-                                ? "መግለጫ / ዝርዝር አርትዕ"
-                                : "Edit remark / details"
+                                ? "መግለጫ / ዝርዝር ቀይር"
+                                : "Modify remark / details"
                               : locale === "am"
-                                ? "መግለጫ አርትዕ"
-                                : "Edit remark"
-                            : locale === "am"
-                              ? "+ መግለጫ ጨምር"
-                              : "Add remark"}
+                                ? "መግለጫ ቀይር"
+                                : "Modify remark"
+                            : isRep
+                              ? locale === "am"
+                                ? "+ መግለጫ / ዝርዝር"
+                                : "Add remark / edit"
+                              : locale === "am"
+                                ? "+ መግለጫ ጨምር"
+                                : "Add remark"}
                         </span>
                       </button>
                     )}

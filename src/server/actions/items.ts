@@ -189,6 +189,9 @@ export async function updateItemDetails(
     );
 
     revalidatePath(`/reports/${result.reportId}`);
+    revalidatePath(`/en/reports/${result.reportId}`);
+    revalidatePath(`/am/reports/${result.reportId}`);
+    revalidatePath(`/om/reports/${result.reportId}`);
     return result;
   });
 }

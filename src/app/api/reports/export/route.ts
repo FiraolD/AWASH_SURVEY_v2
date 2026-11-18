@@ -147,8 +147,19 @@ export async function GET(req: NextRequest) {
     });
   }
 
-  const today = new Date().toISOString().slice(0, 10);
-  const exportedAt = new Date().toISOString().slice(0, 16).replace("T", " ") + " UTC";
+  const now = new Date();
+  const today = now.toISOString().slice(0, 10);
+  const exportedAt = now.toISOString().slice(0, 16).replace("T", " ") + " UTC";
+  const exportedDate = `${String(now.getUTCDate()).padStart(2, "0")}/${String(
+    now.getUTCMonth() + 1,
+  ).padStart(2, "0")}/${now.getUTCFullYear()}`;
+  const exportedTime = now.toLocaleTimeString("en-US", {
+    timeZone: "UTC",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: true,
+  });
   const exportedBy = session.user.name || session.user.email || "User";
 
   if (format === "xlsx" || format === "excel") {
@@ -156,6 +167,8 @@ export async function GET(req: NextRequest) {
       locale,
       exportedBy,
       exportedAt,
+      exportedDate,
+      exportedTime,
       filterLabels,
     });
     const body = new Uint8Array(bytes);
@@ -177,6 +190,8 @@ export async function GET(req: NextRequest) {
         locale,
         exportedBy,
         exportedAt,
+        exportedDate,
+        exportedTime,
         filterLabels,
       }),
     );

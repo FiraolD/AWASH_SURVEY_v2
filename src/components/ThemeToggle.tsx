@@ -34,7 +34,7 @@ export function ThemeToggle({ locale = "en" }: { locale?: string }) {
         }
       >
         <Sun className="h-3.5 w-3.5" />
-        <span className="hidden xl:inline">{isAm ? "ብሩህ" : "Light"}</span>
+        <span className="hidden sm:inline">{isAm ? "ብሩህ" : "Light"}</span>
       </button>
       <button
         type="button"
@@ -49,7 +49,7 @@ export function ThemeToggle({ locale = "en" }: { locale?: string }) {
         }
       >
         <Moon className="h-3.5 w-3.5" />
-        <span className="hidden xl:inline">{isAm ? "ጨለማ" : "Dark"}</span>
+        <span className="hidden sm:inline">{isAm ? "ጨለማ" : "Dark"}</span>
       </button>
     </div>
   );
