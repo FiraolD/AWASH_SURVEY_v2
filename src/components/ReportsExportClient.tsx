@@ -486,37 +486,17 @@ export function ReportsExportClient({
             </button>
           )}
           <Button
-            variant="secondary"
-            onClick={() => triggerDownload("pdf")}
-            loading={downloading === "pdf"}
-            disabled={loadingPreview || effectiveSummary.totalReports === 0}
-            icon={<FileText className="h-4 w-4 text-[color:var(--rep)]" />}
-          >
-            {selectedIds.size > 0
-              ? tr(`PDF (${selectedIds.size})`, `Export PDF (${selectedIds.size})`)
-              : tr("PDF አውርድ", "Export PDF")}
-          </Button>
-          <Button
-            variant="secondary"
-            onClick={() => triggerDownload("xlsx")}
-            loading={downloading === "xlsx"}
-            disabled={loadingPreview || effectiveSummary.totalReports === 0}
-            icon={<FileSpreadsheet className="h-4 w-4 text-[color:var(--success)]" />}
-          >
-            {selectedIds.size > 0
-              ? tr(
-                  `Excel (${selectedIds.size})`,
-                  `Export Excel (${selectedIds.size})`,
-                )
-              : tr("Excel አውርድ (.xlsx)", "Export Excel (.xlsx)")}
-          </Button>
-          <Button
             variant="primary"
             onClick={() => openReportCatalogPrompt(modalFormat)}
             disabled={loadingPreview || effectiveSummary.totalReports === 0}
             icon={<Download className="h-4 w-4" />}
           >
-            {tr("ሪፖርት አውጣ", "Generate Report")}
+            {selectedIds.size > 0
+              ? tr(
+                  `ሪፖርት አውጣ (${selectedIds.size})`,
+                  `Generate Report (${selectedIds.size})`,
+                )
+              : tr("ሪፖርት አውጣ", "Generate Report")}
           </Button>
         </div>
       </header>
