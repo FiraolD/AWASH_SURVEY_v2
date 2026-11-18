@@ -2,6 +2,7 @@ import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import * as schema from "./schema";
 import { createMockDb } from "./mock";
+import { formatErrorDetails, recordErrorLog } from "@/lib/system/errorLog";
 
 const url = process.env.DATABASE_URL;
 
@@ -84,9 +85,18 @@ function getConnectionErrorCode(err: unknown): string {
 function activateMockFallback(reason?: unknown) {
   if (!globalForDb.useMock) {
     const code = getConnectionErrorCode(reason);
-    console.info(
-      `[db] PostgreSQL unavailable (${code}) — using in-memory mock database.`,
-    );
+    const msg = `[db] PostgreSQL unavailable (${code}) — using in-memory mock database.`;
+    console.info(msg);
+    if (reason) {
+      const details = formatErrorDetails(reason);
+      recordErrorLog({
+        level: "warn",
+        source: "database",
+        message: msg,
+        stack: details.stack,
+        meta: { code },
+      });
+    }
     globalForDb.useMock = true;
   }
 }
@@ -116,6 +126,13 @@ function createBuilderProxy(
         activateMockFallback(err);
         return replayOnMock(calls);
       }
+      const details = formatErrorDetails(err);
+      recordErrorLog({
+        level: "error",
+        source: "database:query",
+        message: details.message,
+        stack: details.stack,
+      });
       throw err;
     }
   };

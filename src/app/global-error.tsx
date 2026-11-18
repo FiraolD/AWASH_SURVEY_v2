@@ -13,6 +13,23 @@ export default function GlobalError({
 }) {
   useEffect(() => {
     console.warn("[global-error]", error.digest ?? error.message);
+    try {
+      void fetch("/api/admin/system/errors", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        keepalive: true,
+        body: JSON.stringify({
+          source: "client:global-error",
+          level: "error",
+          message: error.message || "Unhandled client error",
+          stack: error.stack ?? null,
+          route: typeof window !== "undefined" ? window.location.pathname : null,
+          meta: error.digest ? { digest: error.digest } : null,
+        }),
+      }).catch(() => {});
+    } catch {
+      // ignore reporting failures
+    }
   }, [error]);
 
   return (

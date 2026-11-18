@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  Activity,
   Building2,
   FileSpreadsheet,
   FileText,
@@ -41,6 +42,7 @@ export function AppShell({
   canSeeUsers,
   canSeeBranches,
   canSeeAudit,
+  canSeeSystem = false,
   labels,
   children,
 }: {
@@ -54,6 +56,7 @@ export function AppShell({
   canSeeUsers: boolean;
   canSeeBranches: boolean;
   canSeeAudit: boolean;
+  canSeeSystem?: boolean;
   labels: {
     reports: string;
     exportReports: string;
@@ -61,6 +64,7 @@ export function AppShell({
     users: string;
     branches: string;
     audit: string;
+    system?: string;
     help: string;
     adminGroup: string;
     workspaceGroup: string;
@@ -158,6 +162,14 @@ export function AppShell({
       label: labels.audit,
       icon: <ScrollText className="h-4 w-4 shrink-0" />,
       match: (p) => p.startsWith(`/${locale}/admin/audit`),
+    });
+  }
+  if (canSeeSystem) {
+    adminItems.push({
+      href: `/${locale}/admin/system`,
+      label: labels.system ?? tr("ስርዓት እና ምትኬ", "System & Backup"),
+      icon: <Activity className="h-4 w-4 shrink-0" />,
+      match: (p) => p.startsWith(`/${locale}/admin/system`),
     });
   }
 

@@ -56,6 +56,7 @@ export default async function AppLayout({
         canSeeUsers={can(role, "users.manage")}
         canSeeBranches={can(role, "users.manage")}
         canSeeAudit={can(role, "audit.view")}
+        canSeeSystem={role === "admin"}
         labels={{
           reports: messages.nav.reports,
           exportReports:
@@ -65,6 +66,7 @@ export default async function AppLayout({
           users: messages.nav.users,
           branches: messages.nav.branches,
           audit: messages.audit.title,
+          system: tr("ስርዓት እና ምትኬ", "System & Backup"),
           help:
             (messages.nav as Record<string, string>).help ??
             tr("መመሪያ እና እገዛ", "Guide & Help"),

@@ -1505,3 +1505,88 @@ export function createMockDb(): NodePgDatabase<typeof schema> {
   const store = getStore();
   return createDbInstance(store, { id: null, email: null }) as unknown as NodePgDatabase<typeof schema>;
 }
+
+export type MockStoreSnapshot = {
+  languages: Row[];
+  branches: Row[];
+  users: Row[];
+  parts: Row[];
+  part_translations: Row[];
+  report_counters: Row[];
+  survey_reports: Row[];
+  report_items: Row[];
+  audit_log: Row[];
+};
+
+export function exportMockStoreSnapshot(): MockStoreSnapshot {
+  const store = getStore();
+  const clone = <T>(rows: T[]): T[] => JSON.parse(JSON.stringify(rows));
+  return {
+    languages: clone(store.languages),
+    branches: clone(store.branches),
+    users: clone(store.users),
+    parts: clone(store.parts),
+    part_translations: clone(store.part_translations),
+    report_counters: clone(store.report_counters),
+    survey_reports: clone(store.survey_reports),
+    report_items: clone(store.report_items),
+    audit_log: clone(store.audit_log),
+  };
+}
+
+export function restoreMockStoreSnapshot(snapshot: MockStoreSnapshot): void {
+  const store = getStore();
+  const toDate = (v: unknown): Date | null => {
+    if (v instanceof Date) return v;
+    if (typeof v === "string" && v.length > 0) {
+      const d = new Date(v);
+      return Number.isNaN(d.getTime()) ? null : d;
+    }
+    return null;
+  };
+
+  store.languages = snapshot.languages.map((r) => ({ ...r }));
+  store.branches = snapshot.branches.map((r) => ({
+    ...r,
+    createdAt: toDate(r.createdAt) ?? new Date(),
+  }));
+  store.users = snapshot.users.map((r) => ({
+    ...r,
+    lastLoginAt: toDate(r.lastLoginAt),
+    createdAt: toDate(r.createdAt) ?? new Date(),
+  }));
+  store.parts = snapshot.parts.map((r) => ({
+    ...r,
+    createdAt: toDate(r.createdAt) ?? new Date(),
+    updatedAt: toDate(r.updatedAt) ?? new Date(),
+  }));
+  store.part_translations = snapshot.part_translations.map((r) => ({
+    ...r,
+    nameNorm: String(r.nameNorm ?? r.name ?? "").toLowerCase(),
+  }));
+  store.report_counters = snapshot.report_counters.map((r) => ({ ...r }));
+  store.survey_reports = snapshot.survey_reports.map((r) => ({
+    ...r,
+    finalizedAt: toDate(r.finalizedAt),
+    createdAt: toDate(r.createdAt) ?? new Date(),
+    updatedAt: toDate(r.updatedAt) ?? new Date(),
+  }));
+  store.report_items = snapshot.report_items.map((r) => ({
+    ...r,
+    createdAt: toDate(r.createdAt) ?? new Date(),
+  }));
+  store.audit_log = snapshot.audit_log.map((r) => ({
+    ...r,
+    at: toDate(r.at) ?? new Date(),
+  }));
+
+  const maxId = (rows: Row[]) =>
+    rows.reduce((m, r) => Math.max(m, Number(r.id) || 0), 0);
+
+  store.seq = {
+    branchId: maxId(store.branches) + 1,
+    translationId: maxId(store.part_translations) + 1,
+    auditId: maxId(store.audit_log) + 1,
+  };
+}
+
