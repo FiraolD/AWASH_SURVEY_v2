@@ -203,6 +203,35 @@ export type ExportReportItem = {
   remark: string | null;
 };
 
+export type ExportSalvageItem = {
+  id: string;
+  reportId: string;
+  reportNo: string;
+  reportDate: string;
+  finalizedAt: string | null;
+  claimRef: string | null;
+  coverage: "comprehensive" | "third_party" | null;
+  branchCode: string;
+  branchNameEn: string;
+  branchNameAm: string;
+  surveyorId: string;
+  surveyorName: string;
+  surveyorPhone: string | null;
+  plateNo: string;
+  chassisNo: string;
+  engineNo: string | null;
+  vehicleType: string;
+  model: string;
+  manufactureYear: number | null;
+  position: number;
+  partNameEn: string;
+  partNameAm: string;
+  condition: "new" | "used" | null;
+  origin: "genuine" | "local" | null;
+  quantity: number;
+  remark: string | null;
+};
+
 export type ExportReportRow = {
   id: string;
   reportNo: string;
@@ -216,6 +245,7 @@ export type ExportReportRow = {
   branchNameAm: string;
   surveyorId: string;
   surveyorName: string;
+  surveyorPhone: string | null;
   plateNo: string;
   chassisNo: string;
   engineNo: string | null;
@@ -231,18 +261,37 @@ export type ExportReportRow = {
   items: ExportReportItem[];
 };
 
+export type ExportGroupStat = {
+  key: string;
+  labelEn: string;
+  labelAm: string;
+  reports: number;
+  replaceItems: number;
+  repairItems: number;
+  salvageItems: number;
+};
+
 export type ExportSummary = {
   totalReports: number;
   totalReplaceItems: number;
   totalRepairItems: number;
   totalSalvageItems: number;
+  newPartsCount: number;
+  usedPartsCount: number;
+  genuinePartsCount: number;
+  localPartsCount: number;
+  reportsWithSalvage: number;
   comprehensiveCount: number;
   thirdPartyCount: number;
   uniqueBranches: number;
+  uniqueSurveyors: number;
+  branchBreakdown: ExportGroupStat[];
+  surveyorBreakdown: ExportGroupStat[];
 };
 
 export type ExportResult = {
   rows: ExportReportRow[];
+  salvageItems: ExportSalvageItem[];
   summary: ExportSummary;
 };
 
@@ -274,6 +323,7 @@ export async function listFinalizedReportsForExport(
       branchCode: branches.code,
       branchNames: branches.names,
       surveyorName: users.fullName,
+      surveyorPhone: users.phone,
     })
     .from(surveyReports)
     .leftJoin(branches, eq(surveyReports.branchId, branches.id))
@@ -369,7 +419,9 @@ export async function listFinalizedReportsForExport(
     }
   }
 
-  let rows: ExportReportRow[] = filteredReports.map((entry) => {
+  type InternalRow = ExportReportRow & { _allItems: ExportReportItem[] };
+
+  let internalRows: InternalRow[] = filteredReports.map((entry) => {
     const r = entry.report;
     const rawItems = itemsByReport.get(r.id) ?? [];
     rawItems.sort((a, b) => {
@@ -398,6 +450,7 @@ export async function listFinalizedReportsForExport(
       branchNameAm: bNames.am || bNames.en || entry.branchCode || "",
       surveyorId: r.surveyorId,
       surveyorName: entry.surveyorName ?? "",
+      surveyorPhone: entry.surveyorPhone ?? null,
       plateNo: r.plateNo ?? "",
       chassisNo: r.chassisNo ?? "",
       engineNo: r.engineNo ?? null,
@@ -411,17 +464,18 @@ export async function listFinalizedReportsForExport(
       salvageCount,
       totalItemsCount: rawItems.length,
       items: filters.includeItems ? rawItems : [],
+      _allItems: rawItems,
     };
   });
 
   if (filters.hasSalvage === "yes") {
-    rows = rows.filter((r) => r.salvageCount > 0);
+    internalRows = internalRows.filter((r) => r.salvageCount > 0);
   } else if (filters.hasSalvage === "no") {
-    rows = rows.filter((r) => r.salvageCount === 0);
+    internalRows = internalRows.filter((r) => r.salvageCount === 0);
   }
 
   const sortBy = filters.sortBy ?? "date_desc";
-  rows.sort((a, b) => {
+  internalRows.sort((a, b) => {
     if (sortBy === "date_asc") {
       return a.reportDate.localeCompare(b.reportDate) || a.reportNo.localeCompare(b.reportNo);
     }
@@ -434,32 +488,130 @@ export async function listFinalizedReportsForExport(
     return b.reportDate.localeCompare(a.reportDate) || b.reportNo.localeCompare(a.reportNo);
   });
 
-  const branchSet = new Set<number>();
+  const salvageItems: ExportSalvageItem[] = [];
+  const branchMap = new Map<string, ExportGroupStat>();
+  const surveyorMap = new Map<string, ExportGroupStat>();
+
   let totalReplaceItems = 0;
   let totalRepairItems = 0;
   let totalSalvageItems = 0;
+  let newPartsCount = 0;
+  let usedPartsCount = 0;
+  let genuinePartsCount = 0;
+  let localPartsCount = 0;
+  let reportsWithSalvage = 0;
   let comprehensiveCount = 0;
   let thirdPartyCount = 0;
 
-  for (const r of rows) {
-    branchSet.add(r.branchId);
+  for (const r of internalRows) {
     totalReplaceItems += r.replaceCount;
     totalRepairItems += r.repairCount;
     totalSalvageItems += r.salvageCount;
+    if (r.salvageCount > 0) reportsWithSalvage += 1;
     if (r.coverage === "comprehensive") comprehensiveCount += 1;
     if (r.coverage === "third_party") thirdPartyCount += 1;
+
+    const bKey = r.branchCode || String(r.branchId);
+    const bStat = branchMap.get(bKey) ?? {
+      key: bKey,
+      labelEn: `${r.branchCode} — ${r.branchNameEn}`,
+      labelAm: `${r.branchCode} — ${r.branchNameAm}`,
+      reports: 0,
+      replaceItems: 0,
+      repairItems: 0,
+      salvageItems: 0,
+    };
+    bStat.reports += 1;
+    bStat.replaceItems += r.replaceCount;
+    bStat.repairItems += r.repairCount;
+    bStat.salvageItems += r.salvageCount;
+    branchMap.set(bKey, bStat);
+
+    const sKey = r.surveyorId || r.surveyorName || "unknown";
+    const sStat = surveyorMap.get(sKey) ?? {
+      key: sKey,
+      labelEn: r.surveyorName || "—",
+      labelAm: r.surveyorName || "—",
+      reports: 0,
+      replaceItems: 0,
+      repairItems: 0,
+      salvageItems: 0,
+    };
+    sStat.reports += 1;
+    sStat.replaceItems += r.replaceCount;
+    sStat.repairItems += r.repairCount;
+    sStat.salvageItems += r.salvageCount;
+    surveyorMap.set(sKey, sStat);
+
+    for (const it of r._allItems) {
+      if (it.action === "replace") {
+        if (it.condition === "new") newPartsCount += 1;
+        if (it.condition === "used") usedPartsCount += 1;
+        if (it.origin === "genuine") genuinePartsCount += 1;
+        if (it.origin === "local") localPartsCount += 1;
+
+        if (it.isRecovery) {
+          salvageItems.push({
+            id: it.id,
+            reportId: r.id,
+            reportNo: r.reportNo,
+            reportDate: r.reportDate,
+            finalizedAt: r.finalizedAt,
+            claimRef: r.claimRef,
+            coverage: r.coverage,
+            branchCode: r.branchCode,
+            branchNameEn: r.branchNameEn,
+            branchNameAm: r.branchNameAm,
+            surveyorId: r.surveyorId,
+            surveyorName: r.surveyorName,
+            surveyorPhone: r.surveyorPhone,
+            plateNo: r.plateNo,
+            chassisNo: r.chassisNo,
+            engineNo: r.engineNo,
+            vehicleType: r.vehicleType,
+            model: r.model,
+            manufactureYear: r.manufactureYear,
+            position: it.position,
+            partNameEn: it.nameEn,
+            partNameAm: it.nameAm,
+            condition: it.condition,
+            origin: it.origin,
+            quantity: it.quantity,
+            remark: it.remark,
+          });
+        }
+      }
+    }
   }
+
+  const branchBreakdown = Array.from(branchMap.values()).sort(
+    (a, b) => b.reports - a.reports || a.key.localeCompare(b.key),
+  );
+  const surveyorBreakdown = Array.from(surveyorMap.values()).sort(
+    (a, b) => b.reports - a.reports || a.labelEn.localeCompare(b.labelEn),
+  );
+
+  const rows: ExportReportRow[] = internalRows.map(({ _allItems: _unused, ...rest }) => rest);
 
   return {
     rows,
+    salvageItems,
     summary: {
       totalReports: rows.length,
       totalReplaceItems,
       totalRepairItems,
       totalSalvageItems,
+      newPartsCount,
+      usedPartsCount,
+      genuinePartsCount,
+      localPartsCount,
+      reportsWithSalvage,
       comprehensiveCount,
       thirdPartyCount,
-      uniqueBranches: branchSet.size,
+      uniqueBranches: branchBreakdown.length,
+      uniqueSurveyors: surveyorBreakdown.length,
+      branchBreakdown,
+      surveyorBreakdown,
     },
   };
 }
