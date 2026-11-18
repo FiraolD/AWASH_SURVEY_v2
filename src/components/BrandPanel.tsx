@@ -43,20 +43,20 @@ export function BrandPanel({
 
       {/* Content */}
       <div className="relative z-10 flex flex-1 flex-col justify-between p-12 text-white">
-        <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-white p-1 shadow-sm dark:bg-white/95 dark:ring-1 dark:ring-white/15">
+        <div className="flex items-center gap-4">
+          <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-white p-2 shadow-md dark:bg-white/95 dark:ring-1 dark:ring-white/20">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src="/logo.jpg"
               alt="Awash Insurance"
-              className="h-full w-full rounded object-contain"
+              className="h-full w-full rounded-lg object-contain"
             />
           </div>
           <div className="leading-tight">
-            <div className="text-base font-semibold tracking-tight text-white">
+            <div className="text-xl font-bold tracking-tight text-white">
               {messages.app.title}
             </div>
-            <div className="text-xs text-white/75 dark:text-slate-300/80">
+            <div className="mt-1 text-sm text-white/80 dark:text-slate-300/85">
               {messages.app.subtitle}
             </div>
           </div>

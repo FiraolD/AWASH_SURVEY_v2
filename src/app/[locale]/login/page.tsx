@@ -4,7 +4,7 @@ import { loginKey, loginLock } from "@/server/login-throttle";
 import { signIn } from "@/server/auth";
 import { AuthError } from "next-auth";
 import { getMessages, isLocale, type Locale } from "@/lib/i18n";
-import { LoginForm } from "@/components/LoginForm";
+import { LoginForm, type LoginFormState } from "@/components/LoginForm";
 import { BrandPanel } from "@/components/BrandPanel";
 
 export default async function LoginPage({
@@ -27,30 +27,39 @@ export default async function LoginPage({
   const returnTo =
     typeof next === "string" && next.startsWith(`/${locale}/`) && !next.startsWith("//") ? next : `/${locale}/reports`;
 
-  async function doLogin(formData: FormData) {
+  async function doLogin(
+    _prevState: LoginFormState,
+    formData: FormData,
+  ): Promise<LoginFormState> {
     "use server";
-    
-    // Extract username instead of email
-    const username = formData.get("username") as string;
-    const password = formData.get("password") as string;
+
+    const username = String(formData.get("username") ?? "");
+    const password = String(formData.get("password") ?? "");
+    const trimmedUsername = username.trim();
 
     // too many failed attempts? don't even try (see server/login-throttle.ts)
     const ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() ?? "";
-    const lock = loginLock(loginKey(String(username ?? ""), ip));
-    if (lock.locked) return redirect(`/${locale}/login?authFailed=locked&wait=${lock.minutes}`);
+    const lock = loginLock(loginKey(trimmedUsername, ip));
+    if (lock.locked) {
+      return { invalid: false, lockedMinutes: lock.minutes, username };
+    }
 
     try {
       await signIn("credentials", {
-        username,
+        username: trimmedUsername,
         password,
         redirectTo: returnTo,
       });
+      return {};
     } catch (err) {
       if (err instanceof AuthError) {
-        // If credentials fail, redirect back to login with an error flag
-        return redirect(`/${locale}/login?authFailed=1`);
+        const updatedLock = loginLock(loginKey(trimmedUsername, ip));
+        if (updatedLock.locked) {
+          return { invalid: false, lockedMinutes: updatedLock.minutes, username };
+        }
+        return { invalid: true, lockedMinutes: 0, username };
       }
-      // Must re-throw NEXT_REDIRECT errors
+      // Must re-throw NEXT_REDIRECT errors so Next.js performs the redirect
       throw err;
     }
   }

@@ -1,38 +1,50 @@
 "use client";
 
-import { useState } from "react";
-import { useFormStatus } from "react-dom";
+import { useActionState, useState } from "react";
 import { AlertCircle, ArrowRight, Eye, EyeOff, Loader2, Lock, User } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import type { Messages } from "@/lib/i18n";
+
+export type LoginFormState = {
+  invalid?: boolean;
+  lockedMinutes?: number;
+  username?: string;
+};
 
 export function LoginForm({
   action,
   locale,
   messages,
-  error,
+  error = false,
   locked = 0,
   expired = false,
 }: {
-  action: (formData: FormData) => void | Promise<void>;
+  action: (prevState: LoginFormState, formData: FormData) => Promise<LoginFormState>;
   locale: string;
   messages: Messages;
-  error: boolean;
+  error?: boolean;
   locked?: number;
   expired?: boolean;
 }) {
   const [showPassword, setShowPassword] = useState(false);
+  const [state, formAction, isPending] = useActionState(action, {
+    invalid: error,
+    lockedMinutes: locked,
+  });
+
+  const activeLocked = state.lockedMinutes ?? 0;
+  const activeError = Boolean(state.invalid) && activeLocked === 0;
 
   return (
     <div className="w-full max-w-md anim-slide">
-      <div className="mb-8 flex items-center justify-center gap-3 lg:hidden">
-        <div className="flex h-11 w-11 items-center justify-center rounded-[var(--r)] border border-[color:var(--line)] bg-white p-1 shadow-[var(--shadow-xs)] dark:bg-white/95">
+      <div className="mb-8 flex items-center justify-center gap-4 lg:hidden">
+        <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl border border-[color:var(--line)] bg-white p-1.5 shadow-[var(--shadow-sm)] dark:bg-white/95">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/logo.jpg" alt="Awash" className="h-8 w-8 rounded-[var(--r-sm)] object-contain" />
+          <img src="/logo.jpg" alt="Awash" className="h-full w-full rounded-md object-contain" />
         </div>
         <div className="leading-tight">
-          <div className="text-sm font-semibold text-[color:var(--ink)]">{messages.app.title}</div>
-          <div className="text-xs text-[color:var(--mut)]">{messages.app.subtitle}</div>
+          <div className="text-base font-bold text-[color:var(--ink)]">{messages.app.title}</div>
+          <div className="mt-0.5 text-xs text-[color:var(--mut)]">{messages.app.subtitle}</div>
         </div>
       </div>
 
@@ -48,18 +60,18 @@ export function LoginForm({
           </p>
         </div>
 
-        {locked > 0 && (
+        {activeLocked > 0 && (
           <div className="mb-5 flex items-start gap-2.5 rounded-[var(--r)] border border-[color:var(--rep-line)] bg-[color:var(--rep-2)] px-3.5 py-3 text-sm text-[color:var(--rep)] anim-fade">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
             <span>
               {locale === "am"
-                ? `ብዙ ያልተሳኩ ሙከራዎች። ከ${locked} ደቂቃ በኋላ እንደገና ይሞክሩ።`
-                : `Too many failed attempts. Please try again in ${locked} minute${locked === 1 ? "" : "s"}.`}
+                ? `ብዙ ያልተሳኩ ሙከራዎች። ከ${activeLocked} ደቂቃ በኋላ እንደገና ይሞክሩ።`
+                : `Too many failed attempts. Please try again in ${activeLocked} minute${activeLocked === 1 ? "" : "s"}.`}
             </span>
           </div>
         )}
 
-        {expired && !error && locked === 0 && (
+        {expired && !activeError && activeLocked === 0 && (
           <div className="mb-5 flex items-start gap-2.5 rounded-[var(--r)] border border-[color:var(--warn-line)] bg-[color:var(--warn-2)] px-3.5 py-3 text-sm text-[color:var(--warn)] anim-fade">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
             <span>
@@ -70,14 +82,14 @@ export function LoginForm({
           </div>
         )}
 
-        {error && (
+        {activeError && (
           <div className="mb-5 flex items-start gap-2.5 rounded-[var(--r)] border border-[color:var(--rep-line)] bg-[color:var(--rep-2)] px-3.5 py-3 text-sm text-[color:var(--rep)] anim-fade">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
             <span>{messages.login.error}</span>
           </div>
         )}
 
-        <form action={action} className="space-y-5">
+        <form action={formAction} className="space-y-5">
           <div>
             <label
               htmlFor="username"
@@ -96,6 +108,7 @@ export function LoginForm({
                 required
                 autoComplete="username"
                 autoFocus
+                defaultValue={state.username ?? ""}
                 placeholder={locale === "am" ? "ለምሳሌ admin" : "e.g. admin"}
                 className="h-10 w-full rounded-[var(--r)] border border-[color:var(--line-2)] bg-[color:var(--card)] pl-10 pr-3 text-sm text-[color:var(--ink)] placeholder:text-[color:var(--mut)] focus:border-[color:var(--acc)] focus:outline-none focus:ring-2 focus:ring-[color:var(--acc-ring)] dark:bg-[#0b1120] transition-shadow"
               />
@@ -142,10 +155,23 @@ export function LoginForm({
           </div>
 
           <div className="pt-1">
-            <SubmitButton
-              label={messages.login.submit}
-              loadingLabel={locale === "am" ? "በመግባት ላይ…" : "Signing in…"}
-            />
+            <button
+              type="submit"
+              disabled={isPending}
+              className="group inline-flex h-11 w-full items-center justify-center gap-2 rounded-[var(--r)] bg-[color:var(--acc)] px-5 text-sm font-semibold text-white shadow-[var(--shadow-xs)] transition-all hover:bg-[color:var(--acc-h)] disabled:cursor-not-allowed disabled:opacity-70 whitespace-nowrap"
+            >
+              {isPending ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span>{locale === "am" ? "በመግባት ላይ…" : "Signing in…"}</span>
+                </>
+              ) : (
+                <>
+                  <span>{messages.login.submit}</span>
+                  <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+                </>
+              )}
+            </button>
           </div>
         </form>
 
@@ -180,34 +206,5 @@ export function LoginForm({
 
       
     </div>
-  );
-}
-
-function SubmitButton({
-  label,
-  loadingLabel,
-}: {
-  label: string;
-  loadingLabel: string;
-}) {
-  const { pending } = useFormStatus();
-  return (
-    <button
-      type="submit"
-      disabled={pending}
-      className="group inline-flex h-11 w-full items-center justify-center gap-2 rounded-[var(--r)] bg-[color:var(--acc)] px-5 text-sm font-semibold text-white shadow-[var(--shadow-xs)] transition-all hover:bg-[color:var(--acc-h)] disabled:cursor-not-allowed disabled:opacity-70 whitespace-nowrap"
-    >
-      {pending ? (
-        <>
-          <Loader2 className="h-4 w-4 animate-spin" />
-          <span>{loadingLabel}</span>
-        </>
-      ) : (
-        <>
-          <span>{label}</span>
-          <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
-        </>
-      )}
-    </button>
   );
 }

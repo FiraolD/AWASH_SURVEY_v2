@@ -4,6 +4,7 @@ import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowUpRight,
+  BarChart3,
   Calendar,
   ChevronDown,
   ChevronUp,
@@ -12,6 +13,7 @@ import {
   FileSpreadsheet,
   FileText,
   Filter,
+  Layers,
   Loader2,
   Package,
   Printer,
@@ -19,11 +21,12 @@ import {
   RotateCcw,
   SlidersHorizontal,
   Wrench,
+  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input, Select } from "@/components/ui/Input";
 import { toast } from "@/components/ui/Toast";
-import type { ExportResult } from "@/server/queries/reports";
+import type { ExportReportType, ExportResult } from "@/server/queries/reports";
 
 type BranchOption = {
   id: number;
@@ -52,7 +55,6 @@ type FilterState = {
   yearTo: string;
   hasSalvage: "all" | "yes" | "no";
   sortBy: "date_desc" | "date_asc" | "report_no_asc" | "report_no_desc";
-  includeItems: boolean;
 };
 
 const EMPTY_FILTERS: FilterState = {
@@ -70,11 +72,24 @@ const EMPTY_FILTERS: FilterState = {
   yearTo: "",
   hasSalvage: "all",
   sortBy: "date_desc",
-  includeItems: true,
+};
+
+const EXPORT_FILENAME_SLUGS: Record<ExportReportType, string> = {
+  reports_register: "awash-reports-register",
+  salvage_detail: "awash-salvage-report",
+  parts_breakdown: "awash-parts-breakdown",
+  executive_summary: "awash-executive-summary",
+  consolidated: "awash-consolidated-reports",
 };
 
 function isoDate(d: Date): string {
   return d.toISOString().slice(0, 10);
+}
+
+function parseFilenameFromDisposition(header: string | null): string | null {
+  if (!header) return null;
+  const match = header.match(/filename="?([^";]+)"?/i);
+  return match?.[1] ?? null;
 }
 
 export function ReportsExportClient({
@@ -94,17 +109,96 @@ export function ReportsExportClient({
   const tr = (am: string, en: string) => (isAm ? am : en);
 
   const [filters, setFilters] = useState<FilterState>(EMPTY_FILTERS);
+  const [exportType, setExportType] = useState<ExportReportType>("reports_register");
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [data, setData] = useState<ExportResult>(initialData);
-  const [previewTab, setPreviewTab] = useState<"reports" | "salvage">("reports");
+  const [previewTab, setPreviewTab] = useState<"reports" | "salvage" | "summary">("reports");
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [loadingPreview, setLoadingPreview] = useState(false);
   const [downloading, setDownloading] = useState<"xlsx" | "pdf" | null>(null);
 
+  const reportOptions = useMemo(
+    () =>
+      [
+        {
+          id: "reports_register" as const,
+          title: tr("የተጠናቀቁ ሪፖርቶች መዝገብ", "Reports Register"),
+          desc: tr(
+            "ዋና የሪፖርት ዝርዝር፣ ቅርንጫፍ፣ ተሽከርካሪ እና የእቃ ብዛት።",
+            "Concise list of reports, vehicles, coverage & item counts.",
+          ),
+          icon: FileCheck2,
+        },
+        {
+          id: "salvage_detail" as const,
+          title: tr("የቅሪት (Salvage) ዝርዝር", "Salvage Recovery"),
+          desc: tr(
+            "የሚመለሱ ቅሪት እቃዎች ከሪፖርት ቁጥር እና ከሰርቬየር ጋር።",
+            "Recovery items with part name, report no., surveyor & claim.",
+          ),
+          icon: Recycle,
+        },
+        {
+          id: "parts_breakdown" as const,
+          title: tr("የእቃዎች ዝርዝር", "Parts Breakdown"),
+          desc: tr(
+            "የሚለወጡ እና የሚጠገኑ እቃዎች ዝርዝር በእያንዳንዱ ሪፖርት።",
+            "Itemized replace & repair line items per report.",
+          ),
+          icon: Wrench,
+        },
+        {
+          id: "executive_summary" as const,
+          title: tr("የቅርንጫፍ እና ሰርቬየር ማጠቃለያ", "Branch & Surveyor Summary"),
+          desc: tr(
+            "በቅርንጫፍ እና በሰርቬየር የተጠቃለሉ አኃዞች ብቻ።",
+            "Aggregated KPIs, branch breakdown & surveyor activity.",
+          ),
+          icon: BarChart3,
+        },
+        {
+          id: "consolidated" as const,
+          title: tr("ሙሉ የተጠቃለለ ፓኬጅ", "Full Consolidated"),
+          desc: tr(
+            "አራቱም ሪፖርቶች በአንድ ፋይል (ሁሉንም ክፍሎች ያካትታል)።",
+            "All 4 report sections combined into one multi-part file.",
+          ),
+          icon: Layers,
+        },
+      ] as const,
+    [isAm],
+  );
+
+  const handleSelectExportType = (nextType: ExportReportType) => {
+    setExportType(nextType);
+    if (nextType === "salvage_detail") {
+      setPreviewTab("salvage");
+    } else if (nextType === "executive_summary") {
+      setPreviewTab("summary");
+    } else {
+      setPreviewTab("reports");
+    }
+  };
+
   const buildQueryParams = useCallback(
-    (f: FilterState, format: "preview" | "xlsx" | "pdf") => {
+    (
+      f: FilterState,
+      format: "preview" | "xlsx" | "pdf",
+      type: ExportReportType,
+      ids: Set<string>,
+    ) => {
       const qs = new URLSearchParams();
       qs.set("format", format);
       qs.set("locale", locale);
+      if (format !== "preview") {
+        qs.set("exportType", type);
+        if (type === "parts_breakdown" || type === "consolidated") {
+          qs.set("includeItems", "1");
+        }
+        if (ids.size > 0) {
+          qs.set("reportIds", Array.from(ids).join(","));
+        }
+      }
       if (f.dateFrom) qs.set("dateFrom", f.dateFrom);
       if (f.dateTo) qs.set("dateTo", f.dateTo);
       if (f.branchId) qs.set("branchId", f.branchId);
@@ -119,7 +213,6 @@ export function ReportsExportClient({
       if (f.yearTo.trim()) qs.set("yearTo", f.yearTo.trim());
       if (f.hasSalvage !== "all") qs.set("hasSalvage", f.hasSalvage);
       if (f.sortBy !== "date_desc") qs.set("sortBy", f.sortBy);
-      if (f.includeItems) qs.set("includeItems", "1");
       return qs.toString();
     },
     [locale],
@@ -148,12 +241,21 @@ export function ReportsExportClient({
       setLoadingPreview(true);
       try {
         const res = await fetch(
-          `/api/reports/export?${buildQueryParams(nextFilters, "preview")}`,
+          `/api/reports/export?${buildQueryParams(nextFilters, "preview", exportType, selectedIds)}`,
           { cache: "no-store" },
         );
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const json = (await res.json()) as ExportResult;
         setData(json);
+        const visibleIds = new Set(json.rows.map((r) => r.id));
+        setSelectedIds((prev) => {
+          if (prev.size === 0) return prev;
+          const pruned = new Set<string>();
+          for (const id of prev) {
+            if (visibleIds.has(id)) pruned.add(id);
+          }
+          return pruned;
+        });
       } catch {
         toast.error(
           tr(
@@ -165,7 +267,7 @@ export function ReportsExportClient({
         setLoadingPreview(false);
       }
     },
-    [buildQueryParams, isAm],
+    [buildQueryParams, exportType, isAm, selectedIds],
   );
 
   const applyPreset = (preset: "all" | "this_month" | "last_30" | "last_90" | "this_year") => {
@@ -196,8 +298,35 @@ export function ReportsExportClient({
 
   const resetAll = () => {
     setFilters(EMPTY_FILTERS);
+    setSelectedIds(new Set());
     void fetchPreview(EMPTY_FILTERS);
   };
+
+  const allSelected =
+    data.rows.length > 0 && data.rows.every((r) => selectedIds.has(r.id));
+
+  const toggleAllRows = () => {
+    if (allSelected) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(data.rows.map((r) => r.id)));
+    }
+  };
+
+  const toggleRow = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  };
+
+  const selectedOption =
+    reportOptions.find((opt) => opt.id === exportType) ?? reportOptions[0];
 
   const triggerDownload = async (format: "xlsx" | "pdf") => {
     if (data.summary.totalReports === 0) {
@@ -209,9 +338,32 @@ export function ReportsExportClient({
       );
       return;
     }
+    if (exportType === "salvage_detail") {
+      const salvageInScope =
+        selectedIds.size > 0
+          ? data.rows
+              .filter((r) => selectedIds.has(r.id))
+              .reduce((acc, r) => acc + r.salvageCount, 0)
+          : data.salvageItems.length;
+      if (salvageInScope === 0) {
+        toast.error(
+          tr(
+            "በተመረጡት ሪፖርቶች ውስጥ ምንም የቅሪት (Salvage) እቃዎች የሉም",
+            "No salvage recovery items exist in the selected reports",
+          ),
+        );
+        return;
+      }
+    }
+
     setDownloading(format);
     try {
-      const url = `/api/reports/export?${buildQueryParams(filters, format)}`;
+      const url = `/api/reports/export?${buildQueryParams(
+        filters,
+        format,
+        exportType,
+        selectedIds,
+      )}`;
       const res = await fetch(url);
       if (!res.ok) {
         throw new Error(`Export failed (${res.status})`);
@@ -219,10 +371,14 @@ export function ReportsExportClient({
       const blob = await res.blob();
       const today = new Date().toISOString().slice(0, 10);
       const ext = format === "xlsx" ? "xlsx" : "pdf";
+      const headerFilename = parseFilenameFromDisposition(
+        res.headers.get("content-disposition"),
+      );
+      const slug = EXPORT_FILENAME_SLUGS[exportType] ?? "awash-finalized-reports";
       const objectUrl = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = objectUrl;
-      a.download = `awash-finalized-reports-${today}.${ext}`;
+      a.download = headerFilename ?? `${slug}-${today}.${ext}`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -230,8 +386,14 @@ export function ReportsExportClient({
 
       toast.success(
         format === "xlsx"
-          ? tr("Excel ፋይል በተሳካ ሁኔታ ወርዷል", "Excel workbook downloaded")
-          : tr("PDF ፋይል በተሳካ ሁኔታ ወርዷል", "PDF report downloaded"),
+          ? tr(
+              `${selectedOption.title} (Excel) በተሳካ ሁኔታ ወርዷል`,
+              `${selectedOption.title} downloaded as Excel`,
+            )
+          : tr(
+              `${selectedOption.title} (PDF) በተሳካ ሁኔታ ወርዷል`,
+              `${selectedOption.title} downloaded as PDF`,
+            ),
       );
     } catch {
       toast.error(
@@ -273,6 +435,18 @@ export function ReportsExportClient({
     return filters.dateFrom === `${now.getFullYear()}-01-01` && filters.dateTo === today;
   };
 
+  const effectiveSummary = useMemo(() => {
+    if (selectedIds.size === 0) return data.summary;
+    const chosen = data.rows.filter((r) => selectedIds.has(r.id));
+    return {
+      ...data.summary,
+      totalReports: chosen.length,
+      totalReplaceItems: chosen.reduce((a, r) => a + r.replaceCount, 0),
+      totalRepairItems: chosen.reduce((a, r) => a + r.repairCount, 0),
+      totalSalvageItems: chosen.reduce((a, r) => a + r.salvageCount, 0),
+    };
+  }, [data.rows, data.summary, selectedIds]);
+
   return (
     <div className="space-y-6">
       {/* Page Header */}
@@ -283,44 +457,140 @@ export function ReportsExportClient({
           </h1>
           <p className="text-sm text-[color:var(--mut)]">
             {tr(
-              "የተጠናቀቁ ብቻ · በቀን፣ ቅርንጫፍ፣ ተሽከርካሪ እና ሰርቬየር አጣርተው የቅሪት ዝርዝር ጭምር በExcel ወይም PDF ያውርዱ።",
-              "Finalized reports only · Filter across any criteria and download executive Excel (.xlsx) or PDF reports including detailed salvage recovery lists.",
+              "የተጠናቀቁ ብቻ · የሚፈልጉትን የሪፖርት ዓይነት ይምረጡ፣ ሪፖርቶችን ያጣሩ ወይም በተናጠል መርጠው በExcel ወይም PDF ያውርዱ።",
+              "Choose your preferred report format, filter across any criteria or select specific reports below, and download clean Excel or PDF outputs.",
             )}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          {selectedIds.size > 0 && (
+            <button
+              type="button"
+              onClick={() => setSelectedIds(new Set())}
+              className="inline-flex h-9 items-center gap-1.5 rounded-[var(--r)] border border-[color:var(--acc-line)] bg-[color:var(--acc-2)] px-3 text-xs font-medium text-[color:var(--acc)] hover:opacity-90 whitespace-nowrap"
+            >
+              <span className="font-mono tabular-nums">
+                {selectedIds.size} {tr("ተመርጠዋል", "selected")}
+              </span>
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
           <Button
             variant="secondary"
             onClick={() => triggerDownload("pdf")}
             loading={downloading === "pdf"}
-            disabled={loadingPreview || data.summary.totalReports === 0}
+            disabled={loadingPreview || effectiveSummary.totalReports === 0}
             icon={<FileText className="h-4 w-4 text-[color:var(--rep)]" />}
           >
-            {tr("PDF አውርድ", "Export PDF")}
+            {selectedIds.size > 0
+              ? tr(`PDF (${selectedIds.size})`, `Export PDF (${selectedIds.size})`)
+              : tr("PDF አውርድ", "Export PDF")}
           </Button>
           <Button
             variant="primary"
             onClick={() => triggerDownload("xlsx")}
             loading={downloading === "xlsx"}
-            disabled={loadingPreview || data.summary.totalReports === 0}
+            disabled={loadingPreview || effectiveSummary.totalReports === 0}
             icon={<FileSpreadsheet className="h-4 w-4" />}
           >
-            {tr("Excel አውርድ (.xlsx)", "Export Excel (.xlsx)")}
+            {selectedIds.size > 0
+              ? tr(
+                  `Excel (${selectedIds.size})`,
+                  `Export Excel (${selectedIds.size})`,
+                )
+              : tr("Excel አውርድ (.xlsx)", "Export Excel (.xlsx)")}
           </Button>
         </div>
       </header>
 
-      {/* Hairline 4-Column KPI Summary Strip */}
+      {/* Report Type Selector Card */}
+      <section
+        aria-label={tr("የሪፖርት ዓይነት ምርጫ", "Choose report format")}
+        className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-[color:var(--card)] p-4 shadow-[var(--shadow-xs)]"
+      >
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-semibold text-[color:var(--ink)]">
+              {tr("1. የሚላከውን የሪፖርት ዓይነት ይምረጡ", "1. Choose Report Format to Export")}
+            </h2>
+            <p className="text-xs text-[color:var(--mut)]">
+              {tr(
+                "በየትኛውም ጊዜ የሚፈልጉትን አንድ ሪፖርት ብቻ ወይም ሙሉውን የተጠቃለለ ፓኬጅ መርጠው ማውረድ ይችላሉ።",
+                "Export only the report you need right now instead of downloading every section at once.",
+              )}
+            </p>
+          </div>
+          <span className="font-mono text-xs tabular-nums text-[color:var(--mut)]">
+            {selectedIds.size > 0
+              ? tr(
+                  `ወሰን: ${selectedIds.size} የተመረጡ ሪፖርቶች`,
+                  `Scope: ${selectedIds.size} selected of ${data.rows.length}`,
+                )
+              : tr(
+                  `ወሰን: ሁሉም ${data.rows.length} የተገኙ ሪፖርቶች`,
+                  `Scope: All ${data.rows.length} matched reports`,
+                )}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
+          {reportOptions.map((opt) => {
+            const Icon = opt.icon;
+            const active = exportType === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => handleSelectExportType(opt.id)}
+                aria-pressed={active}
+                className={
+                  "flex flex-col items-start gap-1.5 rounded-[var(--r)] border p-3 text-left transition-colors " +
+                  (active
+                    ? "border-[color:var(--acc)] bg-[color:var(--acc-2)]"
+                    : "border-[color:var(--line)] bg-[color:var(--surface-subtle)] hover:border-[color:var(--line-2)] hover:bg-[color:var(--card)]")
+                }
+              >
+                <div className="flex w-full items-center justify-between gap-2">
+                  <span
+                    className={
+                      "inline-flex items-center gap-1.5 text-xs font-semibold " +
+                      (active ? "text-[color:var(--acc)]" : "text-[color:var(--ink)]")
+                    }
+                  >
+                    <Icon className="h-3.5 w-3.5 shrink-0" />
+                    <span>{opt.title}</span>
+                  </span>
+                  <span
+                    className={
+                      "h-2 w-2 shrink-0 rounded-full " +
+                      (active ? "bg-[color:var(--acc)]" : "bg-[color:var(--line-2)]")
+                    }
+                  />
+                </div>
+                <p className="text-[11px] leading-relaxed text-[color:var(--mut)]">
+                  {opt.desc}
+                </p>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Hairline 4-Column KPI Summary Strip (Reflects Selection or Filter Scope) */}
       <div className="overflow-hidden rounded-[var(--r-lg)] border border-[color:var(--line)] bg-[color:var(--card)] shadow-[var(--shadow-xs)]">
         <div className="grid grid-cols-2 sm:grid-cols-4 sm:divide-x sm:divide-[color:var(--line)]">
           <div className="px-5 py-4">
             <span className="flex items-center gap-1.5 text-xs font-medium text-[color:var(--success)]">
               <FileCheck2 className="h-3.5 w-3.5" />
-              <span>{tr("የተገኙ ሪፖርቶች", "Matching Reports")}</span>
+              <span>
+                {selectedIds.size > 0
+                  ? tr("የተመረጡ ሪፖርቶች", "Selected Reports")
+                  : tr("የተገኙ ሪፖርቶች", "Matching Reports")}
+              </span>
             </span>
             <div className="mt-1 font-mono text-2xl font-bold tabular-nums text-[color:var(--ink)]">
-              {data.summary.totalReports.toLocaleString()}
+              {effectiveSummary.totalReports.toLocaleString()}
             </div>
           </div>
 
@@ -330,7 +600,7 @@ export function ReportsExportClient({
               <span>{tr("የሚለወጡ እቃዎች", "Replace Parts")}</span>
             </span>
             <div className="mt-1 font-mono text-2xl font-bold tabular-nums text-[color:var(--ink)]">
-              {data.summary.totalReplaceItems.toLocaleString()}
+              {effectiveSummary.totalReplaceItems.toLocaleString()}
             </div>
           </div>
 
@@ -340,7 +610,7 @@ export function ReportsExportClient({
               <span>{tr("የሚጠገኑ እቃዎች", "Repair Parts")}</span>
             </span>
             <div className="mt-1 font-mono text-2xl font-bold tabular-nums text-[color:var(--ink)]">
-              {data.summary.totalRepairItems.toLocaleString()}
+              {effectiveSummary.totalRepairItems.toLocaleString()}
             </div>
           </div>
 
@@ -350,7 +620,7 @@ export function ReportsExportClient({
               <span>{tr("ሪከቨሪ (ቅሪት)", "Salvage Items")}</span>
             </span>
             <div className="mt-1 font-mono text-2xl font-bold tabular-nums text-[color:var(--ink)]">
-              {data.summary.totalSalvageItems.toLocaleString()}
+              {effectiveSummary.totalSalvageItems.toLocaleString()}
             </div>
           </div>
         </div>
@@ -364,7 +634,7 @@ export function ReportsExportClient({
         {/* Top row: Quick Date Presets + Advanced toggle */}
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-[color:var(--line)] pb-4">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[color:var(--mut)] mr-1">
+            <span className="mr-1 inline-flex items-center gap-1.5 text-xs font-medium text-[color:var(--mut)]">
               <Calendar className="h-3.5 w-3.5" />
               <span>{tr("ፈጣን ጊዜ:", "Quick range:")}</span>
             </span>
@@ -633,31 +903,21 @@ export function ReportsExportClient({
           </div>
         )}
 
-        {/* Footer actions & itemized toggle */}
+        {/* Footer actions */}
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[color:var(--line)] pt-3.5">
-          <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-[color:var(--ink-2)]">
-            <input
-              type="checkbox"
-              checked={filters.includeItems}
-              onChange={(e) =>
-                setFilters({ ...filters, includeItems: e.target.checked })
-              }
-              className="h-4 w-4 rounded border-[color:var(--line-2)]"
-            />
-            <span>
-              {tr(
-                "በExcel እና PDF ውስጥ የእቃዎችን ዝርዝር (Replace/Repair Breakdown) አካትት",
-                "Include itemized parts breakdown in Excel & PDF exports",
-              )}
-            </span>
-          </label>
+          <p className="text-xs text-[color:var(--mut)]">
+            {tr(
+              "ጠቃሚ ምክር፡ ከታች ባለው ሰንጠረዥ ውስጥ የሚፈልጉትን ሪፖርቶች ብቻ በመምረጥ (Checkbox) በተናጠል ማውረድ ይችላሉ።",
+              "Tip: Check specific rows in the table below to export only those reports, or leave unchecked to export all matching reports.",
+            )}
+          </p>
 
           <div className="flex items-center gap-2">
             <Button
               variant="ghost"
               size="sm"
               onClick={resetAll}
-              disabled={activeFilterCount === 0 && !loadingPreview}
+              disabled={activeFilterCount === 0 && selectedIds.size === 0 && !loadingPreview}
               icon={<RotateCcw className="h-3.5 w-3.5" />}
             >
               {tr("አጽዳ", "Reset")}
@@ -676,7 +936,7 @@ export function ReportsExportClient({
         </div>
       </section>
 
-      {/* Live Preview: Finalized Reports & Detailed Salvage Items */}
+      {/* Live Preview: Finalized Reports, Salvage Items Detail, and Summary */}
       <div className="overflow-hidden rounded-[var(--r-lg)] border border-[color:var(--line)] bg-[color:var(--card)] shadow-[var(--shadow-xs)]">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[color:var(--line)] px-5 py-3">
           <div className="flex flex-wrap items-center gap-3">
@@ -705,8 +965,21 @@ export function ReportsExportClient({
               >
                 <Recycle className="h-3.5 w-3.5" />
                 <span>
-                  {tr("የቅሪት (Salvage) እቃዎች ዝርዝር", "Salvage Items Detail")} ({data.salvageItems.length})
+                  {tr("የቅሪት (Salvage) ዝርዝር", "Salvage Detail")} ({data.salvageItems.length})
                 </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setPreviewTab("summary")}
+                className={
+                  "inline-flex items-center gap-1.5 rounded-[6px] px-3 py-1.5 font-medium whitespace-nowrap transition-colors " +
+                  (previewTab === "summary"
+                    ? "bg-[color:var(--card)] text-[color:var(--acc)] shadow-[var(--shadow-xs)]"
+                    : "text-[color:var(--mut)] hover:text-[color:var(--ink)]")
+                }
+              >
+                <BarChart3 className="h-3.5 w-3.5" />
+                <span>{tr("ማጠቃለያ", "Summary")}</span>
               </button>
             </div>
             {loadingPreview && (
@@ -714,17 +987,14 @@ export function ReportsExportClient({
             )}
           </div>
 
-          <span className="font-mono text-xs tabular-nums text-[color:var(--mut)]">
-            {previewTab === "reports"
-              ? `${data.rows.length.toLocaleString()} ${tr(
-                  "ሪፖርቶች",
-                  data.rows.length === 1 ? "report" : "reports",
-                )}`
-              : `${data.salvageItems.length.toLocaleString()} ${tr(
-                  "ቅሪት እቃዎች",
-                  data.salvageItems.length === 1 ? "salvage item" : "salvage items",
-                )}`}
-          </span>
+          <div className="flex items-center gap-3 font-mono text-xs tabular-nums text-[color:var(--mut)]">
+            <span>
+              {tr("የተመረጠው ሪፖርት:", "Exporting:")}{" "}
+              <strong className="font-sans font-semibold text-[color:var(--ink)]">
+                {selectedOption.title}
+              </strong>
+            </span>
+          </div>
         </div>
 
         {previewTab === "reports" ? (
@@ -732,6 +1002,16 @@ export function ReportsExportClient({
             <table className="w-full text-sm">
               <thead className="border-b border-[color:var(--line)] bg-[color:var(--bg)] text-left text-[11px] font-semibold uppercase tracking-wider text-[color:var(--mut)]">
                 <tr>
+                  <th className="w-10 px-4 py-3 text-center">
+                    <input
+                      type="checkbox"
+                      aria-label={tr("ሁሉንም ምረጥ", "Select all reports")}
+                      checked={allSelected}
+                      onChange={toggleAllRows}
+                      disabled={data.rows.length === 0}
+                      className="h-4 w-4 cursor-pointer rounded border-[color:var(--line-2)]"
+                    />
+                  </th>
                   <th className="px-4 py-3 whitespace-nowrap">{tr("የሪፖርት ቁጥር", "Report no.")}</th>
                   <th className="px-4 py-3 whitespace-nowrap">{tr("ቀን", "Date")}</th>
                   <th className="px-4 py-3 whitespace-nowrap">{tr("ቅርንጫፍ", "Branch")}</th>
@@ -750,7 +1030,7 @@ export function ReportsExportClient({
                 {data.rows.length === 0 && (
                   <tr>
                     <td
-                      colSpan={isSurveyor ? 9 : 10}
+                      colSpan={isSurveyor ? 10 : 11}
                       className="px-4 py-16 text-center"
                     >
                       <div className="mx-auto flex max-w-sm flex-col items-center space-y-2.5">
@@ -776,102 +1056,117 @@ export function ReportsExportClient({
                   </tr>
                 )}
 
-                {data.rows.map((r) => (
-                  <tr
-                    key={r.id}
-                    className="transition-colors hover:bg-[color:var(--bg)]/60"
-                  >
-                    <td className="px-4 py-3 whitespace-nowrap">
-                      <Link
-                        href={`/${locale}/reports/${r.id}`}
-                        className="font-mono text-xs font-semibold text-[color:var(--acc)] hover:underline"
-                      >
-                        {r.reportNo}
-                      </Link>
-                      {r.claimRef && (
-                        <div className="font-mono text-[11px] text-[color:var(--mut)]">
-                          {r.claimRef}
-                        </div>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 font-mono text-xs tabular-nums text-[color:var(--ink-2)] whitespace-nowrap">
-                      {r.reportDate}
-                    </td>
-                    <td className="px-4 py-3 font-mono text-xs text-[color:var(--ink)] whitespace-nowrap">
-                      {r.branchCode}
-                    </td>
-                    <td className="hidden px-4 py-3 text-xs whitespace-nowrap md:table-cell">
-                      {r.coverage === "comprehensive" ? (
-                        <span className="font-medium text-[color:var(--acc)]">
-                          {tr("ሙሉ", "Comprehensive")}
-                        </span>
-                      ) : r.coverage === "third_party" ? (
-                        <span className="text-[color:var(--ink-2)]">
-                          {tr("ሦስተኛ ወገን", "Third party")}
-                        </span>
-                      ) : (
-                        <span className="text-[color:var(--mut)]">—</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 font-mono text-xs text-[color:var(--ink)] whitespace-nowrap">
-                      {r.plateNo || "—"}
-                    </td>
-                    <td className="hidden px-4 py-3 text-xs text-[color:var(--ink-2)] whitespace-nowrap lg:table-cell">
-                      {[r.vehicleType, r.model, r.manufactureYear]
-                        .filter(Boolean)
-                        .join(" ") || "—"}
-                    </td>
-                    <td className="hidden px-4 py-3 font-mono text-xs text-[color:var(--mut)] whitespace-nowrap xl:table-cell">
-                      {r.chassisNo || "—"}
-                    </td>
-                    <td className="px-4 py-3 text-right font-mono text-xs tabular-nums whitespace-nowrap">
-                      <span className="font-semibold text-[color:var(--rep)]">
-                        {r.replaceCount}
-                      </span>
-                      <span className="mx-1 text-[color:var(--line-2)]">/</span>
-                      <span className="font-semibold text-[color:var(--fix)]">
-                        {r.repairCount}
-                      </span>
-                      <span className="mx-1 text-[color:var(--line-2)]">/</span>
-                      <span
-                        className={
-                          r.salvageCount > 0
-                            ? "font-semibold text-[color:var(--warn)]"
-                            : "text-[color:var(--mut)]"
-                        }
-                      >
-                        {r.salvageCount}
-                      </span>
-                    </td>
-                    {!isSurveyor && (
-                      <td className="hidden px-4 py-3 text-xs text-[color:var(--ink-2)] whitespace-nowrap xl:table-cell">
-                        {r.surveyorName || "—"}
+                {data.rows.map((r) => {
+                  const isChecked = selectedIds.has(r.id);
+                  return (
+                    <tr
+                      key={r.id}
+                      className={
+                        "transition-colors hover:bg-[color:var(--bg)]/60 " +
+                        (isChecked ? "bg-[color:var(--acc-2)]/40" : "")
+                      }
+                    >
+                      <td className="px-4 py-3 text-center">
+                        <input
+                          type="checkbox"
+                          aria-label={`Select ${r.reportNo}`}
+                          checked={isChecked}
+                          onChange={() => toggleRow(r.id)}
+                          className="h-4 w-4 cursor-pointer rounded border-[color:var(--line-2)]"
+                        />
                       </td>
-                    )}
-                    <td className="px-4 py-3 text-right whitespace-nowrap">
-                      <div className="inline-flex items-center justify-end gap-1.5">
-                        <Link
-                          href={`/${locale}/reports/${r.id}/preview`}
-                          title={tr("A4 ቅድመ እይታ", "A4 Preview")}
-                          className="inline-flex h-7 items-center gap-1 rounded-md border border-[color:var(--line)] bg-[color:var(--card)] px-2 text-xs font-medium text-[color:var(--ink-2)] hover:bg-[color:var(--surface-subtle)] hover:text-[color:var(--ink)]"
-                        >
-                          <Printer className="h-3 w-3" />
-                        </Link>
+                      <td className="px-4 py-3 whitespace-nowrap">
                         <Link
                           href={`/${locale}/reports/${r.id}`}
-                          className="inline-flex h-7 items-center gap-1 rounded-md border border-[color:var(--acc-line)] bg-[color:var(--acc-2)] px-2 text-xs font-medium text-[color:var(--acc)] hover:opacity-90"
+                          className="font-mono text-xs font-semibold text-[color:var(--acc)] hover:underline"
                         >
-                          <span>{tr("ክፈት", "Open")}</span>
-                          <ArrowUpRight className="h-3 w-3" />
+                          {r.reportNo}
                         </Link>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                        {r.claimRef && (
+                          <div className="font-mono text-[11px] text-[color:var(--mut)]">
+                            {r.claimRef}
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 font-mono text-xs tabular-nums text-[color:var(--ink-2)] whitespace-nowrap">
+                        {r.reportDate}
+                      </td>
+                      <td className="px-4 py-3 font-mono text-xs text-[color:var(--ink)] whitespace-nowrap">
+                        {r.branchCode}
+                      </td>
+                      <td className="hidden px-4 py-3 text-xs whitespace-nowrap md:table-cell">
+                        {r.coverage === "comprehensive" ? (
+                          <span className="font-medium text-[color:var(--acc)]">
+                            {tr("ሙሉ", "Comprehensive")}
+                          </span>
+                        ) : r.coverage === "third_party" ? (
+                          <span className="text-[color:var(--ink-2)]">
+                            {tr("ሦስተኛ ወገን", "Third party")}
+                          </span>
+                        ) : (
+                          <span className="text-[color:var(--mut)]">—</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 font-mono text-xs text-[color:var(--ink)] whitespace-nowrap">
+                        {r.plateNo || "—"}
+                      </td>
+                      <td className="hidden px-4 py-3 text-xs text-[color:var(--ink-2)] whitespace-nowrap lg:table-cell">
+                        {[r.vehicleType, r.model, r.manufactureYear]
+                          .filter(Boolean)
+                          .join(" ") || "—"}
+                      </td>
+                      <td className="hidden px-4 py-3 font-mono text-xs text-[color:var(--mut)] whitespace-nowrap xl:table-cell">
+                        {r.chassisNo || "—"}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono text-xs tabular-nums whitespace-nowrap">
+                        <span className="font-semibold text-[color:var(--rep)]">
+                          {r.replaceCount}
+                        </span>
+                        <span className="mx-1 text-[color:var(--line-2)]">/</span>
+                        <span className="font-semibold text-[color:var(--fix)]">
+                          {r.repairCount}
+                        </span>
+                        <span className="mx-1 text-[color:var(--line-2)]">/</span>
+                        <span
+                          className={
+                            r.salvageCount > 0
+                              ? "font-semibold text-[color:var(--warn)]"
+                              : "text-[color:var(--mut)]"
+                          }
+                        >
+                          {r.salvageCount}
+                        </span>
+                      </td>
+                      {!isSurveyor && (
+                        <td className="hidden px-4 py-3 text-xs text-[color:var(--ink-2)] whitespace-nowrap xl:table-cell">
+                          {r.surveyorName || "—"}
+                        </td>
+                      )}
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          <Link
+                            href={`/${locale}/reports/${r.id}/preview`}
+                            title={tr("A4 ቅድመ እይታ", "A4 Preview")}
+                            className="inline-flex h-7 items-center gap-1 rounded-md border border-[color:var(--line)] bg-[color:var(--card)] px-2 text-xs font-medium text-[color:var(--ink-2)] hover:bg-[color:var(--surface-subtle)] hover:text-[color:var(--ink)]"
+                          >
+                            <Printer className="h-3 w-3" />
+                          </Link>
+                          <Link
+                            href={`/${locale}/reports/${r.id}`}
+                            className="inline-flex h-7 items-center gap-1 rounded-md border border-[color:var(--acc-line)] bg-[color:var(--acc-2)] px-2 text-xs font-medium text-[color:var(--acc)] hover:opacity-90"
+                          >
+                            <span>{tr("ክፈት", "Open")}</span>
+                            <ArrowUpRight className="h-3 w-3" />
+                          </Link>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
-        ) : (
+        ) : previewTab === "salvage" ? (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="border-b border-[color:var(--line)] bg-[color:var(--bg)] text-left text-[11px] font-semibold uppercase tracking-wider text-[color:var(--mut)]">
@@ -984,6 +1279,99 @@ export function ReportsExportClient({
                 )}
               </tbody>
             </table>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-6 p-5 lg:grid-cols-2">
+            <div className="overflow-hidden rounded-[var(--r)] border border-[color:var(--line)]">
+              <div className="border-b border-[color:var(--line)] bg-[color:var(--bg)] px-4 py-2.5 text-xs font-semibold text-[color:var(--ink)]">
+                {tr("በቅርንጫፍ የተጠቃለሉ", "Breakdown by Branch")} ({data.summary.branchBreakdown.length})
+              </div>
+              <table className="w-full text-xs">
+                <thead className="border-b border-[color:var(--line)] bg-[color:var(--surface-subtle)] text-left text-[11px] uppercase tracking-wider text-[color:var(--mut)]">
+                  <tr>
+                    <th className="px-3 py-2">{tr("ቅርንጫፍ", "Branch")}</th>
+                    <th className="px-3 py-2 text-right">{tr("ሪፖርት", "Reports")}</th>
+                    <th className="px-3 py-2 text-right">{tr("መተኪያ", "Rpl")}</th>
+                    <th className="px-3 py-2 text-right">{tr("ጥገና", "Rpr")}</th>
+                    <th className="px-3 py-2 text-right">{tr("ቅሪት", "Slv")}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[color:var(--line)]">
+                  {data.summary.branchBreakdown.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="px-3 py-8 text-center text-[color:var(--mut)]">
+                        {tr("ምንም መረጃ የለም", "No branch statistics available")}
+                      </td>
+                    </tr>
+                  ) : (
+                    data.summary.branchBreakdown.map((b) => (
+                      <tr key={b.key}>
+                        <td className="px-3 py-2 font-medium text-[color:var(--ink)]">
+                          <span className="font-mono text-[color:var(--acc)]">{b.key}</span>{" "}
+                          <span className="text-[color:var(--mut)]">
+                            {isAm ? b.labelAm || b.labelEn : b.labelEn || b.labelAm}
+                          </span>
+                        </td>
+                        <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums">
+                          {b.reports}
+                        </td>
+                        <td className="px-3 py-2 text-right font-mono tabular-nums text-[color:var(--rep)]">
+                          {b.replaceItems}
+                        </td>
+                        <td className="px-3 py-2 text-right font-mono tabular-nums text-[color:var(--fix)]">
+                          {b.repairItems}
+                        </td>
+                        <td className="px-3 py-2 text-right font-mono tabular-nums text-[color:var(--warn)]">
+                          {b.salvageItems}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="overflow-hidden rounded-[var(--r)] border border-[color:var(--line)]">
+              <div className="border-b border-[color:var(--line)] bg-[color:var(--bg)] px-4 py-2.5 text-xs font-semibold text-[color:var(--ink)]">
+                {tr("በሰርቬየር የተጠቃለሉ", "Breakdown by Surveyor")} ({data.summary.surveyorBreakdown.length})
+              </div>
+              <table className="w-full text-xs">
+                <thead className="border-b border-[color:var(--line)] bg-[color:var(--surface-subtle)] text-left text-[11px] uppercase tracking-wider text-[color:var(--mut)]">
+                  <tr>
+                    <th className="px-3 py-2">{tr("ሰርቬየር", "Surveyor")}</th>
+                    <th className="px-3 py-2 text-right">{tr("ሪፖርት", "Reports")}</th>
+                    <th className="px-3 py-2 text-right">{tr("እቃዎች", "Parts")}</th>
+                    <th className="px-3 py-2 text-right">{tr("ቅሪት", "Salvage")}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[color:var(--line)]">
+                  {data.summary.surveyorBreakdown.length === 0 ? (
+                    <tr>
+                      <td colSpan={4} className="px-3 py-8 text-center text-[color:var(--mut)]">
+                        {tr("ምንም መረጃ የለም", "No surveyor statistics available")}
+                      </td>
+                    </tr>
+                  ) : (
+                    data.summary.surveyorBreakdown.map((s) => (
+                      <tr key={s.key}>
+                        <td className="px-3 py-2 font-medium text-[color:var(--ink)]">
+                          {isAm ? s.labelAm || s.labelEn : s.labelEn || s.labelAm}
+                        </td>
+                        <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums">
+                          {s.reports}
+                        </td>
+                        <td className="px-3 py-2 text-right font-mono tabular-nums text-[color:var(--ink-2)]">
+                          {s.replaceItems + s.repairItems}
+                        </td>
+                        <td className="px-3 py-2 text-right font-mono tabular-nums text-[color:var(--warn)]">
+                          {s.salvageItems}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
         )}
       </div>

@@ -128,7 +128,11 @@ export type DashboardBranchStatsData = {
 
 function normalizeDateKey(v: unknown): string {
   if (!v) return "";
-  if (v instanceof Date) return v.toISOString().slice(0, 10);
+  if (v instanceof Date) {
+    return `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, "0")}-${String(
+      v.getDate(),
+    ).padStart(2, "0")}`;
+  }
   const s = String(v);
   return s.length >= 10 ? s.slice(0, 10) : s;
 }
@@ -177,6 +181,10 @@ export async function getMonthlyBranchReportStats(
       { total: number; draft: number; finalized: number; void: number }
     >();
 
+    let finalizedCount = 0;
+    let draftCount = 0;
+    let voidCount = 0;
+
     for (const r of scopedReports) {
       const entry = counts.get(r.branchId) ?? {
         total: 0,
@@ -185,9 +193,16 @@ export async function getMonthlyBranchReportStats(
         void: 0,
       };
       entry.total += 1;
-      if (r.status === "finalized") entry.finalized += 1;
-      else if (r.status === "draft") entry.draft += 1;
-      else if (r.status === "void") entry.void += 1;
+      if (r.status === "finalized") {
+        entry.finalized += 1;
+        finalizedCount += 1;
+      } else if (r.status === "draft") {
+        entry.draft += 1;
+        draftCount += 1;
+      } else if (r.status === "void") {
+        entry.void += 1;
+        voidCount += 1;
+      }
       counts.set(r.branchId, entry);
     }
 
@@ -218,15 +233,8 @@ export async function getMonthlyBranchReportStats(
           a.branchCode.localeCompare(b.branchCode),
       );
 
-    let finalizedCount = 0;
-    let draftCount = 0;
-    let voidCount = 0;
     let reportingBranches = 0;
-
     for (const s of stats) {
-      finalizedCount += s.finalizedCount;
-      draftCount += s.draftCount;
-      voidCount += s.voidCount;
       if (s.totalReports > 0) reportingBranches += 1;
     }
 
@@ -262,6 +270,13 @@ export async function getMonthlyBranchReportStats(
   };
 }
 
+export type ExportReportType =
+  | "reports_register"
+  | "salvage_detail"
+  | "parts_breakdown"
+  | "executive_summary"
+  | "consolidated";
+
 export type ExportFilters = {
   dateFrom?: string;
   dateTo?: string;
@@ -278,6 +293,8 @@ export type ExportFilters = {
   hasSalvage?: "all" | "yes" | "no";
   sortBy?: "date_desc" | "date_asc" | "report_no_asc" | "report_no_desc";
   includeItems?: boolean;
+  exportType?: ExportReportType;
+  reportIds?: string[];
 };
 
 export type ExportReportItem = {
@@ -437,10 +454,15 @@ export async function listFinalizedReportsForExport(
     typeof filters.yearTo === "number" && !Number.isNaN(filters.yearTo)
       ? filters.yearTo
       : null;
+  const selectedIdSet =
+    filters.reportIds && filters.reportIds.length > 0
+      ? new Set(filters.reportIds)
+      : null;
 
   const filteredReports = rawReports.filter((row) => {
     const r = row.report;
     if (r.status !== "finalized") return false;
+    if (selectedIdSet && !selectedIdSet.has(r.id)) return false;
     if (filters.branchId && r.branchId !== filters.branchId) return false;
     if (filters.surveyorId && r.surveyorId !== filters.surveyorId) return false;
     if (filters.coverage && r.coverage !== filters.coverage) return false;
@@ -509,6 +531,11 @@ export async function listFinalizedReportsForExport(
     }
   }
 
+  const shouldEmbedItems =
+    Boolean(filters.includeItems) ||
+    filters.exportType === "parts_breakdown" ||
+    filters.exportType === "consolidated";
+
   type InternalRow = ExportReportRow & { _allItems: ExportReportItem[] };
 
   let internalRows: InternalRow[] = filteredReports.map((entry) => {
@@ -553,7 +580,7 @@ export async function listFinalizedReportsForExport(
       repairCount,
       salvageCount,
       totalItemsCount: rawItems.length,
-      items: filters.includeItems ? rawItems : [],
+      items: shouldEmbedItems ? rawItems : [],
       _allItems: rawItems,
     };
   });

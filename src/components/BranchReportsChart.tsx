@@ -32,13 +32,8 @@ export type BranchReportsChartProps = {
 };
 
 export function BranchReportsChart({ data, locale }: BranchReportsChartProps) {
-  const defaultScope: "month" | "all" =
-    data.currentMonth.totalReports === 0 && data.allTime.totalReports > 0
-      ? "all"
-      : "month";
-
   const [isExpanded, setIsExpanded] = useState(true);
-  const [periodScope, setPeriodScope] = useState<"month" | "all">(defaultScope);
+  const [periodScope, setPeriodScope] = useState<"month" | "all">("all");
   const [filterMode, setFilterMode] = useState<"top" | "all">("top");
   const [activeBar, setActiveBar] = useState<string | null>(null);
   const { resolvedTheme } = useTheme();
@@ -94,8 +89,8 @@ export function BranchReportsChart({ data, locale }: BranchReportsChartProps) {
 
   const scopeTitle =
     periodScope === "all"
-      ? tr("ጠቅላላ የቅርንጫፍ ሪፖርቶች", "Reports by Branch")
-      : tr("የቅርንጫፍ ሪፖርቶች ስታትስቲክስ", "Monthly Reports by Branch");
+      ? tr("የቅርንጫፍ ሪፖርቶች ስታትስቲክስ", "Reports by Branch")
+      : tr("የወሩ የቅርንጫፍ ሪፖርቶች", "Monthly Reports by Branch");
 
   const scopeContextLabel =
     periodScope === "all"
@@ -133,8 +128,8 @@ export function BranchReportsChart({ data, locale }: BranchReportsChartProps) {
             <p className="mt-0.5 text-xs text-[color:var(--mut)] tabular-nums">
               {periodScope === "all"
                 ? tr(
-                    `በሲስተሙ ውስጥ ያሉ ${data.allTime.totalReports.toLocaleString()} ሪፖርቶች በቅርንጫፍ ስርጭት።`,
-                    `All-time distribution across ${activePeriod.totalBranches} system branches (${data.allTime.totalReports.toLocaleString()} total reports).`,
+                    `በሲስተሙ ውስጥ ያሉ ${data.allTime.totalReports.toLocaleString()} ሪፖርቶች በ${activePeriod.totalBranches} ቅርንጫፎች ስርጭት (በዚህ ወር፡ ${data.currentMonth.totalReports.toLocaleString()})።`,
+                    `All-time system totals across ${activePeriod.totalBranches} branches: ${data.allTime.totalReports.toLocaleString()} reports (${data.currentMonth.totalReports.toLocaleString()} in ${localizedMonth}).`,
                   )
                 : hasHistoricalBeyondMonth
                   ? tr(
@@ -160,18 +155,6 @@ export function BranchReportsChart({ data, locale }: BranchReportsChartProps) {
               >
                 <button
                   type="button"
-                  onClick={() => setPeriodScope("month")}
-                  className={
-                    "h-7 rounded-[6px] px-2.5 font-medium whitespace-nowrap transition-colors " +
-                    (periodScope === "month"
-                      ? "bg-[color:var(--card)] text-[color:var(--ink)] shadow-[var(--shadow-xs)]"
-                      : "text-[color:var(--mut)] hover:text-[color:var(--ink)]")
-                  }
-                >
-                  {tr("የዚህ ወር", "This Month")}
-                </button>
-                <button
-                  type="button"
                   onClick={() => setPeriodScope("all")}
                   className={
                     "h-7 rounded-[6px] px-2.5 font-medium whitespace-nowrap transition-colors " +
@@ -181,6 +164,18 @@ export function BranchReportsChart({ data, locale }: BranchReportsChartProps) {
                   }
                 >
                   {tr("ሁሉም ጊዜ", "All Time")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPeriodScope("month")}
+                  className={
+                    "h-7 rounded-[6px] px-2.5 font-medium whitespace-nowrap transition-colors " +
+                    (periodScope === "month"
+                      ? "bg-[color:var(--card)] text-[color:var(--ink)] shadow-[var(--shadow-xs)]"
+                      : "text-[color:var(--mut)] hover:text-[color:var(--ink)]")
+                  }
+                >
+                  {tr("የዚህ ወር", "This Month")}
                 </button>
               </div>
 

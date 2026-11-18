@@ -6,6 +6,7 @@ import { listUsers } from "@/server/queries/users";
 import {
   listFinalizedReportsForExport,
   type ExportFilters,
+  type ExportReportType,
 } from "@/server/queries/reports";
 import { buildFinalizedReportsWorkbook } from "@/lib/export/reportsExcel";
 import { FinalizedReportsExportPdf } from "@/pdf/FinalizedReportsExportPdf";
@@ -15,6 +16,22 @@ function parseIntOpt(val: string | null): number | undefined {
   const n = Number(val);
   return Number.isFinite(n) && n > 0 ? n : undefined;
 }
+
+const VALID_EXPORT_TYPES = new Set<ExportReportType>([
+  "reports_register",
+  "salvage_detail",
+  "parts_breakdown",
+  "executive_summary",
+  "consolidated",
+]);
+
+const FILENAME_SLUGS: Record<ExportReportType, string> = {
+  reports_register: "awash-reports-register",
+  salvage_detail: "awash-salvage-report",
+  parts_breakdown: "awash-parts-breakdown",
+  executive_summary: "awash-executive-summary",
+  consolidated: "awash-consolidated-reports",
+};
 
 export async function GET(req: NextRequest) {
   const session = await auth();
@@ -32,9 +49,25 @@ export async function GET(req: NextRequest) {
   const coverageRaw = sp.get("coverage");
   const hasSalvageRaw = sp.get("hasSalvage");
   const sortByRaw = sp.get("sortBy");
+  const exportTypeRaw = sp.get("exportType") as ExportReportType | null;
+  const exportType: ExportReportType =
+    exportTypeRaw && VALID_EXPORT_TYPES.has(exportTypeRaw)
+      ? exportTypeRaw
+      : "reports_register";
+
+  const rawIds = sp.get("reportIds");
+  const reportIds = rawIds
+    ? rawIds
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean)
+    : undefined;
 
   const includeItems =
-    sp.get("includeItems") === "1" || sp.get("includeItems") === "true";
+    exportType === "parts_breakdown" ||
+    exportType === "consolidated" ||
+    sp.get("includeItems") === "1" ||
+    sp.get("includeItems") === "true";
 
   const filters: ExportFilters = {
     dateFrom: sp.get("dateFrom") || undefined,
@@ -65,6 +98,8 @@ export async function GET(req: NextRequest) {
         ? sortByRaw
         : "date_desc",
     includeItems: format === "preview" ? false : includeItems,
+    exportType,
+    reportIds: reportIds && reportIds.length > 0 ? reportIds : undefined,
   };
 
   const data = await listFinalizedReportsForExport(filters);
@@ -81,6 +116,12 @@ export async function GET(req: NextRequest) {
   ]);
 
   const filterLabels: Array<{ label: string; value: string }> = [];
+  if (filters.reportIds && filters.reportIds.length > 0) {
+    filterLabels.push({
+      label: tr("የተመረጡ ሪፖርቶች", "Selected Reports"),
+      value: `${filters.reportIds.length} ${tr("ሪፖርቶች", "selected")}`,
+    });
+  }
   if (filters.dateFrom || filters.dateTo) {
     filterLabels.push({
       label: tr("ቀን", "Date Range"),
@@ -161,6 +202,7 @@ export async function GET(req: NextRequest) {
     hour12: true,
   });
   const exportedBy = session.user.name || session.user.email || "User";
+  const fileBase = FILENAME_SLUGS[exportType] ?? "awash-finalized-reports";
 
   if (format === "xlsx" || format === "excel") {
     const bytes = buildFinalizedReportsWorkbook(data, filters, {
@@ -176,7 +218,7 @@ export async function GET(req: NextRequest) {
       headers: {
         "Content-Type":
           "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "Content-Disposition": `attachment; filename="awash-finalized-reports-${today}.xlsx"`,
+        "Content-Disposition": `attachment; filename="${fileBase}-${today}.xlsx"`,
         "Cache-Control": "no-store",
       },
     });
@@ -199,7 +241,7 @@ export async function GET(req: NextRequest) {
     return new Response(body, {
       headers: {
         "Content-Type": "application/pdf",
-        "Content-Disposition": `attachment; filename="awash-finalized-reports-${today}.pdf"`,
+        "Content-Disposition": `attachment; filename="${fileBase}-${today}.pdf"`,
         "Cache-Control": "no-store",
       },
     });

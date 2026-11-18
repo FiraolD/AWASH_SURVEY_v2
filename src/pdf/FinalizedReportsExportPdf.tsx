@@ -423,6 +423,16 @@ export function FinalizedReportsExportPdf({
 }) {
   const isAm = locale === "am";
   const tr = (am: string, en: string) => (isAm ? am : en);
+  const exportType = filters.exportType ?? "reports_register";
+
+  const showSummaryTables =
+    exportType === "executive_summary" || exportType === "consolidated";
+  const showReportsTable =
+    exportType === "reports_register" || exportType === "consolidated";
+  const showSalvageTable =
+    exportType === "salvage_detail" || exportType === "consolidated";
+  const showPartsBreakdown =
+    exportType === "parts_breakdown" || exportType === "consolidated";
 
   const salvageRate =
     data.summary.totalReplaceItems > 0
@@ -431,12 +441,69 @@ export function FinalizedReportsExportPdf({
         )
       : 0;
 
+  const totalSalvageQty = data.salvageItems.reduce(
+    (sum, s) => sum + (s.quantity || 1),
+    0,
+  );
+
+  const reportTitles: Record<typeof exportType, { title: string; sub: string }> = {
+    reports_register: {
+      title: tr(
+        "የተጠናቀቁ የተሽከርካሪ ጉዳት ዳሰሳ ሪፖርቶች ዝርዝር",
+        "Finalized Motor Damage Survey Reports Register",
+      ),
+      sub: tr(
+        "የካሳ እና የቴክኒክ ምርመራ የስራ ክፍል — የተጠናቀቁ ሪፖርቶች",
+        "Motor Claims & Technical Assessment · Finalized Reports List",
+      ),
+    },
+    salvage_detail: {
+      title: tr(
+        "ለኩባንያ የሚመለሱ የቅሪት (Salvage) እቃዎች ዝርዝር ሪፖርት",
+        "Detailed Salvage & Company-Recovery Items Report",
+      ),
+      sub: tr(
+        "የቅሪት እቃዎች መቆጣጠሪያ — የእቃ ስም፣ ሪፖርት ቁጥር እና ሰርቬየር ዝርዝር",
+        "Salvage Recovery Register · Part Names, Report Numbers & Surveyors",
+      ),
+    },
+    parts_breakdown: {
+      title: tr(
+        "የተለወጡ እና የተጠገኑ እቃዎች ዝርዝር ሪፖርት",
+        "Itemized Replace & Repair Parts Breakdown Report",
+      ),
+      sub: tr(
+        "በእያንዳንዱ የተጠናቀቀ ሪፖርት ውስጥ የተመዘገቡ እቃዎች ዝርዝር",
+        "Complete Line-Item Spare Parts & Repair Breakdown",
+      ),
+    },
+    executive_summary: {
+      title: tr(
+        "የቅርንጫፍ እና የሰርቬየር አፈጻጸም ማጠቃለያ ሪፖርት",
+        "Executive Branch & Surveyor Analytics Summary",
+      ),
+      sub: tr(
+        "በቅርንጫፍ እና በሰርቬየር የተጠናቀቁ ሪፖርቶች ትንተና",
+        "Management Overview · Branch & Surveyor Breakdown",
+      ),
+    },
+    consolidated: {
+      title: tr(
+        "የተጠናቀቁ የተሽከርካሪ ጉዳት ዳሰሳ እና ቅሪት (Salvage) ሪፖርት",
+        "Consolidated Motor Damage Survey & Salvage Recovery Report",
+      ),
+      sub: tr(
+        "የካሳ እና የቴክኒክ ምርመራ የስራ ክፍል — ሙሉ የተቀናጀ ሪፖርት",
+        "Motor Claims & Technical Assessment · Full Consolidated Export",
+      ),
+    },
+  };
+
+  const activeTitle = reportTitles[exportType];
+
   return (
     <Document
-      title={tr(
-        "አዋሽ ኢንሹራንስ · የተጠናቀቁ ሪፖርቶች እና ቅሪት ዝርዝር",
-        "Awash Insurance S.C. · Finalized Survey & Salvage Report",
-      )}
+      title={`Awash Insurance S.C. · ${activeTitle.title}`}
       author="Awash Insurance S.C."
     >
       <Page size="A4" orientation="landscape" style={styles.page}>
@@ -450,18 +517,8 @@ export function FinalizedReportsExportPdf({
             <Text style={styles.companyName}>
               {tr("አዋሽ ኢንሹራንስ አ.ማ. · Awash Insurance S.C.", "Awash Insurance S.C.")}
             </Text>
-            <Text style={styles.reportTitle}>
-              {tr(
-                "የተጠናቀቁ የተሽከርካሪ ጉዳት ዳሰሳ እና ቅሪት (Salvage) ሪፖርት",
-                "Finalized Motor Damage Survey & Salvage Recovery Report",
-              )}
-            </Text>
-            <Text style={styles.reportSub}>
-              {tr(
-                "የካሳ እና የቴክኒክ ምርመራ የስራ ክፍል — የተጠናቀቁ ሪፖርቶች ማጠቃለያ",
-                "Motor Claims & Technical Assessment · Consolidated Export",
-              )}
-            </Text>
+            <Text style={styles.reportTitle}>{activeTitle.title}</Text>
+            <Text style={styles.reportSub}>{activeTitle.sub}</Text>
           </View>
 
           <View style={styles.headerRight}>
@@ -505,62 +562,113 @@ export function FinalizedReportsExportPdf({
         </View>
 
         {/* Executive KPI Summary Strip */}
-        <View style={styles.kpiRow}>
-          <View style={styles.kpiCell}>
-            <Text style={styles.kpiLabel}>
-              {tr("የተጠናቀቁ ሪፖርቶች", "Finalized Reports")}
-            </Text>
-            <Text style={[styles.kpiVal, styles.kpiValSuccess]}>
-              {data.summary.totalReports}
-            </Text>
-            <Text style={styles.kpiSub}>
-              {tr("ሙሉ", "Comp")}: {data.summary.comprehensiveCount}  ·{" "}
-              {tr("3ኛ ወገን", "3rd Party")}: {data.summary.thirdPartyCount}  ·{" "}
-              {data.summary.uniqueBranches} {tr("ቅርንጫፎች", "branches")}
-            </Text>
-          </View>
+        {exportType === "salvage_detail" ? (
+          <View style={styles.kpiRow}>
+            <View style={styles.kpiCell}>
+              <Text style={styles.kpiLabel}>
+                {tr("ጠቅላላ የቅሪት እቃዎች", "Total Salvage Items")}
+              </Text>
+              <Text style={[styles.kpiVal, styles.kpiValWarn]}>
+                {data.salvageItems.length}
+              </Text>
+              <Text style={styles.kpiSub}>
+                {tr("ጠቅላላ ብዛት", "Combined qty")}: {totalSalvageQty}
+              </Text>
+            </View>
 
-          <View style={styles.kpiCell}>
-            <Text style={styles.kpiLabel}>
-              {tr("የሚለወጡ እቃዎች", "Replace Parts")}
-            </Text>
-            <Text style={[styles.kpiVal, styles.kpiValRep]}>
-              {data.summary.totalReplaceItems}
-            </Text>
-            <Text style={styles.kpiSub}>
-              {tr("አዲስ", "New")}: {data.summary.newPartsCount} ·{" "}
-              {tr("ያገለገለ", "Used")}: {data.summary.usedPartsCount} |{" "}
-              {tr("ኦሪጅናል", "OEM")}: {data.summary.genuinePartsCount} ·{" "}
-              {tr("ሎካል", "Local")}: {data.summary.localPartsCount}
-            </Text>
-          </View>
+            <View style={styles.kpiCell}>
+              <Text style={styles.kpiLabel}>
+                {tr("ቅሪት ያላቸው ሪፖርቶች", "Reports With Salvage")}
+              </Text>
+              <Text style={[styles.kpiVal, styles.kpiValSuccess]}>
+                {data.summary.reportsWithSalvage} / {data.summary.totalReports}
+              </Text>
+              <Text style={styles.kpiSub}>
+                {tr("የተጠናቀቁ ሪፖርቶች", "of matched finalized reports")}
+              </Text>
+            </View>
 
-          <View style={styles.kpiCell}>
-            <Text style={styles.kpiLabel}>
-              {tr("የሚጠገኑ እቃዎች", "Repair Parts")}
-            </Text>
-            <Text style={styles.kpiVal}>{data.summary.totalRepairItems}</Text>
-            <Text style={styles.kpiSub}>
-              {tr("ሰርቬየሮች", "Active surveyors")}: {data.summary.uniqueSurveyors}
-            </Text>
-          </View>
+            <View style={styles.kpiCell}>
+              <Text style={styles.kpiLabel}>
+                {tr("የቅሪት ምጣኔ", "Recovery Rate")}
+              </Text>
+              <Text style={styles.kpiVal}>{salvageRate}%</Text>
+              <Text style={styles.kpiSub}>
+                {data.summary.totalSalvageItems} / {data.summary.totalReplaceItems}{" "}
+                {tr("ከመተኪያ እቃዎች", "replace parts")}
+              </Text>
+            </View>
 
-          <View style={[styles.kpiCell, styles.kpiCellLast]}>
-            <Text style={styles.kpiLabel}>
-              {tr("ሪከቨሪ (ቅሪት እቃዎች)", "Salvage Recovery Items")}
-            </Text>
-            <Text style={[styles.kpiVal, styles.kpiValWarn]}>
-              {data.summary.totalSalvageItems}
-            </Text>
-            <Text style={styles.kpiSub}>
-              {data.summary.reportsWithSalvage} {tr("ሪፖርቶች", "reports")} ({salvageRate}%{" "}
-              {tr("ከመተኪያ", "of replace")})
-            </Text>
+            <View style={[styles.kpiCell, styles.kpiCellLast]}>
+              <Text style={styles.kpiLabel}>
+                {tr("ቅርንጫፎች እና ሰርቬየሮች", "Branches & Surveyors")}
+              </Text>
+              <Text style={styles.kpiVal}>
+                {data.summary.uniqueBranches} / {data.summary.uniqueSurveyors}
+              </Text>
+              <Text style={styles.kpiSub}>
+                {tr("ንቁ ተሳታፊዎች", "Branches / Active surveyors")}
+              </Text>
+            </View>
           </View>
-        </View>
+        ) : (
+          <View style={styles.kpiRow}>
+            <View style={styles.kpiCell}>
+              <Text style={styles.kpiLabel}>
+                {tr("የተጠናቀቁ ሪፖርቶች", "Finalized Reports")}
+              </Text>
+              <Text style={[styles.kpiVal, styles.kpiValSuccess]}>
+                {data.summary.totalReports}
+              </Text>
+              <Text style={styles.kpiSub}>
+                {tr("ሙሉ", "Comp")}: {data.summary.comprehensiveCount}  ·{" "}
+                {tr("3ኛ ወገን", "3rd Party")}: {data.summary.thirdPartyCount}  ·{" "}
+                {data.summary.uniqueBranches} {tr("ቅርንጫፎች", "branches")}
+              </Text>
+            </View>
 
-        {/* Compact Branch Totals Summary (when at least 1 branch) */}
-        {data.summary.branchBreakdown.length > 0 && (
+            <View style={styles.kpiCell}>
+              <Text style={styles.kpiLabel}>
+                {tr("የሚለወጡ እቃዎች", "Replace Parts")}
+              </Text>
+              <Text style={[styles.kpiVal, styles.kpiValRep]}>
+                {data.summary.totalReplaceItems}
+              </Text>
+              <Text style={styles.kpiSub}>
+                {tr("አዲስ", "New")}: {data.summary.newPartsCount} ·{" "}
+                {tr("ያገለገለ", "Used")}: {data.summary.usedPartsCount} |{" "}
+                {tr("ኦሪጅናል", "OEM")}: {data.summary.genuinePartsCount} ·{" "}
+                {tr("ሎካል", "Local")}: {data.summary.localPartsCount}
+              </Text>
+            </View>
+
+            <View style={styles.kpiCell}>
+              <Text style={styles.kpiLabel}>
+                {tr("የሚጠገኑ እቃዎች", "Repair Parts")}
+              </Text>
+              <Text style={styles.kpiVal}>{data.summary.totalRepairItems}</Text>
+              <Text style={styles.kpiSub}>
+                {tr("ሰርቬየሮች", "Active surveyors")}: {data.summary.uniqueSurveyors}
+              </Text>
+            </View>
+
+            <View style={[styles.kpiCell, styles.kpiCellLast]}>
+              <Text style={styles.kpiLabel}>
+                {tr("ሪከቨሪ (ቅሪት እቃዎች)", "Salvage Recovery Items")}
+              </Text>
+              <Text style={[styles.kpiVal, styles.kpiValWarn]}>
+                {data.summary.totalSalvageItems}
+              </Text>
+              <Text style={styles.kpiSub}>
+                {data.summary.reportsWithSalvage} {tr("ሪፖርቶች", "reports")} ({salvageRate}%{" "}
+                {tr("ከመተኪያ", "of replace")})
+              </Text>
+            </View>
+          </View>
+        )}
+
+        {/* Executive Summary Tables (Branch & Surveyor Breakdown) */}
+        {showSummaryTables && data.summary.branchBreakdown.length > 0 && (
           <View wrap={false}>
             <View style={styles.sectionBar}>
               <Text style={styles.sectionHeading}>
@@ -629,263 +737,367 @@ export function FinalizedReportsExportPdf({
           </View>
         )}
 
-        {/* Section 1: Finalized Reports Summary Table */}
-        <View style={styles.sectionBar}>
-          <Text style={styles.sectionHeading}>
-            {tr("1. የተጠናቀቁ ሪፖርቶች ዝርዝር", "1. Finalized Survey Reports")}
-          </Text>
-          <Text style={styles.sectionNote}>
-            {data.rows.length} {tr("ሪፖርቶች", "reports matched")}
-          </Text>
-        </View>
-
-        <View style={styles.table}>
-          <View style={styles.thead} fixed>
-            <Text style={[styles.thLight, styles.colIdx]}>#</Text>
-            <Text style={[styles.thLight, styles.colNo]}>
-              {tr("የሪፖርት ቁጥር / ክሌም", "Report No. / Claim")}
-            </Text>
-            <Text style={[styles.thLight, styles.colDate]}>
-              {tr("ቀን", "Date")}
-            </Text>
-            <Text style={[styles.thLight, styles.colBranch]}>
-              {tr("ቅርንጫፍ", "Branch")}
-            </Text>
-            <Text style={[styles.thLight, styles.colCov]}>
-              {tr("ሽፋን", "Coverage")}
-            </Text>
-            <Text style={[styles.thLight, styles.colVeh]}>
-              {tr("ሰሌዳ · ተሽከርካሪ · ሞዴል", "Plate & Vehicle")}
-            </Text>
-            <Text style={[styles.thLight, styles.colChassis]}>
-              {tr("ሻሲ / ሞተር ቁጥር", "Chassis / Engine")}
-            </Text>
-            <Text style={[styles.thLight, styles.colSurv]}>
-              {tr("ሰርቬየር", "Surveyor")}
-            </Text>
-            <Text style={[styles.thLight, styles.colCounts]}>Rpl / Rpr / Slv</Text>
-          </View>
-
-          {data.rows.length === 0 ? (
-            <Text style={styles.emptyBox}>
-              {tr(
-                "በተመረጡት ማጣሪያዎች ምንም የተጠናቀቁ ሪፖርቶች አልተገኙም።",
-                "No finalized reports match the selected filters.",
-              )}
-            </Text>
-          ) : (
-            <>
-              {data.rows.map((r, idx) => (
+        {exportType === "executive_summary" && data.summary.surveyorBreakdown.length > 0 && (
+          <View wrap={false}>
+            <View style={styles.sectionBar}>
+              <Text style={styles.sectionHeading}>
+                {tr("የሰርቬየሮች አፈጻጸም ማጠቃለያ", "Surveyor Activity Summary")}
+              </Text>
+              <Text style={styles.sectionNote}>
+                {tr("በሰርቬየር የተጠናቀቁ ሪፖርቶች እና እቃዎች ድምር", "Aggregated totals per surveyor")}
+              </Text>
+            </View>
+            <View style={styles.table}>
+              <View style={styles.theadSub}>
+                <Text style={[styles.thDark, { width: "40%" }]}>
+                  {tr("ሰርቬየር", "Surveyor")}
+                </Text>
+                <Text style={[styles.thDark, { width: "15%", textAlign: "right" }]}>
+                  {tr("ሪፖርቶች", "Reports")}
+                </Text>
+                <Text style={[styles.thDark, { width: "15%", textAlign: "right" }]}>
+                  {tr("መተኪያ", "Replace")}
+                </Text>
+                <Text style={[styles.thDark, { width: "15%", textAlign: "right" }]}>
+                  {tr("ጥገና", "Repair")}
+                </Text>
+                <Text style={[styles.thDark, { width: "15%", textAlign: "right" }]}>
+                  {tr("ቅሪት (Salvage)", "Salvage")}
+                </Text>
+              </View>
+              {data.summary.surveyorBreakdown.map((s, idx) => (
                 <View
-                  key={r.id}
-                  wrap={false}
+                  key={s.key}
                   style={[styles.tr, idx % 2 === 1 ? styles.trAlt : {}]}
                 >
-                  <Text style={[styles.td, styles.colIdx, styles.tdMut]}>
-                    {idx + 1}
+                  <Text style={[styles.td, styles.tdBold, { width: "40%" }]}>
+                    {s.labelEn}
                   </Text>
-                  <View style={[styles.td, styles.colNo]}>
-                    <Text style={styles.tdBold}>{r.reportNo}</Text>
-                    {r.claimRef && (
-                      <Text style={styles.tdSub}>Claim: {r.claimRef}</Text>
-                    )}
-                  </View>
-                  <View style={[styles.td, styles.colDate]}>
-                    <Text style={styles.tdMut}>{r.reportDate}</Text>
-                  </View>
-                  <View style={[styles.td, styles.colBranch]}>
-                    <Text style={styles.tdBold}>{r.branchCode}</Text>
-                    <Text style={styles.tdSub}>
-                      {isAm ? r.branchNameAm : r.branchNameEn}
-                    </Text>
-                  </View>
-                  <Text style={[styles.td, styles.colCov]}>
-                    {r.coverage === "comprehensive"
-                      ? tr("ሙሉ", "Comprehensive")
-                      : r.coverage === "third_party"
-                        ? tr("ሦስተኛ ወገን", "Third party")
-                        : "—"}
+                  <Text style={[styles.td, { width: "15%", textAlign: "right" }]}>
+                    {s.reports}
                   </Text>
-                  <View style={[styles.td, styles.colVeh]}>
-                    <Text style={styles.tdBold}>{r.plateNo || "—"}</Text>
-                    <Text style={styles.tdSub}>
-                      {[r.vehicleType, r.model, r.manufactureYear]
-                        .filter(Boolean)
-                        .join(" · ") || "—"}
-                    </Text>
-                  </View>
-                  <View style={[styles.td, styles.colChassis]}>
-                    <Text>{r.chassisNo || "—"}</Text>
-                    {r.engineNo && (
-                      <Text style={styles.tdSub}>Eng: {r.engineNo}</Text>
-                    )}
-                  </View>
-                  <View style={[styles.td, styles.colSurv]}>
-                    <Text style={styles.tdBold}>{r.surveyorName || "—"}</Text>
-                    {r.surveyorPhone && (
-                      <Text style={styles.tdSub}>{r.surveyorPhone}</Text>
-                    )}
-                  </View>
-                  <Text style={[styles.td, styles.colCounts, styles.tdBold]}>
-                    {r.replaceCount} / {r.repairCount} / {r.salvageCount}
+                  <Text
+                    style={[
+                      styles.td,
+                      { width: "15%", textAlign: "right", color: "#dc2626" },
+                    ]}
+                  >
+                    {s.replaceItems}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.td,
+                      { width: "15%", textAlign: "right", color: "#005baa" },
+                    ]}
+                  >
+                    {s.repairItems}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.td,
+                      { width: "15%", textAlign: "right", color: "#b45309", fontWeight: 700 },
+                    ]}
+                  >
+                    {s.salvageItems}
                   </Text>
                 </View>
               ))}
-
-              {/* Totals Row */}
-              <View style={styles.tfoot} wrap={false}>
-                <Text style={[styles.td, styles.colIdx]} />
-                <Text style={[styles.td, styles.colNo, styles.tdBold]}>
-                  {tr("ጠቅላላ", "TOTAL")} ({data.rows.length})
-                </Text>
-                <Text style={[styles.td, styles.colDate]} />
-                <Text style={[styles.td, styles.colBranch]} />
-                <Text style={[styles.td, styles.colCov]} />
-                <Text style={[styles.td, styles.colVeh]} />
-                <Text style={[styles.td, styles.colChassis]} />
-                <Text style={[styles.td, styles.colSurv]} />
-                <Text style={[styles.td, styles.colCounts, styles.tdBold]}>
-                  {data.summary.totalReplaceItems} / {data.summary.totalRepairItems} /{" "}
-                  {data.summary.totalSalvageItems}
-                </Text>
-              </View>
-            </>
-          )}
-        </View>
-
-        {/* Section 2: Dedicated Detailed Salvage / Recovery Items Register */}
-        <View style={styles.sectionBar}>
-          <Text style={styles.sectionHeading}>
-            {tr(
-              "2. ለኩባንያ የሚመለሱ የቅሪት (Salvage) እቃዎች ዝርዝር ሪፖርት",
-              "2. Detailed Salvage & Company-Recovery Items Report",
-            )}
-          </Text>
-          <Text style={styles.sectionNote}>
-            {data.salvageItems.length}{" "}
-            {tr("የቅሪት እቃዎች", "salvage items requiring recovery")}
-          </Text>
-        </View>
-
-        <View style={styles.table}>
-          <View style={styles.theadSalvage} fixed>
-            <Text style={[styles.thLight, styles.sIdx]}>#</Text>
-            <Text style={[styles.thLight, styles.sPart]}>
-              {tr("የእቃ ስም (አማርኛ / እንግሊዝኛ)", "Part Name (EN / AM)")}
-            </Text>
-            <Text style={[styles.thLight, styles.sSpec]}>
-              {tr("ተ.ቁ · ሁኔታ · ምንጭ · ብዛት", "Pos # · Spec · Qty")}
-            </Text>
-            <Text style={[styles.thLight, styles.sReport]}>
-              {tr("የሪፖርት ቁጥር · ቀን · ክሌም", "Report No. · Date · Claim")}
-            </Text>
-            <Text style={[styles.thLight, styles.sVeh]}>
-              {tr("ተሽከርካሪ (ሰሌዳ · ሞዴል · ሻሲ)", "Vehicle & Chassis")}
-            </Text>
-            <Text style={[styles.thLight, styles.sSurveyor]}>
-              {tr("ሰርቬየር እና ቅርንጫፍ", "Surveyor & Branch")}
-            </Text>
-            <Text style={[styles.thLight, styles.sRemark]}>
-              {tr("የእቃ መግለጫ", "Part Remark")}
-            </Text>
+            </View>
           </View>
+        )}
 
-          {data.salvageItems.length === 0 ? (
-            <Text style={styles.emptyBox}>
-              {tr(
-                "በተመረጡት የተጠናቀቁ ሪፖርቶች ውስጥ ለኩባንያ የሚመለስ ቅሪት እቃ አልተመዘገበም።",
-                "No salvage / company-recovery items recorded in the matched finalized reports.",
-              )}
-            </Text>
-          ) : (
-            data.salvageItems.map((s, idx) => {
-              const condText =
-                s.condition === "new"
-                  ? tr("አዲስ", "New")
-                  : s.condition === "used"
-                    ? tr("ያገለገለ", "Used")
-                    : "—";
-              const origText =
-                s.origin === "genuine"
-                  ? tr("ኦሪጅናል", "Genuine")
-                  : s.origin === "local"
-                    ? tr("ሎካል", "Local")
-                    : "";
-              const vehDesc = [s.vehicleType, s.model, s.manufactureYear]
-                .filter(Boolean)
-                .join(" · ");
-
-              return (
-                <View
-                  key={s.id}
-                  wrap={false}
-                  style={[styles.tr, idx % 2 === 1 ? styles.trSalvageAlt : {}]}
-                >
-                  <Text style={[styles.td, styles.sIdx, styles.tdMut]}>
-                    {idx + 1}
-                  </Text>
-                  <View style={[styles.td, styles.sPart]}>
-                    <Text style={styles.tdBold}>
-                      {isAm
-                        ? s.partNameAm || s.partNameEn || "—"
-                        : s.partNameEn || s.partNameAm || "—"}
-                    </Text>
-                    {s.partNameEn && s.partNameAm && (
-                      <Text style={styles.tdSub}>
-                        {isAm ? s.partNameEn : s.partNameAm}
-                      </Text>
-                    )}
-                  </View>
-                  <View style={[styles.td, styles.sSpec]}>
-                    <Text style={styles.tdBold}>
-                      #{s.position} · {condText}
-                      {origText ? ` / ${origText}` : ""}
-                    </Text>
-                    <Text style={styles.tdSub}>
-                      {tr("ብዛት", "Qty")}: {s.quantity}
-                    </Text>
-                  </View>
-                  <View style={[styles.td, styles.sReport]}>
-                    <Text style={styles.tdBold}>{s.reportNo}</Text>
-                    <Text style={styles.tdSub}>
-                      {s.reportDate}
-                      {s.claimRef ? ` · ${s.claimRef}` : ""}
-                    </Text>
-                  </View>
-                  <View style={[styles.td, styles.sVeh]}>
-                    <Text style={styles.tdBold}>
-                      {s.plateNo || "—"}
-                      {vehDesc ? ` · ${vehDesc}` : ""}
-                    </Text>
-                    <Text style={styles.tdSub}>
-                      {tr("ሻሲ", "Chassis")}: {s.chassisNo || "—"}
-                    </Text>
-                  </View>
-                  <View style={[styles.td, styles.sSurveyor]}>
-                    <Text style={styles.tdBold}>{s.surveyorName || "—"}</Text>
-                    <Text style={styles.tdSub}>
-                      {s.branchCode}
-                      {s.surveyorPhone ? ` · ${s.surveyorPhone}` : ""}
-                    </Text>
-                  </View>
-                  <Text style={[styles.td, styles.sRemark, styles.tdMut]}>
-                    {s.remark || "—"}
-                  </Text>
-                </View>
-              );
-            })
-          )}
-        </View>
-
-        {/* Section 3: Full Itemized Parts Breakdown by Report */}
-        {filters.includeItems && data.rows.length > 0 && (
+        {/* Finalized Reports Summary Table */}
+        {showReportsTable && (
           <View>
             <View style={styles.sectionBar}>
               <Text style={styles.sectionHeading}>
-                {tr(
-                  "3. የእያንዳንዱ ሪፖርት ሙሉ የእቃዎች ዝርዝር (Replace & Repair)",
-                  "3. Complete Itemized Parts Breakdown by Report",
-                )}
+                {exportType === "consolidated"
+                  ? tr("1. የተጠናቀቁ ሪፖርቶች ዝርዝር", "1. Finalized Survey Reports")
+                  : tr("የተጠናቀቁ ሪፖርቶች ዝርዝር", "Finalized Survey Reports")}
+              </Text>
+              <Text style={styles.sectionNote}>
+                {data.rows.length} {tr("ሪፖርቶች", "reports matched")}
+              </Text>
+            </View>
+
+            <View style={styles.table}>
+              <View style={styles.thead} fixed>
+                <Text style={[styles.thLight, styles.colIdx]}>#</Text>
+                <Text style={[styles.thLight, styles.colNo]}>
+                  {tr("የሪፖርት ቁጥር / ክሌም", "Report No. / Claim")}
+                </Text>
+                <Text style={[styles.thLight, styles.colDate]}>
+                  {tr("ቀን", "Date")}
+                </Text>
+                <Text style={[styles.thLight, styles.colBranch]}>
+                  {tr("ቅርንጫፍ", "Branch")}
+                </Text>
+                <Text style={[styles.thLight, styles.colCov]}>
+                  {tr("ሽፋን", "Coverage")}
+                </Text>
+                <Text style={[styles.thLight, styles.colVeh]}>
+                  {tr("ሰሌዳ · ተሽከርካሪ · ሞዴል", "Plate & Vehicle")}
+                </Text>
+                <Text style={[styles.thLight, styles.colChassis]}>
+                  {tr("ሻሲ / ሞተር ቁጥር", "Chassis / Engine")}
+                </Text>
+                <Text style={[styles.thLight, styles.colSurv]}>
+                  {tr("ሰርቬየር", "Surveyor")}
+                </Text>
+                <Text style={[styles.thLight, styles.colCounts]}>Rpl / Rpr / Slv</Text>
+              </View>
+
+              {data.rows.length === 0 ? (
+                <Text style={styles.emptyBox}>
+                  {tr(
+                    "በተመረጡት ማጣሪያዎች ምንም የተጠናቀቁ ሪፖርቶች አልተገኙም።",
+                    "No finalized reports match the selected filters.",
+                  )}
+                </Text>
+              ) : (
+                <>
+                  {data.rows.map((r, idx) => (
+                    <View
+                      key={r.id}
+                      wrap={false}
+                      style={[styles.tr, idx % 2 === 1 ? styles.trAlt : {}]}
+                    >
+                      <Text style={[styles.td, styles.colIdx, styles.tdMut]}>
+                        {idx + 1}
+                      </Text>
+                      <View style={[styles.td, styles.colNo]}>
+                        <Text style={styles.tdBold}>{r.reportNo}</Text>
+                        {r.claimRef && (
+                          <Text style={styles.tdSub}>Claim: {r.claimRef}</Text>
+                        )}
+                      </View>
+                      <View style={[styles.td, styles.colDate]}>
+                        <Text style={styles.tdMut}>{r.reportDate}</Text>
+                      </View>
+                      <View style={[styles.td, styles.colBranch]}>
+                        <Text style={styles.tdBold}>{r.branchCode}</Text>
+                        <Text style={styles.tdSub}>
+                          {isAm ? r.branchNameAm : r.branchNameEn}
+                        </Text>
+                      </View>
+                      <Text style={[styles.td, styles.colCov]}>
+                        {r.coverage === "comprehensive"
+                          ? tr("ሙሉ", "Comprehensive")
+                          : r.coverage === "third_party"
+                            ? tr("ሦስተኛ ወገን", "Third party")
+                            : "—"}
+                      </Text>
+                      <View style={[styles.td, styles.colVeh]}>
+                        <Text style={styles.tdBold}>{r.plateNo || "—"}</Text>
+                        <Text style={styles.tdSub}>
+                          {[r.vehicleType, r.model, r.manufactureYear]
+                            .filter(Boolean)
+                            .join(" · ") || "—"}
+                        </Text>
+                      </View>
+                      <View style={[styles.td, styles.colChassis]}>
+                        <Text>{r.chassisNo || "—"}</Text>
+                        {r.engineNo && (
+                          <Text style={styles.tdSub}>Eng: {r.engineNo}</Text>
+                        )}
+                      </View>
+                      <View style={[styles.td, styles.colSurv]}>
+                        <Text style={styles.tdBold}>{r.surveyorName || "—"}</Text>
+                        {r.surveyorPhone && (
+                          <Text style={styles.tdSub}>{r.surveyorPhone}</Text>
+                        )}
+                      </View>
+                      <Text style={[styles.td, styles.colCounts, styles.tdBold]}>
+                        {r.replaceCount} / {r.repairCount} / {r.salvageCount}
+                      </Text>
+                    </View>
+                  ))}
+
+                  <View style={styles.tfoot} wrap={false}>
+                    <Text style={[styles.td, styles.colIdx]} />
+                    <Text style={[styles.td, styles.colNo, styles.tdBold]}>
+                      {tr("ጠቅላላ", "TOTAL")} ({data.rows.length})
+                    </Text>
+                    <Text style={[styles.td, styles.colDate]} />
+                    <Text style={[styles.td, styles.colBranch]} />
+                    <Text style={[styles.td, styles.colCov]} />
+                    <Text style={[styles.td, styles.colVeh]} />
+                    <Text style={[styles.td, styles.colChassis]} />
+                    <Text style={[styles.td, styles.colSurv]} />
+                    <Text style={[styles.td, styles.colCounts, styles.tdBold]}>
+                      {data.summary.totalReplaceItems} / {data.summary.totalRepairItems} /{" "}
+                      {data.summary.totalSalvageItems}
+                    </Text>
+                  </View>
+                </>
+              )}
+            </View>
+          </View>
+        )}
+
+        {/* Detailed Salvage / Recovery Items Register */}
+        {showSalvageTable && (
+          <View>
+            <View style={styles.sectionBar}>
+              <Text style={styles.sectionHeading}>
+                {exportType === "consolidated"
+                  ? tr(
+                      "2. ለኩባንያ የሚመለሱ የቅሪት (Salvage) እቃዎች ዝርዝር ሪፖርት",
+                      "2. Detailed Salvage & Company-Recovery Items Report",
+                    )
+                  : tr(
+                      "ለኩባንያ የሚመለሱ የቅሪት (Salvage) እቃዎች ዝርዝር ሪፖርት",
+                      "Detailed Salvage & Company-Recovery Items Report",
+                    )}
+              </Text>
+              <Text style={styles.sectionNote}>
+                {data.salvageItems.length}{" "}
+                {tr("የቅሪት እቃዎች", "salvage items requiring recovery")}
+              </Text>
+            </View>
+
+            <View style={styles.table}>
+              <View style={styles.theadSalvage} fixed>
+                <Text style={[styles.thLight, styles.sIdx]}>#</Text>
+                <Text style={[styles.thLight, styles.sPart]}>
+                  {tr("የእቃ ስም (አማርኛ / እንግሊዝኛ)", "Part Name (EN / AM)")}
+                </Text>
+                <Text style={[styles.thLight, styles.sSpec]}>
+                  {tr("ተ.ቁ · ሁኔታ · ምንጭ · ብዛት", "Pos # · Spec · Qty")}
+                </Text>
+                <Text style={[styles.thLight, styles.sReport]}>
+                  {tr("የሪፖርት ቁጥር · ቀን · ክሌም", "Report No. · Date · Claim")}
+                </Text>
+                <Text style={[styles.thLight, styles.sVeh]}>
+                  {tr("ተሽከርካሪ (ሰሌዳ · ሞዴል · ሻሲ)", "Vehicle & Chassis")}
+                </Text>
+                <Text style={[styles.thLight, styles.sSurveyor]}>
+                  {tr("ሰርቬየር እና ቅርንጫፍ", "Surveyor & Branch")}
+                </Text>
+                <Text style={[styles.thLight, styles.sRemark]}>
+                  {tr("የእቃ መግለጫ", "Part Remark")}
+                </Text>
+              </View>
+
+              {data.salvageItems.length === 0 ? (
+                <Text style={styles.emptyBox}>
+                  {tr(
+                    "በተመረጡት የተጠናቀቁ ሪፖርቶች ውስጥ ለኩባንያ የሚመለስ ቅሪት እቃ አልተመዘገበም።",
+                    "No salvage / company-recovery items recorded in the matched finalized reports.",
+                  )}
+                </Text>
+              ) : (
+                <>
+                  {data.salvageItems.map((s, idx) => {
+                    const condText =
+                      s.condition === "new"
+                        ? tr("አዲስ", "New")
+                        : s.condition === "used"
+                          ? tr("ያገለገለ", "Used")
+                          : "—";
+                    const origText =
+                      s.origin === "genuine"
+                        ? tr("ኦሪጅናል", "Genuine")
+                        : s.origin === "local"
+                          ? tr("ሎካል", "Local")
+                          : "";
+                    const vehDesc = [s.vehicleType, s.model, s.manufactureYear]
+                      .filter(Boolean)
+                      .join(" · ");
+
+                    return (
+                      <View
+                        key={s.id}
+                        wrap={false}
+                        style={[styles.tr, idx % 2 === 1 ? styles.trSalvageAlt : {}]}
+                      >
+                        <Text style={[styles.td, styles.sIdx, styles.tdMut]}>
+                          {idx + 1}
+                        </Text>
+                        <View style={[styles.td, styles.sPart]}>
+                          <Text style={styles.tdBold}>
+                            {isAm
+                              ? s.partNameAm || s.partNameEn || "—"
+                              : s.partNameEn || s.partNameAm || "—"}
+                          </Text>
+                          {s.partNameEn && s.partNameAm && (
+                            <Text style={styles.tdSub}>
+                              {isAm ? s.partNameEn : s.partNameAm}
+                            </Text>
+                          )}
+                        </View>
+                        <View style={[styles.td, styles.sSpec]}>
+                          <Text style={styles.tdBold}>
+                            #{s.position} · {condText}
+                            {origText ? ` / ${origText}` : ""}
+                          </Text>
+                          <Text style={styles.tdSub}>
+                            {tr("ብዛት", "Qty")}: {s.quantity}
+                          </Text>
+                        </View>
+                        <View style={[styles.td, styles.sReport]}>
+                          <Text style={styles.tdBold}>{s.reportNo}</Text>
+                          <Text style={styles.tdSub}>
+                            {s.reportDate}
+                            {s.claimRef ? ` · ${s.claimRef}` : ""}
+                          </Text>
+                        </View>
+                        <View style={[styles.td, styles.sVeh]}>
+                          <Text style={styles.tdBold}>
+                            {s.plateNo || "—"}
+                            {vehDesc ? ` · ${vehDesc}` : ""}
+                          </Text>
+                          <Text style={styles.tdSub}>
+                            {tr("ሻሲ", "Chassis")}: {s.chassisNo || "—"}
+                          </Text>
+                        </View>
+                        <View style={[styles.td, styles.sSurveyor]}>
+                          <Text style={styles.tdBold}>{s.surveyorName || "—"}</Text>
+                          <Text style={styles.tdSub}>
+                            {s.branchCode}
+                            {s.surveyorPhone ? ` · ${s.surveyorPhone}` : ""}
+                          </Text>
+                        </View>
+                        <Text style={[styles.td, styles.sRemark, styles.tdMut]}>
+                          {s.remark || "—"}
+                        </Text>
+                      </View>
+                    );
+                  })}
+
+                  <View style={styles.tfoot} wrap={false}>
+                    <Text style={[styles.td, styles.sIdx]} />
+                    <Text style={[styles.td, styles.sPart, styles.tdBold]}>
+                      {tr("ጠቅላላ የቅሪት እቃዎች", "TOTAL SALVAGE")} ({data.salvageItems.length})
+                    </Text>
+                    <Text style={[styles.td, styles.sSpec, styles.tdBold]}>
+                      {tr("ጠቅላላ ብዛት", "Qty")}: {totalSalvageQty}
+                    </Text>
+                    <Text style={[styles.td, styles.sReport]} />
+                    <Text style={[styles.td, styles.sVeh]} />
+                    <Text style={[styles.td, styles.sSurveyor]} />
+                    <Text style={[styles.td, styles.sRemark]} />
+                  </View>
+                </>
+              )}
+            </View>
+          </View>
+        )}
+
+        {/* Complete Itemized Parts Breakdown by Report */}
+        {showPartsBreakdown && data.rows.length > 0 && (
+          <View>
+            <View style={styles.sectionBar}>
+              <Text style={styles.sectionHeading}>
+                {exportType === "consolidated"
+                  ? tr(
+                      "3. የእያንዳንዱ ሪፖርት ሙሉ የእቃዎች ዝርዝር (Replace & Repair)",
+                      "3. Complete Itemized Parts Breakdown by Report",
+                    )
+                  : tr(
+                      "የእያንዳንዱ ሪፖርት ሙሉ የእቃዎች ዝርዝር (Replace & Repair)",
+                      "Complete Itemized Parts Breakdown by Report",
+                    )}
               </Text>
               <Text style={styles.sectionNote}>
                 {data.summary.totalReplaceItems + data.summary.totalRepairItems}{" "}
@@ -912,8 +1124,8 @@ export function FinalizedReportsExportPdf({
                     </Text>
                   </View>
                   <Text style={styles.breakdownSubRow}>
-                    {tr("ተሽከርካሪ", "Vehicle")}: {veh || "—"}   |   
-                    {tr("ሻሲ", "Chassis")}: {r.chassisNo || "—"}   |   
+                    {tr("ተሽከርካሪ", "Vehicle")}: {veh || "—"}   |{" "}
+                    {tr("ሻሲ", "Chassis")}: {r.chassisNo || "—"}   |{" "}
                     {tr("ሽፋን", "Coverage")}:{" "}
                     {r.coverage === "comprehensive"
                       ? tr("ሙሉ", "Comprehensive")
