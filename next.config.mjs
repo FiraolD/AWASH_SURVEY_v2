@@ -25,8 +25,8 @@ const nextConfig = {
       allowedOrigins: [
         "**.run.app",
         "**.googleusercontent.com",
-        "localhost:3000",
-        "127.0.0.1:3000",
+        "localhost:3099",
+        "127.0.0.1:3099",
         "localhost:3099",
         "127.0.0.1:3099",
         ...(appHost ? [appHost] : []),

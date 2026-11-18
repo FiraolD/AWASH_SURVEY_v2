@@ -662,7 +662,7 @@ export function SystemConsoleClient({
 
                 <div className="flex items-center justify-between py-2.5">
                   <dt className="text-[color:var(--ink-2)]">
-                    {tr("የSQL መቆጣጠሪያ", "SQL Admin Console")}
+                    {tr("የBackup መቆጣጠሪያ", "Backup and Restore")}
                   </dt>
                   <dd className="font-mono text-xs text-[color:var(--ink)]">
                     {health.checks.sqlConsoleEnabled
