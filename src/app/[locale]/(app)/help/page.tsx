@@ -179,7 +179,7 @@ export default async function HelpPage({
               <PhoneCall className="h-4 w-4 text-[color:var(--acc)]" />
               <div className="text-xs">
                 <div className="font-semibold text-[color:var(--ink)]">
-                  {tr("የቴክኒክ እገዛ ዴስክ", "IT & Claims Support Desk")}
+                  {tr("የቴክኒክ እገዛ ዴስክ", "IT Support Desk")}
                 </div>
                 <div className="text-[color:var(--mut)]">
                   {tr("ለይለፍ ቃል ወይም ለስርዓት እገዛ ይደውሉ", "Internal extension for account or survey issues")}
@@ -187,7 +187,7 @@ export default async function HelpPage({
               </div>
             </div>
             <span className="font-mono text-sm font-semibold tabular-nums text-[color:var(--acc)]">
-              Ext. 1234
+              Ext. 327 or phone number 0913548797
             </span>
           </div>
         </section>
