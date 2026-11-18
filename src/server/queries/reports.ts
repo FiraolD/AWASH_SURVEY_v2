@@ -97,26 +97,48 @@ export type BranchReportStat = {
   branchId: number;
   branchCode: string;
   branchNames: Record<string, string>;
+  isActive: boolean;
   totalReports: number;
   draftCount: number;
   finalizedCount: number;
   voidCount: number;
 };
 
-export async function getMonthlyBranchReportStats(
-  targetDate: Date = new Date(),
-): Promise<{
+export type PeriodBranchSummary = {
+  totalReports: number;
+  finalizedCount: number;
+  draftCount: number;
+  voidCount: number;
+  reportingBranches: number;
+  totalBranches: number;
+  stats: BranchReportStat[];
+};
+
+export type DashboardBranchStatsData = {
   year: number;
   month: number;
   monthLabel: string;
+  fromDate: string;
+  toDate: string;
   totalMonthReports: number;
   stats: BranchReportStat[];
-}> {
+  currentMonth: PeriodBranchSummary;
+  allTime: PeriodBranchSummary;
+};
+
+function normalizeDateKey(v: unknown): string {
+  if (!v) return "";
+  if (v instanceof Date) return v.toISOString().slice(0, 10);
+  const s = String(v);
+  return s.length >= 10 ? s.slice(0, 10) : s;
+}
+
+export async function getMonthlyBranchReportStats(
+  targetDate: Date = new Date(),
+): Promise<DashboardBranchStatsData> {
   const year = targetDate.getFullYear();
   const month = targetDate.getMonth() + 1; // 1-12
   const fromDate = `${year}-${String(month).padStart(2, "0")}-01`;
-
-  // Last day of month
   const lastDay = new Date(year, month, 0).getDate();
   const toDate = `${year}-${String(month).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`;
 
@@ -125,50 +147,118 @@ export async function getMonthlyBranchReportStats(
     year: "numeric",
   });
 
-  const rows = await db.execute<{
-    branch_id: number;
-    branch_code: string;
-    branch_names: Record<string, string>;
-    total_reports: number;
-    draft_count: number;
-    finalized_count: number;
-    void_count: number;
-  }>(sql`
-    select
-      b.id as branch_id,
-      b.code as branch_code,
-      b.names as branch_names,
-      count(r.id)::int as total_reports,
-      count(case when r.status = 'draft' then 1 end)::int as draft_count,
-      count(case when r.status = 'finalized' then 1 end)::int as finalized_count,
-      count(case when r.status = 'void' then 1 end)::int as void_count
-    from branches b
-    left join survey_reports r on r.branch_id = b.id
-      and r.report_date >= ${fromDate}
-      and r.report_date <= ${toDate}
-    where b.is_active = true
-    group by b.id, b.code, b.names
-    order by total_reports desc, b.code asc
-  `);
+  const [allBranches, allReports] = await Promise.all([
+    db
+      .select({
+        id: branches.id,
+        code: branches.code,
+        names: branches.names,
+        isActive: branches.isActive,
+      })
+      .from(branches)
+      .orderBy(asc(branches.code)),
+    db
+      .select({
+        id: surveyReports.id,
+        branchId: surveyReports.branchId,
+        status: surveyReports.status,
+        reportDate: surveyReports.reportDate,
+      })
+      .from(surveyReports),
+  ]);
 
-  const stats: BranchReportStat[] = rows.rows.map((r) => ({
-    branchId: r.branch_id,
-    branchCode: r.branch_code,
-    branchNames: r.branch_names ?? {},
-    totalReports: Number(r.total_reports ?? 0),
-    draftCount: Number(r.draft_count ?? 0),
-    finalizedCount: Number(r.finalized_count ?? 0),
-    voidCount: Number(r.void_count ?? 0),
-  }));
+  const activeBranchCount = allBranches.filter((b) => Boolean(b.isActive)).length;
 
-  const totalMonthReports = stats.reduce((sum, s) => sum + s.totalReports, 0);
+  function buildSummary(
+    scopedReports: Array<{ branchId: number; status: string }>,
+  ): PeriodBranchSummary {
+    const counts = new Map<
+      number,
+      { total: number; draft: number; finalized: number; void: number }
+    >();
+
+    for (const r of scopedReports) {
+      const entry = counts.get(r.branchId) ?? {
+        total: 0,
+        draft: 0,
+        finalized: 0,
+        void: 0,
+      };
+      entry.total += 1;
+      if (r.status === "finalized") entry.finalized += 1;
+      else if (r.status === "draft") entry.draft += 1;
+      else if (r.status === "void") entry.void += 1;
+      counts.set(r.branchId, entry);
+    }
+
+    // Keep all active branches plus any inactive branch that has reports so totals always reconcile 100%
+    const stats: BranchReportStat[] = allBranches
+      .filter((b) => Boolean(b.isActive) || (counts.get(b.id)?.total ?? 0) > 0)
+      .map((b) => {
+        const c = counts.get(b.id) ?? {
+          total: 0,
+          draft: 0,
+          finalized: 0,
+          void: 0,
+        };
+        return {
+          branchId: b.id,
+          branchCode: b.code,
+          branchNames: (b.names ?? {}) as Record<string, string>,
+          isActive: Boolean(b.isActive),
+          totalReports: c.total,
+          draftCount: c.draft,
+          finalizedCount: c.finalized,
+          voidCount: c.void,
+        };
+      })
+      .sort(
+        (a, b) =>
+          b.totalReports - a.totalReports ||
+          a.branchCode.localeCompare(b.branchCode),
+      );
+
+    let finalizedCount = 0;
+    let draftCount = 0;
+    let voidCount = 0;
+    let reportingBranches = 0;
+
+    for (const s of stats) {
+      finalizedCount += s.finalizedCount;
+      draftCount += s.draftCount;
+      voidCount += s.voidCount;
+      if (s.totalReports > 0) reportingBranches += 1;
+    }
+
+    return {
+      totalReports: scopedReports.length,
+      finalizedCount,
+      draftCount,
+      voidCount,
+      reportingBranches,
+      totalBranches: Math.max(activeBranchCount, stats.length),
+      stats,
+    };
+  }
+
+  const monthReports = allReports.filter((r) => {
+    const d = normalizeDateKey(r.reportDate);
+    return d >= fromDate && d <= toDate;
+  });
+
+  const currentMonth = buildSummary(monthReports);
+  const allTime = buildSummary(allReports);
 
   return {
     year,
     month,
     monthLabel,
-    totalMonthReports,
-    stats,
+    fromDate,
+    toDate,
+    totalMonthReports: currentMonth.totalReports,
+    stats: currentMonth.stats,
+    currentMonth,
+    allTime,
   };
 }
 

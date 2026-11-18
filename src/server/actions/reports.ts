@@ -171,7 +171,7 @@ export async function deleteDraftReport(reportId: string) {
       },
     );
 
-    revalidatePath("/reports");
+    revalidateReportPaths(reportId);
     return { ok: true as const };
   });
 }
