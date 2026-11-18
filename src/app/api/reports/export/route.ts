@@ -200,7 +200,7 @@ export async function GET(req: NextRequest) {
   const fileBase = FILENAME_SLUGS[exportType] ?? "awash-finalized-reports";
 
   if (format === "xlsx" || format === "excel") {
-    const bytes = await buildFinalizedReportsWorkbook(data, filters, {
+    const bytes = buildFinalizedReportsWorkbook(data, filters, {
       locale,
       exportedBy,
       exportedAt,

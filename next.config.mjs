@@ -40,9 +40,9 @@ const nextConfig = {
   // ---------------------------------------------------------------
   // Packages that must not be bundled by webpack
   // ---------------------------------------------------------------
-  // Keeps pdfkit, exceljs, and @react-pdf/renderer external so Next.js doesn't 
+  // Keeps pdfkit and @react-pdf/renderer external so Next.js doesn't 
   // break their internal file paths (fixes the Helvetica font crash).
-  serverExternalPackages: ["@react-pdf/renderer", "pdfkit", "exceljs", "bcryptjs"],
+  serverExternalPackages: ["@react-pdf/renderer", "pdfkit", "bcryptjs"],
 
   // ---------------------------------------------------------------
   // Images
