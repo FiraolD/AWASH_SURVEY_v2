@@ -4,6 +4,30 @@ import { dirname, resolve, join } from "node:path";
 import { readFileSync, readdirSync } from "node:fs";
 import { Pool } from "pg";
 
+const BASELINE_MIGRATION = "0000_orange_chamber.sql";
+const BASELINE_TABLES = [
+  "audit_log",
+  "branches",
+  "languages",
+  "part_translations",
+  "parts",
+  "report_counters",
+  "report_items",
+  "survey_reports",
+  "users",
+];
+
+async function hasExistingBaseline(client: import("pg").PoolClient) {
+  const result = await client.query<{ count: number }>(
+    `SELECT count(*)::int AS count
+     FROM information_schema.tables
+     WHERE table_schema = current_schema()
+       AND table_name = ANY($1::text[])`,
+    [BASELINE_TABLES],
+  );
+  return result.rows[0]?.count === BASELINE_TABLES.length;
+}
+
 // db/migrate.ts → ../.env is the project root
 const here = dirname(fileURLToPath(import.meta.url));
 const envPath = resolve(here, "..", ".env");
@@ -50,6 +74,12 @@ async function main() {
       );
       if (rowCount) {
         console.log(`↷ ${f} (already applied)`);
+        continue;
+      }
+
+      if (f === BASELINE_MIGRATION && await hasExistingBaseline(client)) {
+        await client.query("INSERT INTO _migrations(name) VALUES ($1)", [f]);
+        console.log(`↷ ${f} (existing baseline tables detected; recorded without replay)`);
         continue;
       }
 
