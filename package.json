@@ -17,7 +17,7 @@
         "db:backup": "powershell -ExecutionPolicy Bypass -File scripts/backup-db.ps1",
         "parts:import": "tsx scripts/import-parts.ts",
         "lint": "eslint . --ext .ts,.tsx",
-        "test": "tsx --test src/server/authorization-policy.test.ts src/lib/http/read-limited-body.test.ts",
+        "test": "node --conditions=react-server --import tsx --test src/server/authorization-policy.test.ts src/server/login-throttle.test.ts src/lib/http/read-limited-body.test.ts",
         "typecheck": "tsc --noEmit",
         "preflight": "npm run typecheck && npm run build"
     },

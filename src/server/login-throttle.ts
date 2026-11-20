@@ -1,7 +1,7 @@
 import "server-only";
 import { createHmac } from "node:crypto";
 import { sql } from "drizzle-orm";
-import { db } from "~db/index";
+import { db, isUsingMockDb } from "~db/index";
 import { env } from "@/lib/env";
 
 const MAX_FAILS = 5;
@@ -15,6 +15,29 @@ export type LoginKey = {
 };
 
 let cleanupAfter = 0;
+const mockAttempts = new Map<
+  string,
+  {
+    failures: number;
+    windowStartedAt: number;
+    lockedUntil: number | null;
+    updatedAt: number;
+  }
+>();
+
+function mockAttemptKey(key: LoginKey): string {
+  return `${key.usernameHash}:${key.sourceHash}`;
+}
+
+function cleanupMockAttempts(now: number): void {
+  if (now < cleanupAfter) return;
+  cleanupAfter = now + CLEANUP_INTERVAL_MS;
+  for (const [key, attempt] of mockAttempts) {
+    if (attempt.updatedAt < now - 24 * 60 * 60 * 1000) {
+      mockAttempts.delete(key);
+    }
+  }
+}
 
 function hash(value: string): string {
   return createHmac("sha256", env.AUTH_SECRET).update(value).digest("hex");
@@ -47,6 +70,17 @@ function asDate(value: Date | string | null | undefined): Date | null {
 export async function loginLock(
   key: LoginKey,
 ): Promise<{ locked: boolean; minutes: number }> {
+  if (isUsingMockDb()) {
+    const lockedUntil = mockAttempts.get(mockAttemptKey(key))?.lockedUntil;
+    if (!lockedUntil || lockedUntil <= Date.now()) {
+      return { locked: false, minutes: 0 };
+    }
+    return {
+      locked: true,
+      minutes: Math.max(1, Math.ceil((lockedUntil - Date.now()) / 60_000)),
+    };
+  }
+
   const result = await db.execute<{ locked_until: Date | string | null }>(
     sql`SELECT locked_until
         FROM login_attempts
@@ -64,6 +98,26 @@ export async function loginLock(
 }
 
 export async function registerLoginFailure(key: LoginKey): Promise<void> {
+  if (isUsingMockDb()) {
+    const now = Date.now();
+    const attemptKey = mockAttemptKey(key);
+    const current = mockAttempts.get(attemptKey);
+    if (current?.lockedUntil && current.lockedUntil > now) return;
+
+    const windowExpired =
+      !current || now - current.windowStartedAt >= WINDOW_MS;
+    const failures = (windowExpired ? 0 : current.failures) + 1;
+    const locked = failures >= MAX_FAILS;
+    mockAttempts.set(attemptKey, {
+      failures: locked ? 0 : failures,
+      windowStartedAt: locked || windowExpired ? now : current.windowStartedAt,
+      lockedUntil: locked ? now + LOCK_MS : null,
+      updatedAt: now,
+    });
+    cleanupMockAttempts(now);
+    return;
+  }
+
   await db.transaction(async (tx) => {
     await tx.execute(sql`
       INSERT INTO login_attempts (username_hash, source_hash, failures, window_started_at)
@@ -117,6 +171,11 @@ export async function registerLoginFailure(key: LoginKey): Promise<void> {
 }
 
 export async function clearLoginFailures(key: LoginKey): Promise<void> {
+  if (isUsingMockDb()) {
+    mockAttempts.delete(mockAttemptKey(key));
+    return;
+  }
+
   await db.execute(sql`
     DELETE FROM login_attempts
     WHERE username_hash = ${key.usernameHash}
