@@ -9,9 +9,7 @@ import { UserError, type ActionResult } from "@/lib/action-result";
 import { safe } from "@/server/action-utils";
 import { withActor, type Tx } from "@/server/audit";
 import { requireRole } from "@/server/permissions";
-import { clearUserLock } from "@/server/login-throttle";
-
-const DEFAULT_PASSWORD = "Insurance123";
+import { loginUsernameHash } from "@/server/login-throttle";
 
 type UserPayload = {
   username: string;
@@ -33,8 +31,8 @@ const userInput = z.object({
   email: z.string().trim().toLowerCase().email("Enter a valid email address").max(255),
   fullName: z.string().trim().min(2, "Enter the full name").max(100),
   phone: z.string().trim().max(20, "Phone is too long"),
-  role: z.enum(["admin", "supervisor", "surveyor"], { errorMap: () => ({ message: "Choose a role" }) }),
-  branchId: z.number({ invalid_type_error: "Choose a branch" }).int().positive("Choose a branch"),
+  role: z.enum(["admin", "supervisor", "surveyor"], { error: "Choose a role" }),
+  branchId: z.number({ error: "Choose a branch" }).int().positive("Choose a branch"),
   preferredLang: z.enum(["am", "en", "om"]),
 });
 
@@ -48,11 +46,17 @@ async function otherActiveAdmins(tx: Tx, excludingId: string): Promise<number> {
 
 const refresh = () => revalidatePath("/[locale]/admin/users", "page");
 
-export async function createUser(data: UserPayload): Promise<ActionResult> {
+const temporaryPasswordInput = z.string().min(16, "Temporary passwords must be at least 16 characters.").max(128);
+
+export async function createUser(
+  data: UserPayload,
+  temporaryPassword: string,
+): Promise<ActionResult> {
   return safe(async () => {
     const actor = await requireRole("admin");
     const v = userInput.parse(data);
-    const passwordHash = await bcrypt.hash(DEFAULT_PASSWORD, 10);
+    const password = temporaryPasswordInput.parse(temporaryPassword);
+    const passwordHash = await bcrypt.hash(password, 12);
 
     await withActor({ id: actor.id, email: actor.email ?? "" }, async (tx) => {
       await tx.insert(users).values({
@@ -110,16 +114,25 @@ export async function setUserActive(id: string, isActive: boolean): Promise<Acti
   });
 }
 
-export async function resetUserPassword(id: string): Promise<ActionResult> {
+export async function resetUserPassword(
+  id: string,
+  temporaryPassword: string,
+): Promise<ActionResult> {
   return safe(async () => {
     const actor = await requireRole("admin");
     z.string().uuid().parse(id);
-    const passwordHash = await bcrypt.hash(DEFAULT_PASSWORD, 10);
+    const password = temporaryPasswordInput.parse(temporaryPassword);
+    const passwordHash = await bcrypt.hash(password, 12);
 
     await withActor({ id: actor.id, email: actor.email ?? "" }, async (tx) => {
-      await tx.update(users).set({ passwordHash, mustChangePassword: true }).where(eq(users.id, id));
       const [u] = await tx.select({ username: users.username }).from(users).where(eq(users.id, id)).limit(1);
-      if (u) clearUserLock(u.username); // a reset also lifts a sign-in lock
+      await tx.update(users).set({ passwordHash, mustChangePassword: true }).where(eq(users.id, id));
+      if (u) {
+        await tx.execute(sql`
+          DELETE FROM login_attempts
+          WHERE username_hash = ${loginUsernameHash(u.username)}
+        `);
+      }
     });
     refresh();
   });

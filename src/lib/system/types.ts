@@ -70,15 +70,15 @@ export interface SystemOverviewResponse {
 }
 
 export const BackupTablesSchema = z.object({
-  languages: z.array(z.record(z.any())),
-  branches: z.array(z.record(z.any())),
-  users: z.array(z.record(z.any())),
-  parts: z.array(z.record(z.any())),
-  part_translations: z.array(z.record(z.any())),
-  report_counters: z.array(z.record(z.any())),
-  survey_reports: z.array(z.record(z.any())),
-  report_items: z.array(z.record(z.any())),
-  audit_log: z.array(z.record(z.any())),
+  languages: z.array(z.record(z.string(), z.any())),
+  branches: z.array(z.record(z.string(), z.any())),
+  users: z.array(z.record(z.string(), z.any())),
+  parts: z.array(z.record(z.string(), z.any())),
+  part_translations: z.array(z.record(z.string(), z.any())),
+  report_counters: z.array(z.record(z.string(), z.any())),
+  survey_reports: z.array(z.record(z.string(), z.any())),
+  report_items: z.array(z.record(z.string(), z.any())),
+  audit_log: z.array(z.record(z.string(), z.any())),
 });
 
 export const AwashBackupSchema = z.object({
@@ -92,7 +92,7 @@ export const AwashBackupSchema = z.object({
     })
     .optional(),
   sourceMode: z.enum(["postgresql", "mock"]).optional(),
-  counts: z.record(z.number()).optional(),
+  counts: z.record(z.string(), z.number()).optional(),
   tables: BackupTablesSchema,
 });
 

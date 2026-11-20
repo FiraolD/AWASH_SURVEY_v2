@@ -1,6 +1,16 @@
 import "server-only";
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
-import { db } from "~db/index";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  ilike,
+  inArray,
+  lte,
+  sql,
+} from "drizzle-orm";
+import { db, isUsingMockDb } from "~db/index";
 import { branches, reportItems, surveyReports, users } from "~db/schema";
 
 export async function listReportsPaged(opts: {
@@ -126,17 +136,6 @@ export type DashboardBranchStatsData = {
   allTime: PeriodBranchSummary;
 };
 
-function normalizeDateKey(v: unknown): string {
-  if (!v) return "";
-  if (v instanceof Date) {
-    return `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, "0")}-${String(
-      v.getDate(),
-    ).padStart(2, "0")}`;
-  }
-  const s = String(v);
-  return s.length >= 10 ? s.slice(0, 10) : s;
-}
-
 export async function getMonthlyBranchReportStats(
   targetDate: Date = new Date(),
 ): Promise<DashboardBranchStatsData> {
@@ -151,111 +150,77 @@ export async function getMonthlyBranchReportStats(
     year: "numeric",
   });
 
-  const [allBranches, allReports] = await Promise.all([
-    db
-      .select({
-        id: branches.id,
-        code: branches.code,
-        names: branches.names,
-        isActive: branches.isActive,
-      })
-      .from(branches)
-      .orderBy(asc(branches.code)),
-    db
-      .select({
-        id: surveyReports.id,
-        branchId: surveyReports.branchId,
-        status: surveyReports.status,
-        reportDate: surveyReports.reportDate,
-      })
-      .from(surveyReports),
+  type AggregateRow = {
+    branch_id: number;
+    branch_code: string;
+    branch_names: Record<string, string> | null;
+    is_active: boolean;
+    total_reports: number | string;
+    draft_count: number | string;
+    finalized_count: number | string;
+    void_count: number | string;
+  };
+
+  async function getBranchStats(
+    from: string,
+    to: string,
+  ): Promise<BranchReportStat[]> {
+    const { rows } = await db.execute<AggregateRow>(sql`
+      select
+        b.id as branch_id,
+        b.code as branch_code,
+        b.names as branch_names,
+        b.is_active,
+        count(r.id)::int as total_reports,
+        count(r.id) filter (where r.status = 'draft')::int as draft_count,
+        count(r.id) filter (where r.status = 'finalized')::int as finalized_count,
+        count(r.id) filter (where r.status = 'void')::int as void_count
+      from branches b
+      cross join (
+        select ${from}::text as from_date, ${to}::text as to_date
+      ) bounds
+      left join survey_reports r
+        on r.branch_id = b.id
+        and (bounds.from_date = '' or r.report_date >= bounds.from_date::date)
+        and (bounds.to_date = '' or r.report_date <= bounds.to_date::date)
+      where b.is_active = true
+        or r.id is not null
+      group by b.id, b.code, b.names, b.is_active
+      order by total_reports desc, b.code asc
+    `);
+
+    return rows.map((row) => ({
+      branchId: row.branch_id,
+      branchCode: row.branch_code,
+      branchNames: row.branch_names ?? {},
+      isActive: Boolean(row.is_active),
+      totalReports: Number(row.total_reports),
+      draftCount: Number(row.draft_count),
+      finalizedCount: Number(row.finalized_count),
+      voidCount: Number(row.void_count),
+    }));
+  }
+
+  const [activeBranches, monthStats, allTimeStats] = await Promise.all([
+    db.select({ id: branches.id }).from(branches).where(eq(branches.isActive, true)),
+    getBranchStats(fromDate, toDate),
+    getBranchStats("", ""),
   ]);
 
-  const activeBranchCount = allBranches.filter((b) => Boolean(b.isActive)).length;
-
-  function buildSummary(
-    scopedReports: Array<{ branchId: number; status: string }>,
-  ): PeriodBranchSummary {
-    const counts = new Map<
-      number,
-      { total: number; draft: number; finalized: number; void: number }
-    >();
-
-    let finalizedCount = 0;
-    let draftCount = 0;
-    let voidCount = 0;
-
-    for (const r of scopedReports) {
-      const entry = counts.get(r.branchId) ?? {
-        total: 0,
-        draft: 0,
-        finalized: 0,
-        void: 0,
-      };
-      entry.total += 1;
-      if (r.status === "finalized") {
-        entry.finalized += 1;
-        finalizedCount += 1;
-      } else if (r.status === "draft") {
-        entry.draft += 1;
-        draftCount += 1;
-      } else if (r.status === "void") {
-        entry.void += 1;
-        voidCount += 1;
-      }
-      counts.set(r.branchId, entry);
-    }
-
-    // Keep all active branches plus any inactive branch that has reports so totals always reconcile 100%
-    const stats: BranchReportStat[] = allBranches
-      .filter((b) => Boolean(b.isActive) || (counts.get(b.id)?.total ?? 0) > 0)
-      .map((b) => {
-        const c = counts.get(b.id) ?? {
-          total: 0,
-          draft: 0,
-          finalized: 0,
-          void: 0,
-        };
-        return {
-          branchId: b.id,
-          branchCode: b.code,
-          branchNames: (b.names ?? {}) as Record<string, string>,
-          isActive: Boolean(b.isActive),
-          totalReports: c.total,
-          draftCount: c.draft,
-          finalizedCount: c.finalized,
-          voidCount: c.void,
-        };
-      })
-      .sort(
-        (a, b) =>
-          b.totalReports - a.totalReports ||
-          a.branchCode.localeCompare(b.branchCode),
-      );
-
-    let reportingBranches = 0;
-    for (const s of stats) {
-      if (s.totalReports > 0) reportingBranches += 1;
-    }
-
+  function summarize(stats: BranchReportStat[]): PeriodBranchSummary {
     return {
-      totalReports: scopedReports.length,
-      finalizedCount,
-      draftCount,
-      voidCount,
-      reportingBranches,
-      totalBranches: Math.max(activeBranchCount, stats.length),
+      totalReports: stats.reduce((total, stat) => total + stat.totalReports, 0),
+      finalizedCount: stats.reduce((total, stat) => total + stat.finalizedCount, 0),
+      draftCount: stats.reduce((total, stat) => total + stat.draftCount, 0),
+      voidCount: stats.reduce((total, stat) => total + stat.voidCount, 0),
+      reportingBranches: stats.filter((stat) => stat.totalReports > 0).length,
+      totalBranches: Math.max(activeBranches.length, stats.length),
       stats,
     };
   }
 
-  const monthReports = allReports.filter((r) => {
-    const d = normalizeDateKey(r.reportDate);
-    return d >= fromDate && d <= toDate;
-  });
-
-  const currentMonth = buildSummary(monthReports);
-  const allTime = buildSummary(allReports);
+  const currentMonth = summarize(monthStats);
+  const allTime = summarize(allTimeStats);
 
   return {
     year,
@@ -399,6 +364,7 @@ export type ExportResult = {
   rows: ExportReportRow[];
   salvageItems: ExportSalvageItem[];
   summary: ExportSummary;
+  truncated: boolean;
 };
 
 function toDateStr(v: unknown): string {
@@ -418,12 +384,93 @@ function toIsoOrNull(v: unknown): string | null {
 export async function listFinalizedReportsForExport(
   filters: ExportFilters,
 ): Promise<ExportResult> {
+  const maxReports = 5000;
   const baseConds = [eq(surveyReports.status, "finalized")];
   if (filters.branchId) baseConds.push(eq(surveyReports.branchId, filters.branchId));
   if (filters.surveyorId) baseConds.push(eq(surveyReports.surveyorId, filters.surveyorId));
   if (filters.coverage) baseConds.push(eq(surveyReports.coverage, filters.coverage));
+  if (filters.dateFrom) {
+    baseConds.push(gte(surveyReports.reportDate, filters.dateFrom));
+  }
+  if (filters.dateTo) {
+    baseConds.push(lte(surveyReports.reportDate, filters.dateTo));
+  }
+  if (filters.yearFrom) {
+    baseConds.push(gte(surveyReports.manufactureYear, filters.yearFrom));
+  }
+  if (filters.yearTo) {
+    baseConds.push(lte(surveyReports.manufactureYear, filters.yearTo));
+  }
+  if (filters.reportNo?.trim()) {
+    baseConds.push(
+      ilike(
+        surveyReports.reportNo,
+        `%${filters.reportNo.trim().replace(/[\\%_]/g, "\\$&")}%`,
+      ),
+    );
+  }
+  if (filters.plate?.trim()) {
+    baseConds.push(
+      ilike(
+        surveyReports.plateNo,
+        `%${filters.plate.trim().replace(/[\\%_]/g, "\\$&")}%`,
+      ),
+    );
+  }
+  if (filters.chassis?.trim()) {
+    baseConds.push(
+      ilike(
+        surveyReports.chassisNo,
+        `%${filters.chassis.trim().replace(/[\\%_]/g, "\\$&")}%`,
+      ),
+    );
+  }
+  if (filters.vehicleType?.trim()) {
+    baseConds.push(
+      ilike(
+        surveyReports.vehicleType,
+        `%${filters.vehicleType.trim().replace(/[\\%_]/g, "\\$&")}%`,
+      ),
+    );
+  }
+  if (filters.model?.trim()) {
+    baseConds.push(
+      ilike(
+        surveyReports.model,
+        `%${filters.model.trim().replace(/[\\%_]/g, "\\$&")}%`,
+      ),
+    );
+  }
+  if (filters.reportIds?.length) {
+    baseConds.push(inArray(surveyReports.id, filters.reportIds));
+  }
+  if (!isUsingMockDb() && filters.hasSalvage === "yes") {
+    baseConds.push(sql`exists (
+      select 1 from report_items ri
+      where ri.report_id = ${surveyReports.id}
+        and ri.action = 'replace'
+        and ri.is_recovery = true
+    )`);
+  } else if (!isUsingMockDb() && filters.hasSalvage === "no") {
+    baseConds.push(sql`not exists (
+      select 1 from report_items ri
+      where ri.report_id = ${surveyReports.id}
+        and ri.action = 'replace'
+        and ri.is_recovery = true
+    )`);
+  }
 
-  const rawReports = await db
+  const sortBy = filters.sortBy ?? "date_desc";
+  const orderBy =
+    sortBy === "date_asc"
+      ? [asc(surveyReports.reportDate), asc(surveyReports.reportNo)]
+      : sortBy === "report_no_asc"
+        ? [asc(surveyReports.reportNo)]
+        : sortBy === "report_no_desc"
+          ? [desc(surveyReports.reportNo)]
+          : [desc(surveyReports.reportDate), desc(surveyReports.createdAt)];
+
+  const allRawReports = await db
     .select({
       report: surveyReports,
       branchCode: branches.code,
@@ -435,7 +482,12 @@ export async function listFinalizedReportsForExport(
     .leftJoin(branches, eq(surveyReports.branchId, branches.id))
     .leftJoin(users, eq(surveyReports.surveyorId, users.id))
     .where(and(...baseConds))
-    .orderBy(desc(surveyReports.reportDate), desc(surveyReports.createdAt));
+    .orderBy(...orderBy)
+    .limit(isUsingMockDb() ? Number.MAX_SAFE_INTEGER : maxReports + 1);
+  const truncated = allRawReports.length > maxReports;
+  const rawReports = truncated
+    ? allRawReports.slice(0, maxReports)
+    : allRawReports;
 
   // Filter report-level fields consistently on both Postgres & in-memory mock DB
   const reportNoQ = filters.reportNo?.trim().toLowerCase() ?? "";
@@ -587,7 +639,6 @@ export async function listFinalizedReportsForExport(
     internalRows = internalRows.filter((r) => r.salvageCount === 0);
   }
 
-  const sortBy = filters.sortBy ?? "date_desc";
   internalRows.sort((a, b) => {
     if (sortBy === "date_asc") {
       return a.reportDate.localeCompare(b.reportDate) || a.reportNo.localeCompare(b.reportNo);
@@ -709,6 +760,7 @@ export async function listFinalizedReportsForExport(
   return {
     rows,
     salvageItems,
+    truncated,
     summary: {
       totalReports: rows.length,
       totalReplaceItems,

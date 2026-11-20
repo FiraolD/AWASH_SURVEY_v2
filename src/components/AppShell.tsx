@@ -392,15 +392,15 @@ export function AppShell({
 
       {/* Right column: Top header + workspace main */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="no-print sticky top-0 z-20 border-b border-[color:var(--line)] bg-[color:var(--card)]/90 backdrop-blur-md">
-          <div className="flex h-16 items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+        <header className="no-print sticky top-0 z-20 border-b border-[color:var(--line)] bg-[color:var(--card)]/90 shadow-[var(--shadow-xs)] backdrop-blur-xl">
+          <div className="flex h-16 items-center justify-between gap-2 px-3 sm:h-[72px] sm:gap-3 sm:px-6 lg:px-8">
             <div className="flex min-w-0 items-center gap-2.5">
               {/* Mobile drawer trigger */}
               <button
                 type="button"
                 onClick={() => setMobileOpen(true)}
                 aria-label={tr("ማውጫ ክፈት", "Open menu")}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-[var(--r)] border border-[color:var(--line)] bg-[color:var(--card)] text-[color:var(--ink-2)] hover:bg-[color:var(--surface-subtle)] md:hidden"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[color:var(--line)] bg-[color:var(--card)] text-[color:var(--ink-2)] shadow-[var(--shadow-xs)] hover:border-[color:var(--acc-line)] hover:bg-[color:var(--acc-2)] hover:text-[color:var(--acc)] md:hidden"
               >
                 <Menu className="h-4 w-4" />
               </button>
@@ -419,7 +419,7 @@ export function AppShell({
                     ? tr("ማውጫውን ዘርጋ", "Expand sidebar")
                     : tr("ማውጫውን ሰብስብ", "Collapse sidebar")
                 }
-                className="hidden md:inline-flex h-9 w-9 items-center justify-center rounded-[var(--r)] border border-[color:var(--line)] bg-[color:var(--card)] text-[color:var(--mut)] hover:bg-[color:var(--surface-subtle)] hover:text-[color:var(--ink)]"
+                className="hidden h-10 w-10 items-center justify-center rounded-xl border border-[color:var(--line)] bg-[color:var(--card)] text-[color:var(--mut)] shadow-[var(--shadow-xs)] hover:border-[color:var(--acc-line)] hover:bg-[color:var(--acc-2)] hover:text-[color:var(--acc)] md:inline-flex"
               >
                 {collapsed ? (
                   <PanelLeftOpen className="h-4 w-4" />
@@ -438,33 +438,37 @@ export function AppShell({
                   <img
                     src="/logo.jpg"
                     alt="Awash Survey"
-                    className="h-7 w-7 rounded-[var(--r-sm)] object-contain"
+                    className="h-8 w-8 rounded-lg object-contain"
                   />
                 </Link>
-                <span className="truncate text-sm font-semibold text-[color:var(--ink)]">
+                <span className="truncate text-sm font-semibold tracking-tight text-[color:var(--ink)] sm:text-base">
                   {currentSection}
                 </span>
               </div>
             </div>
 
-            <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
               <ThemeToggle locale={locale} />
               <LangSwitch current={locale} />
 
               <span
                 aria-hidden="true"
-                className="hidden h-5 w-px bg-[color:var(--line)] sm:block"
+                className="hidden h-7 w-px bg-[color:var(--line)] sm:block"
               />
 
-              <div className="hidden items-center gap-2 pr-0.5 sm:flex">
-                <span className="flex h-8 w-8 items-center justify-center rounded-[var(--r)] bg-[color:var(--acc-2)] text-xs font-semibold text-[color:var(--acc)]">
+              <div
+                role="group"
+                aria-label={`${userName}, ${roleLabel}`}
+                className="hidden items-center gap-2 rounded-full border border-[color:var(--line)] bg-[color:var(--surface-subtle)] py-1 pl-1 pr-3 sm:flex"
+              >
+                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[color:var(--acc-2)] text-xs font-bold text-[color:var(--acc)] ring-2 ring-[color:var(--card)]">
                   {initials}
                 </span>
                 <div className="hidden leading-tight xl:block">
-                  <div className="max-w-[150px] truncate text-sm font-medium text-[color:var(--ink)]">
+                  <div className="max-w-[150px] truncate text-xs font-semibold text-[color:var(--ink)]">
                     {userName}
                   </div>
-                  <div className="text-xs text-[color:var(--mut)]">
+                  <div className="text-[11px] text-[color:var(--mut)]">
                     {roleLabel}
                   </div>
                 </div>

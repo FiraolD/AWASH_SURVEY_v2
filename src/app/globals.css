@@ -4,6 +4,8 @@
 
 :root {
   color-scheme: light;
+  --font-sans: "Plus Jakarta Sans";
+  --font-mono: "JetBrains Mono";
 
   /* 60-30-10 surfaces & hairline borders */
   --bg: #f6f8fb;

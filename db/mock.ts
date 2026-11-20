@@ -540,6 +540,48 @@ function evalPredicate(
     return vals.includes(cur);
   }
 
+  const compareMatch = expr.match(
+    /^"([^"]+)"\."([^"]+)"\s*(>=|<=|>|<)\s*\$(\d+)$/i,
+  );
+  if (compareMatch) {
+    const [, table, column, operator, index] = compareMatch;
+    let current = getColValue(ctx, table, column);
+    let expected = params[Number(index) - 1];
+    if (current instanceof Date && typeof expected === "string") {
+      current = current.toISOString().slice(0, 10);
+    }
+    if (typeof current === "number") expected = Number(expected);
+    if (current == null || expected == null) return false;
+    if (operator === ">=") return current >= expected;
+    if (operator === "<=") return current <= expected;
+    if (operator === ">") return current > expected;
+    return current < expected;
+  }
+
+  const ilikeMatch = expr.match(
+    /^"([^"]+)"\."([^"]+)"\s+ilike\s+\$(\d+)$/i,
+  );
+  if (ilikeMatch) {
+    const [, table, column, index] = ilikeMatch;
+    const pattern = String(params[Number(index) - 1] ?? "");
+    let regex = "^";
+    for (let i = 0; i < pattern.length; i++) {
+      const char = pattern[i];
+      if (char === "\\" && i + 1 < pattern.length) {
+        regex += pattern[++i].replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      } else if (char === "%") {
+        regex += ".*";
+      } else if (char === "_") {
+        regex += ".";
+      } else {
+        regex += char.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      }
+    }
+    return new RegExp(`${regex}$`, "i").test(
+      String(getColValue(ctx, table, column) ?? ""),
+    );
+  }
+
   return true;
 }
 
@@ -1186,6 +1228,7 @@ function createDbInstance(store: MockStore, actor: ActorContext) {
               branch_id: b.id,
               branch_code: b.code,
               branch_names: b.names,
+              is_active: Boolean(b.isActive),
               total_reports: total,
               draft_count: c.draft,
               finalized_count: c.finalized,

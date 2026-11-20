@@ -6,6 +6,11 @@ function optional(name: string): string | undefined {
   return v;
 }
 
+const NODE_ENV = (process.env.NODE_ENV ?? "development") as
+  | "development"
+  | "test"
+  | "production";
+
 const FALLBACK_AUTH_SECRET =
   "awash-survey-preview-fallback-secret-key-9f3c7e1a5b2d8f046c1e9a3b7d5f2048";
 
@@ -14,10 +19,21 @@ const isValidSecret =
   Boolean(rawSecret) &&
   !rawSecret!.startsWith("change-me") &&
   !rawSecret!.includes("dev-only") &&
+  !rawSecret!.startsWith("awash-survey-preview-fallback-secret-key") &&
   rawSecret!.length >= 32;
 
+const isProductionBuild =
+  process.env.NEXT_PHASE === "phase-production-build";
+if (!isValidSecret && NODE_ENV === "production" && !isProductionBuild) {
+  throw new Error(
+    "AUTH_SECRET must be configured with a unique, random value of at least 32 characters in production.",
+  );
+}
 const AUTH_SECRET = isValidSecret ? rawSecret! : FALLBACK_AUTH_SECRET;
-if (!isValidSecret && typeof process !== "undefined" && process.env) {
+if (!isValidSecret && NODE_ENV !== "production") {
+  console.warn(
+    "[env] AUTH_SECRET is unset or weak; using a development-only fallback.",
+  );
   process.env.AUTH_SECRET = AUTH_SECRET;
 }
 
@@ -36,10 +52,6 @@ if (isStaleLocalUrl && typeof process !== "undefined" && process.env) {
 const AUTH_URL = isStaleLocalUrl ? undefined : rawAuthUrl;
 const DATABASE_URL = optional("DATABASE_URL") ?? "";
 const ALLOW_SQL_CONSOLE = optional("ALLOW_SQL_CONSOLE") === "true";
-const NODE_ENV = (process.env.NODE_ENV ?? "development") as
-  | "development"
-  | "test"
-  | "production";
 
 const DEFAULT_LOCALE = (optional("DEFAULT_LOCALE") ?? "am") as
   | "en"

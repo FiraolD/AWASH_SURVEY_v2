@@ -1,10 +1,9 @@
-const appHost = (() => {
-  try {
-    return process.env.APP_URL ? new URL(process.env.APP_URL).host : null;
-  } catch {
-    return null;
-  }
-})();
+const appUrl = process.env.APP_URL ? new URL(process.env.APP_URL) : null;
+if (appUrl && appUrl.protocol !== "http:" && appUrl.protocol !== "https:") {
+  throw new Error("APP_URL must use HTTP or HTTPS.");
+}
+const appHost = appUrl?.host ?? null;
+const isDevelopment = process.env.NODE_ENV !== "production";
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
@@ -13,6 +12,7 @@ const nextConfig = {
   // ---------------------------------------------------------------
   reactStrictMode: true,
   output: "standalone",
+  distDir: process.env.NEXT_BUILD_DIR ?? ".next",
   poweredByHeader: false,
   compress: true,
 
@@ -23,12 +23,7 @@ const nextConfig = {
     serverActions: {
       bodySizeLimit: "4mb",
       allowedOrigins: [
-        "**.run.app",
-        "**.googleusercontent.com",
-        "localhost:3099",
-        "127.0.0.1:3099",
-        "localhost:3099",
-        "127.0.0.1:3099",
+        ...(isDevelopment ? ["localhost:3099", "127.0.0.1:3099"] : []),
         ...(appHost ? [appHost] : []),
       ],
     },

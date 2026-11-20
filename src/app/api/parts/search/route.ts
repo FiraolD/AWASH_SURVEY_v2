@@ -1,15 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
 import { listTopParts, searchParts } from "@/server/queries/parts";
-import { auth } from "@/server/auth";
+import { getActiveSession } from "@/server/permissions";
 
 export async function GET(req: NextRequest) {
-  const session = await auth();
-  if (!session?.user) {
+  const user = await getActiveSession();
+  if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   const q = req.nextUrl.searchParams.get("q") ?? "";
-  const limit = Math.min(100, Number(req.nextUrl.searchParams.get("limit") ?? 40));
+  const requestedLimit = Number(req.nextUrl.searchParams.get("limit") ?? 40);
+  if (!Number.isInteger(requestedLimit) || requestedLimit < 1) {
+    return NextResponse.json({ error: "Invalid result limit" }, { status: 400 });
+  }
+  if (q.length > 200) {
+    return NextResponse.json({ error: "Search query is too long" }, { status: 400 });
+  }
+  const limit = Math.min(100, requestedLimit);
 
   if (req.nextUrl.searchParams.get("top") === "1") {
     const items = await listTopParts(Math.min(limit, 24));

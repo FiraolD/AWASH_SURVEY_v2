@@ -1,5 +1,5 @@
 # ---------- 1. deps ----------
-    FROM node:20-alpine AS deps
+    FROM node:22-alpine AS deps
     RUN apk add --no-cache libc6-compat
     WORKDIR /app
     
@@ -7,17 +7,19 @@
     RUN npm ci
     
     # ---------- 2. builder ----------
-    FROM node:20-alpine AS builder
+    FROM node:22-alpine AS builder
     WORKDIR /app
     COPY --from=deps /app/node_modules ./node_modules
     COPY . .
+    ARG APP_URL
+    ENV APP_URL=${APP_URL}
     
     # Build-time env values (overridden at runtime by the container env)
     ENV NEXT_TELEMETRY_DISABLED=1
     RUN npm run build
     
     # ---------- 3. runner ----------
-    FROM node:20-alpine AS runner
+    FROM node:22-alpine AS runner
     WORKDIR /app
     
     ENV NODE_ENV=production
@@ -33,10 +35,15 @@
     COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
     COPY --from=builder --chown=nextjs:nodejs /app/.next/static     ./.next/static
     
-    # Migration script + its runtime deps so the container can self-migrate
+    # Include the CLI and dependencies for one-shot migration and seed jobs.
     COPY --from=builder /app/db             ./db
     COPY --from=builder /app/scripts        ./scripts
     COPY --from=builder /app/node_modules/tsx ./node_modules/tsx
+    COPY --from=builder /app/node_modules/tsx/node_modules/esbuild ./node_modules/tsx/node_modules/esbuild
+    COPY --from=builder /app/node_modules/tsx/node_modules/@esbuild ./node_modules/tsx/node_modules/@esbuild
+    COPY --from=builder /app/node_modules/dotenv ./node_modules/dotenv
+    RUN mkdir -p ./node_modules/.bin \
+     && ln -s ../tsx/dist/cli.mjs ./node_modules/.bin/tsx
     
     USER nextjs
     EXPOSE 3099

@@ -5,6 +5,9 @@ import { createMockDb } from "./mock";
 import { formatErrorDetails, recordErrorLog } from "@/lib/system/errorLog";
 
 const url = process.env.DATABASE_URL;
+const allowMockDb =
+  process.env.NODE_ENV !== "production" ||
+  process.env.NEXT_PHASE === "phase-production-build";
 
 const globalForDb = globalThis as unknown as {
   pool?: Pool;
@@ -82,7 +85,19 @@ function getConnectionErrorCode(err: unknown): string {
   return "unreachable";
 }
 
-function activateMockFallback(reason?: unknown) {
+function activateMockFallback(reason?: unknown): boolean {
+  if (!allowMockDb) {
+    const details = reason ? formatErrorDetails(reason) : null;
+    recordErrorLog({
+      level: "error",
+      source: "database",
+      message: `PostgreSQL unavailable; refusing to switch to mock mode${details ? `: ${details.message}` : "."}`,
+      stack: details?.stack,
+      meta: { code: getConnectionErrorCode(reason) },
+    });
+    return false;
+  }
+
   if (!globalForDb.useMock) {
     const code = getConnectionErrorCode(reason);
     const msg = `[db] PostgreSQL unavailable (${code}) — using in-memory mock database.`;
@@ -99,53 +114,79 @@ function activateMockFallback(reason?: unknown) {
     }
     globalForDb.useMock = true;
   }
+  return true;
+}
+
+function logDatabaseError(source: string, err: unknown): void {
+  const details = formatErrorDetails(err);
+  recordErrorLog({
+    level: "error",
+    source,
+    message: details.message,
+    stack: details.stack,
+  });
+}
+
+function callDatabaseMethod(
+  receiver: unknown,
+  method: string,
+  args: unknown[],
+): unknown {
+  if (!receiver || typeof receiver !== "object") {
+    throw new TypeError(`Cannot call database method "${method}".`);
+  }
+  const candidate = Reflect.get(receiver, method);
+  if (typeof candidate !== "function") {
+    throw new TypeError(`Database method "${method}" is unavailable.`);
+  }
+  return Reflect.apply(candidate, receiver, args);
 }
 
 async function replayOnMock(
   calls: Array<{ method: string; args: unknown[] }>,
 ) {
-  let cur: any = getMockDb();
+  let cur: unknown = getMockDb();
   for (const c of calls) {
-    cur = cur[c.method](...c.args);
+    cur = callDatabaseMethod(cur, c.method, c.args);
   }
   return await cur;
 }
 
 function createBuilderProxy(
-  realBuilder: any,
+  realBuilder: unknown,
   calls: Array<{ method: string; args: unknown[] }>,
-): any {
+): unknown {
   const executeWithFallback = async () => {
     if (globalForDb.useMock) {
       return replayOnMock(calls);
     }
     try {
+      if (realBuilder == null) {
+        throw new Error("PostgreSQL query builder is unavailable.");
+      }
       return await realBuilder;
     } catch (err) {
       if (isDbConnectionError(err)) {
-        activateMockFallback(err);
-        return replayOnMock(calls);
+        if (activateMockFallback(err)) return replayOnMock(calls);
+      } else {
+        logDatabaseError("database:query", err);
       }
-      const details = formatErrorDetails(err);
-      recordErrorLog({
-        level: "error",
-        source: "database:query",
-        message: details.message,
-        stack: details.stack,
-      });
       throw err;
     }
   };
 
   const base: Record<string, unknown> = {
-    then(resolve: any, reject: any) {
+    then(
+      resolve?: ((value: unknown) => unknown) | null,
+      reject?: ((reason: unknown) => unknown) | null,
+    ) {
       return executeWithFallback().then(resolve, reject);
     },
-    catch(reject: any) {
-      return executeWithFallback().catch(reject);
+    catch(onRejected?: ((reason: unknown) => unknown) | null) {
+      return executeWithFallback().catch(onRejected);
     },
-    finally(cb: any) {
-      return executeWithFallback().finally(cb);
+    finally(onFinally?: (() => void) | null) {
+      return executeWithFallback().finally(onFinally ?? undefined);
     },
     execute() {
       return executeWithFallback();
@@ -158,7 +199,9 @@ function createBuilderProxy(
       if (typeof prop === "string") {
         return (...args: unknown[]) => {
           const nextCalls = [...calls, { method: prop, args }];
-          const nextReal = globalForDb.useMock ? null : realBuilder?.[prop]?.(...args);
+          const nextReal = globalForDb.useMock
+            ? null
+            : callDatabaseMethod(realBuilder, prop, args);
           return createBuilderProxy(nextReal, nextCalls);
         };
       }
@@ -170,13 +213,13 @@ function createBuilderProxy(
 function createResilientDb(
   realDb: NodePgDatabase<typeof schema>,
 ): NodePgDatabase<typeof schema> {
-  return new Proxy(realDb as any, {
+  return new Proxy(realDb, {
     get(target, prop, receiver) {
       if (prop === "select" || prop === "insert" || prop === "update" || prop === "delete") {
         return (...args: unknown[]) => {
           const realBuilder = globalForDb.useMock
             ? null
-            : (target as any)[prop](...args);
+            : callDatabaseMethod(target, prop, args);
           return createBuilderProxy(realBuilder, [{ method: prop, args }]);
         };
       }
@@ -184,14 +227,17 @@ function createResilientDb(
       if (prop === "execute") {
         return async (...args: unknown[]) => {
           if (globalForDb.useMock) {
-            return (getMockDb() as any).execute(...args);
+            return callDatabaseMethod(getMockDb(), "execute", args);
           }
           try {
-            return await (target as any).execute(...args);
+            return await callDatabaseMethod(target, "execute", args);
           } catch (err) {
             if (isDbConnectionError(err)) {
-              activateMockFallback(err);
-              return (getMockDb() as any).execute(...args);
+              if (activateMockFallback(err)) {
+                return callDatabaseMethod(getMockDb(), "execute", args);
+              }
+            } else {
+              logDatabaseError("database:query", err);
             }
             throw err;
           }
@@ -199,16 +245,19 @@ function createResilientDb(
       }
 
       if (prop === "transaction") {
-        return async (fn: any, config?: any) => {
+        return async (...args: unknown[]) => {
           if (globalForDb.useMock) {
-            return getMockDb().transaction(fn);
+            return callDatabaseMethod(getMockDb(), "transaction", args);
           }
           try {
-            return await target.transaction(fn, config);
+            return await callDatabaseMethod(target, "transaction", args);
           } catch (err) {
             if (isDbConnectionError(err)) {
-              activateMockFallback(err);
-              return getMockDb().transaction(fn);
+              if (activateMockFallback(err)) {
+                return callDatabaseMethod(getMockDb(), "transaction", args);
+              }
+            } else {
+              logDatabaseError("database:transaction", err);
             }
             throw err;
           }
@@ -225,6 +274,9 @@ let pool: Pool;
 let db: NodePgDatabase<typeof schema>;
 
 if (!url) {
+  if (!allowMockDb) {
+    throw new Error("DATABASE_URL must be configured in production.");
+  }
   if (!globalForDb.useMock) {
     console.info(
       "[db] DATABASE_URL not set — using in-memory mock database (data resets on restart).",
@@ -256,7 +308,7 @@ if (!url) {
     db = globalForDb.db ?? createResilientDb(realDb);
     globalForDb.db = db;
   } catch (err) {
-    activateMockFallback(err);
+    if (!activateMockFallback(err)) throw err;
     pool = createDummyPool();
     db = getMockDb();
     globalForDb.db = db;

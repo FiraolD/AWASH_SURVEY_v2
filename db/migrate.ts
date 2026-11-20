@@ -9,7 +9,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const envPath = resolve(here, "..", ".env");
 const result = config({ path: envPath });
 
-if (result.error) {
+if (result.error && !process.env.DATABASE_URL) {
   console.error("Failed to load .env from:", envPath);
   console.error(result.error.message);
   process.exit(1);

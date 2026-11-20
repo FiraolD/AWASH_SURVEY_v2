@@ -20,6 +20,7 @@ import { Field, Input, Select } from "@/components/ui/Input";
 import { Pagination } from "@/components/ui/Pagination";
 import { StatusTag, type StatusTone } from "@/components/ui/StatusTag";
 import { toast } from "@/components/ui/Toast";
+import { unwrap } from "@/lib/action-result";
 import {
   createUser,
   updateUser,
@@ -88,7 +89,7 @@ export function AdminUsersTable({
     } else {
       start(async () => {
         try {
-          await setUserActive(row.id, true);
+          unwrap(await setUserActive(row.id, true));
           toast.success(tr("ተጠቃሚው እንደገና ነቅቷል", "User reactivated"));
           router.refresh();
         } catch (err) {
@@ -101,7 +102,7 @@ export function AdminUsersTable({
   const doDeactivate = (row: UserRow) => {
     start(async () => {
       try {
-        await setUserActive(row.id, false);
+        unwrap(await setUserActive(row.id, false));
         toast.success(tr("ተጠቃሚው ጠፍቷል", "User deactivated"));
         router.refresh();
       } catch (err) {
@@ -446,6 +447,7 @@ function UserFormModal({
   const [preferredLang, setPreferredLang] = useState<"en" | "am" | "om">(
     (initial?.preferredLang as "en" | "am" | "om") ?? "am",
   );
+  const [temporaryPassword, setTemporaryPassword] = useState("");
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -463,17 +465,23 @@ function UserFormModal({
     setPreferredLang(
       (initial?.preferredLang as "en" | "am" | "om") ?? "am",
     );
+    setTemporaryPassword("");
   }, [open, initial, branches]);
 
   const submit = async () => {
     if (!username.trim()) return toast.error("Username is required");
     if (!fullName.trim()) return toast.error("Name is required");
     if (!email.trim()) return toast.error("Email is required");
+    if (!isEdit && temporaryPassword.length < 16) {
+      return toast.error(
+        tr("ጊዜያዊ የይለፍ ቃሉ ቢያንስ 16 ቁምፊ መሆን አለበት", "Temporary password must be at least 16 characters"),
+      );
+    }
 
     setSaving(true);
     try {
       if (isEdit) {
-        await updateUser({
+        unwrap(await updateUser({
           id: initial!.id,
           username,
           email,
@@ -482,10 +490,10 @@ function UserFormModal({
           role,
           branchId: Number(branchId),
           preferredLang,
-        });
+        }));
         toast.success("User updated");
       } else {
-        await createUser({
+        unwrap(await createUser({
           username,
           email,
           fullName,
@@ -493,8 +501,13 @@ function UserFormModal({
           role,
           branchId: Number(branchId),
           preferredLang,
-        });
-        toast.success("User created. Default password is Insurance123");
+        }, temporaryPassword));
+        toast.success(
+          tr(
+            "ተጠቃሚው ተፈጥሯል። ጊዜያዊ የይለፍ ቃሉን በደህንነት ያካፍሉ።",
+            "User created. Share the temporary password securely.",
+          ),
+        );
       }
       onSaved();
     } catch (err) {
@@ -524,6 +537,22 @@ function UserFormModal({
       }
     >
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        {!isEdit && (
+          <Field
+            label={tr("ጊዜያዊ የይለፍ ቃል", "Temporary password")}
+            required
+            hint={tr("ቢያንስ 16 ቁምፊ፤ በደህንነት ያካፍሉ", "At least 16 characters; share it securely")}
+          >
+            <Input
+              type="password"
+              value={temporaryPassword}
+              onChange={(e) => setTemporaryPassword(e.target.value)}
+              autoComplete="new-password"
+              minLength={16}
+              maxLength={128}
+            />
+          </Field>
+        )}
         <Field label={tr("የተጠቃሚ ስም", "Username")} required>
           <Input
             value={username}
@@ -608,14 +637,28 @@ function ResetPasswordModal({
 }) {
   const tr = (am: string, en: string) => (locale === "am" ? am : en);
   const [saving, setSaving] = useState(false);
+  const [temporaryPassword, setTemporaryPassword] = useState("");
+
+  useEffect(() => {
+    if (!user) setTemporaryPassword("");
+  }, [user]);
 
   const submit = async () => {
     if (!user) return;
+    if (temporaryPassword.length < 16) {
+      return toast.error(
+        tr("ጊዜያዊ የይለፍ ቃሉ ቢያንስ 16 ቁምፊ መሆን አለበት", "Temporary password must be at least 16 characters"),
+      );
+    }
     setSaving(true);
     try {
-      await resetUserPassword(user.id);
+      unwrap(await resetUserPassword(user.id, temporaryPassword));
+      setTemporaryPassword("");
       toast.success(
-        tr("የይለፍ ቃል ወደ Insurance123 ተቀይሯል", "Password reset to Insurance123"),
+        tr(
+          "የይለፍ ቃሉ ተቀይሯል። በደህንነት ያካፍሉ።",
+          "Password reset. Share the temporary password securely.",
+        ),
       );
       onSaved();
     } catch (err) {
@@ -637,7 +680,7 @@ function ResetPasswordModal({
             {tr("ሰርዝ", "Cancel")}
           </Button>
           <Button variant="danger" size="sm" onClick={submit} loading={saving}>
-            {tr("ወደ ነባሪ መልስ", "Reset to Default")}
+            {tr("የይለፍ ቃል አስቀምጥ", "Set temporary password")}
           </Button>
         </>
       }
@@ -652,10 +695,20 @@ function ResetPasswordModal({
           </p>
           <p className="mt-3 rounded-[var(--r)] border border-[color:var(--warn-line)] bg-[color:var(--warn-2)] px-3 py-2 text-xs text-[color:var(--warn)]">
             {tr(
-              "የይለፍ ቃሉ ወደ Insurance123 ይመለሳል። ተጠቃሚው በሚቀጥለው ጊዜ ሲገባ እንዲቀይረው ይጠየቃል።",
-              "The password will be reset to Insurance123. The user will be forced to change it on their next login.",
+              "ቢያንስ 16 ቁምፊ ያለው ጊዜያዊ የይለፍ ቃል ያዘጋጁ። ተጠቃሚው በሚቀጥለው መግቢያ ላይ ይቀይረዋል።",
+              "Set a temporary password of at least 16 characters. The user must change it at next sign-in.",
             )}
           </p>
+          <Field label={tr("ጊዜያዊ የይለፍ ቃል", "Temporary password")} required>
+            <Input
+              type="password"
+              value={temporaryPassword}
+              onChange={(e) => setTemporaryPassword(e.target.value)}
+              autoComplete="new-password"
+              minLength={16}
+              maxLength={128}
+            />
+          </Field>
         </>
       )}
     </Modal>

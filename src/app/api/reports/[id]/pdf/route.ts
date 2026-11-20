@@ -2,7 +2,7 @@ import { renderToBuffer } from "@react-pdf/renderer";
 import { NextRequest } from "next/server";
 import { getReport } from "@/server/queries/reports";
 import { SurveyReportPdf } from "@/pdf/SurveyReportPdf";
-import { auth } from "@/server/auth";
+import { getActiveSession } from "@/server/permissions";
 import { getMessages } from "@/lib/i18n";
 import type { Locale } from "@/lib/zod";
 
@@ -10,8 +10,8 @@ export async function GET(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const session = await auth();
-  if (!session?.user) {
+  const user = await getActiveSession();
+  if (!user) {
     return new Response("Unauthorized", { status: 401 });
   }
 
@@ -20,7 +20,7 @@ export async function GET(
   if (!data) {
     return new Response("Not found", { status: 404 });
   }
-  if (session.user.role === "surveyor" && data.report.surveyorId !== session.user.id) {
+  if (user.role === "surveyor" && data.report.surveyorId !== user.id) {
     return new Response("Forbidden", { status: 403 });
   }
 

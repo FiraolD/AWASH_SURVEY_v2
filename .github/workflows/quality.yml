@@ -32,14 +32,17 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Audit production dependencies
+        run: npm audit --audit-level=high
+
       - name: TypeScript typecheck
         run: npm run typecheck
 
       - name: Authorization regression tests
         run: npm test
 
-      - name: Install pinned lint tooling (temporary until added to lockfile)
-        run: npm install --no-save --package-lock=false eslint@8.57.1 eslint-config-next@15.5.27
-
       - name: ESLint
         run: npm run lint
+
+      - name: Production build
+        run: npm run build

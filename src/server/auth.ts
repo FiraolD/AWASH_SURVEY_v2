@@ -5,7 +5,13 @@ import { eq } from "drizzle-orm";
 import { db } from "~db/index";
 import { users } from "~db/schema";
 import { authConfig } from "./auth.config";
-import { clearLoginFailures, loginKey, loginLock, registerLoginFailure } from "./login-throttle";
+import {
+  clearLoginFailures,
+  loginKey,
+  loginLock,
+  registerLoginFailure,
+  trustedClientAddress,
+} from "./login-throttle";
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   ...authConfig,
@@ -21,9 +27,11 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         const rawPassword = String(credentials?.password ?? "");
         if (!rawUsername || !rawPassword) return null;
 
-        const ip = request?.headers?.get?.("x-forwarded-for")?.split(",")[0]?.trim() ?? "";
-        const key = loginKey(rawUsername, ip);
-        if (loginLock(key).locked) return null; // locked out: do not even check the password
+        const key = loginKey(
+          rawUsername,
+          request ? trustedClientAddress(request.headers) : null,
+        );
+        if ((await loginLock(key)).locked) return null;
 
         let [user] = await db
           .select()
@@ -48,20 +56,20 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         }
 
         if (!user || !user.isActive) {
-          registerLoginFailure(key);
+          await registerLoginFailure(key);
           return null;
         }
 
         const isValid = await bcrypt.compare(
-          credentials.password as string,
+          rawPassword,
           user.passwordHash
         );
 
         if (!isValid) {
-          registerLoginFailure(key);
+          await registerLoginFailure(key);
           return null;
         }
-        clearLoginFailures(key);
+        await clearLoginFailures(key);
 
         // FIX: Wrap the update in a try/catch so it doesn't crash the login if the DB query fails
         try {

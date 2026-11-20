@@ -9,8 +9,6 @@ import { toast } from "@/components/ui/Toast";
 import { unwrap } from "@/lib/action-result";
 import { changePassword } from "@/server/actions/auth";
 
-const DEFAULT_PASSWORD = "Insurance123";
-
 function strengthOf(pw: string): number {
   const points = [
     pw.length >= 8,
@@ -43,8 +41,7 @@ export default function ChangePasswordPage() {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (newPassword.length < 8) return toast.error(tr("የይለፍ ቃል ቢያንስ 8 ቁምፊ መሆን አለበት", "Password must be at least 8 characters"));
-    if (newPassword === DEFAULT_PASSWORD) return toast.error(tr("ከነባሪው የተለየ የይለፍ ቃል ይምረጡ", "Please choose a password different from the default one"));
+    if (newPassword.length < 12) return toast.error(tr("የይለፍ ቃል ቢያንስ 12 ቁምፊ መሆን አለበት", "Password must be at least 12 characters"));
     if (newPassword !== confirmPassword) return toast.error(tr("የይለፍ ቃሎቹ አይመሳሰሉም", "Passwords do not match"));
 
     setSaving(true);
@@ -65,12 +62,12 @@ export default function ChangePasswordPage() {
         <h1 className="mb-2 text-2xl font-semibold text-[color:var(--ink)]">{tr("የይለፍ ቃል ቀይር", "Change password")}</h1>
         <p className="mb-6 text-sm text-[color:var(--mut)]">
           {tr(
-            "ለደህንነት ሲባል ከመቀጠልዎ በፊት ነባሪውን የይለፍ ቃል መቀየር አለብዎት።",
-            "For security reasons, you must change your default password before continuing.",
+            "ለደህንነት ሲባል ጠንካራ የይለፍ ቃል ይምረጡ።",
+            "Choose a strong password to protect your account.",
           )}
         </p>
         <form onSubmit={submit} className="space-y-4">
-          <Field label={tr("አዲስ የይለፍ ቃል", "New password")} required hint={tr("ቢያንስ 8 ቁምፊ", "At least 8 characters")}>
+          <Field label={tr("አዲስ የይለፍ ቃል", "New password")} required hint={tr("ቢያንስ 12 ቁምፊ", "At least 12 characters")}>
             <Input
               type={show ? "text" : "password"}
               value={newPassword}

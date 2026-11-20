@@ -3,6 +3,10 @@ import { z } from "zod";
 import { db, schema } from "~db/index";
 import { getActiveSession, requireRole } from "@/server/permissions";
 import {
+  readLimitedBody,
+  RequestBodyTooLargeError,
+} from "@/lib/http/read-limited-body";
+import {
   clearErrorLogs,
   getErrorLogs,
   getErrorLogSummary,
@@ -19,7 +23,7 @@ const PostErrorSchema = z.object({
   message: z.string().min(1).max(1000),
   stack: z.string().max(4000).nullable().optional(),
   route: z.string().max(240).nullable().optional(),
-  meta: z.record(z.unknown()).nullable().optional(),
+  meta: z.record(z.string(), z.unknown()).nullable().optional(),
 });
 
 export async function GET(req: NextRequest) {
@@ -52,12 +56,28 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
+    const sessionUser = await getActiveSession();
+    if (!sessionUser) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    if (!req.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
+      return NextResponse.json(
+        { error: "Content-Type must be application/json." },
+        { status: 415 },
+      );
+    }
+
+    const maxBytes = 16 * 1024;
+    const contentLength = Number(req.headers.get("content-length"));
+    if (Number.isFinite(contentLength) && contentLength > maxBytes) {
+      return NextResponse.json({ error: "Error payload is too large." }, { status: 413 });
+    }
+    const bytes = await readLimitedBody(req.body, maxBytes);
+    const body = JSON.parse(new TextDecoder().decode(bytes));
     const parsed = PostErrorSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json({ error: "Invalid error payload" }, { status: 400 });
     }
-    const sessionUser = await getActiveSession().catch(() => null);
     const entry = recordErrorLog({
       level: parsed.data.level,
       source: parsed.data.source,
@@ -69,8 +89,15 @@ export async function POST(req: NextRequest) {
       meta: parsed.data.meta ?? null,
     });
     return NextResponse.json({ ok: true, id: entry.id }, { status: 201 });
-  } catch {
-    return NextResponse.json({ error: "Failed to record error" }, { status: 400 });
+  } catch (error) {
+    if (error instanceof RequestBodyTooLargeError) {
+      return NextResponse.json({ error: "Error payload is too large." }, { status: 413 });
+    }
+    if (error instanceof SyntaxError) {
+      return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 });
+    }
+    console.error("Failed to record client error:", error);
+    return NextResponse.json({ error: "Failed to record error" }, { status: 500 });
   }
 }
 

@@ -1,8 +1,24 @@
 import { config } from "dotenv";
 config({ path: ".env" });
 
+function required(name: string): string {
+  const value = process.env[name]?.trim();
+  if (!value) {
+    throw new Error(`${name} must be set to create the initial administrator.`);
+  }
+  return value;
+}
+
 async function seed() {
   console.log("🌱 Starting seed...");
+  const adminUsername = required("INITIAL_ADMIN_USERNAME");
+  const adminEmail = required("INITIAL_ADMIN_EMAIL").toLowerCase();
+  const adminFullName = required("INITIAL_ADMIN_FULL_NAME");
+  const adminPassword = required("INITIAL_ADMIN_PASSWORD");
+
+  if (adminPassword.length < 16) {
+    throw new Error("INITIAL_ADMIN_PASSWORD must be at least 16 characters.");
+  }
 
   // Use dynamic imports so dotenv runs FIRST and loads DATABASE_URL
   const { db } = await import("../client");
@@ -47,25 +63,25 @@ async function seed() {
   const existingAdmin = await db
     .select()
     .from(users)
-    .where(eq(users.username, "admin"))
+    .where(eq(users.username, adminUsername))
     .limit(1);
 
   if (existingAdmin.length === 0) {
-    const passwordHash = await bcrypt.default.hash("Insurance123", 10);
+    const passwordHash = await bcrypt.default.hash(adminPassword, 12);
 
     await db.insert(users).values({
-      username: "admin",
-      email: "admin@awash.example",
-      fullName: "System Admin",
+      username: adminUsername,
+      email: adminEmail,
+      fullName: adminFullName,
       passwordHash: passwordHash,
       role: "admin",
       branchId: defaultBranch.id,
       preferredLang: "am",
       isActive: true,
-      mustChangePassword: false, 
+      mustChangePassword: true,
     });
 
-    console.log("    ✅ Admin user created (username: admin, password: Insurance123)");
+    console.log(`    ✅ Initial admin user created (username: ${adminUsername}); password change is required on first sign-in.`);
   } else {
     console.log("    ⏭️ Admin user already exists, skipping.");
   }

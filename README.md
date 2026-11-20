@@ -1,276 +1,126 @@
-<<<<<<< HEAD
-<<<<<<< HEAD
-# AWASH_SURVEY
-=======
-# Awash Insurance — Motor Damage Survey System
-=======
-Awash Insurance — Motor Damage Survey System
->>>>>>> ea53a301 (added comprehensive redame file and updated the pdf report format to make it bilingual)
-
-A comprehensive, bilingual (English / አማርኛ), role-based web application for managing motor vehicle damage assessments, spare-parts catalogues, and report generation. Built for Awash Insurance.
-📖 Project Overview
-
-The Awash Survey application digitizes the manual survey-report workflow. Surveyors can search a curated catalogue of spare parts, mark them as Replace or Repair, specify part conditions (New/Used, Genuine/Local, Salvage/ቅሪት), and generate a formatted A4 PDF that precisely matches Awash Insurance's official printed form.
-
-The system handles multiple roles, enforces strict data integrity, maintains a comprehensive audit trail of every change, and is designed to run on-premise on a local network (LAN).
-Key Features
-
-    Bilingual UI: Full support for English and Amharic (with Afaan Oromo ready to enable).
-
-    Smart Search: Homophone-tolerant Amharic search and typo-tolerant English search.
-
-    Role-Based Access: Admins manage users and system settings; Supervisors manage parts and reports; Surveyors create reports.
-
-    Dynamic Reports: Add/remove parts, bulk move, drag-to-reorder, and undo.
-
-    Condition Tracking: Every replacement part tracks Condition (New/Used), Origin (Genuine/Local), and Recovery status (Salvage/ቅሪት).
-
-    Auto-Generated PDF: Generates an exact replica of the Awash form, complete with a dynamic official stamp overlay on finalized reports.
-
-    Immutable Audit Log: Database-level triggers capture who changed what and when, including diffs for every update.
-
-    Admin SQL Console: A restricted, admin-only SQL runner for database maintenance.
-
-    Automated Backups: Scripts provided for daily database dumps.
-
-🛠 Tech Stack
-Layer	Technology
-Framework	Next.js 15 (App Router, Server Actions)
-Language	TypeScript
-Database	PostgreSQL 15+
-ORM	Drizzle ORM
-Authentication	Auth.js v5 (NextAuth)
-Styling	Tailwind CSS, Radix UI (primitives)
-PDF Generation	@react-pdf/renderer
-File Parsing	xlsx (SheetJS)
-📂 Project Structure
-text
-
-awash-survey/
-├── db/
-│   ├── migrations/         # Raw SQL migrations (0001_init.sql, etc.)
-│   ├── seed/               # Seed data (users, branches, parts)
-│   ├── client.ts           # Pure Node Postgres connection (for CLI)
-│   ├── index.ts            # Next.js wrapper for DB connection
-│   └── schema.ts           # Drizzle schema definitions
-├── scripts/
-│   ├── backup-db.ps1       # Windows backup script
-│   ├── backup-db.sh        # Linux backup script
-│   ├── import-branches.ts  # Import branch list from data file
-│   └── import-parts.ts     # Import parts from Excel
-├── src/
-│   ├── app/
-│   │   ├── [locale]/       # Localized routes (en, am)
-│   │   │   ├── (app)/      # Authenticated routes
-│   │   │   │   ├── admin/  # Parts, Users, Audit, SQL
-│   │   │   │   └── reports/# Report list, editor, preview
-│   │   │   └── login/      # Login page
-│   │   └── api/            # API routes (PDF, health, search)
-│   ├── components/         # React UI components
-│   ├── pdf/                # PDF generation component
-│   ├── server/             # Server-only logic
-│   │   ├── actions/        # Server actions (mutations)
-│   │   ├── queries/        # Read-only DB queries
-│   │   ├── audit.ts        # withActor() transaction wrapper
-│   │   ├── auth.ts         # NextAuth configuration
-│   │   └── permissions.ts  # Role capabilities matrix
-│   ├── lib/                # Utility functions (env, i18n, zod)
-│   └── messages/           # JSON translation files (en, am, om)
-├── public/
-│   ├── logo.jpg            # Company logo
-│   ├── stamp.png           # Official claims stamp
-│   └── fonts/              # NotoSansEthiopic fonts for PDF
-├── .env.example            # Environment variable template
-├── next.config.mjs         # Next.js configuration
-├── package.json            # Dependencies and scripts
-└── tailwind.config.ts      # Tailwind configuration
+# Awash Insurance Motor Damage Survey
 
-🚀 Detailed Setup Guide
-1. Prerequisites
-
-Ensure you have the following installed:
-
-    Node.js 20.x (LTS)
-
-    PostgreSQL 15+
-
-    Git
-
-2. Install Dependencies
-bash
-
-git clone <repository-url>
-cd awash-survey
-npm install
-<<<<<<< HEAD
-npm run db:migrate      # applies db/migrations/0001_init.sql
-npm run db:seed         # languages, branches, two demo users
-npm run parts:import    # reads db/seed/parts.xlsx (falls back to sample)
-npm run dev
->>>>>>> 29db77f9 (initial commit)
-=======
+A bilingual (English and Amharic) web application for managing vehicle damage surveys, parts catalogues, report approvals, PDF generation, and audit history.
 
-3. Database Setup
+## Stack
 
-Create a database and enable the required extensions. Open psql or your database manager:
-sql
+- Next.js App Router and React
+- TypeScript
+- PostgreSQL with Drizzle ORM
+- Auth.js
+- Tailwind CSS
 
-CREATE DATABASE survey_spare;
-\c survey_spare
-CREATE EXTENSION IF NOT EXISTS pg_trgm;   -- For fuzzy search
-CREATE EXTENSION IF NOT EXISTS citext;    -- For case-insensitive emails
+## Requirements
 
-4. Configure Environment Variables
+- Node.js 22.x
+- PostgreSQL 15 or newer
+- npm
 
-Copy the example file and edit it:
-bash
+## Local setup
 
-cp .env.example .env
+1. Install dependencies and create a local environment file:
 
-Update the .env file with your specific values:
-env
+   ```powershell
+   npm ci
+   Copy-Item .env.example .env
+   ```
 
-# Database connection string
-# Note: If your password contains special characters (like @), URL-encode them (e.g., @ becomes %40)
-DATABASE_URL=postgres://postgres:my%40password@localhost:5432/survey_spare
+2. Set `DATABASE_URL` and a unique, random `AUTH_SECRET` of at least 32 characters in `.env`. Configure `INITIAL_ADMIN_USERNAME`, `INITIAL_ADMIN_EMAIL`, `INITIAL_ADMIN_FULL_NAME`, and a unique `INITIAL_ADMIN_PASSWORD` of at least 16 characters for the initial administrator.
 
-# Auth.js security (Generate a new one with: openssl rand -base64 32)
-AUTH_SECRET=your-super-long-random-secret-key-here
+   Generate an authentication secret with:
 
-# Optional: Set this if accessing via a fixed LAN IP. 
-# Leave blank to let Auth.js dynamically use the incoming Host header.
-# AUTH_URL=http://10.1.12.21:3099
+   ```powershell
+   node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"
+   ```
 
-# Enable the Admin SQL Console (Set to 'false' or remove in production)
-ALLOW_SQL_CONSOLE=true
+3. Create the PostgreSQL database and apply migrations:
 
-# App Defaults
-NEXT_PUBLIC_APP_NAME="Awash Survey"
-DEFAULT_LOCALE=am
+   ```powershell
+   npm run db:migrate
+   npm run db:seed
+   ```
 
-5. Database Migrations & Seeding
+   The initial administrator is created with a required password change. The seed command does not create default credentials.
+   Administrators set individual temporary passwords of at least 16 characters for new or reset accounts; those users must change them at next sign-in. Share temporary passwords through a secure channel.
 
-Run the migrations to build the schema, then seed the initial data.
-bash
+4. Start the development server:
 
-# Apply all SQL migrations
-npm run db:migrate
+   ```powershell
+   npm run dev
+   ```
 
-# Seed languages, branches, and the initial admin user
-npm run db:seed
+   Open `http://localhost:3099`.
 
-# Import the parts catalogue from db/seed/parts.xlsx
-# (If the Excel file is missing, it imports a small sample set)
-npm run parts:import
+## Environment variables
 
-6. Add Static Assets
+See [.env.example](./.env.example) for the complete template.
 
-You must place three files in the public/ folder for the app to function fully:
+| Variable | Purpose |
+| --- | --- |
+| `DATABASE_URL` | PostgreSQL connection string |
+| `AUTH_SECRET` | Unique Auth.js signing/encryption secret; required in production |
+| `AUTH_URL` | Public application URL used by Auth.js when required by the deployment |
+| `APP_URL` | Public origin used to allow the trusted reverse-proxy host for Server Actions |
+| `TRUST_PROXY_HEADERS` | Set to `true` only when a trusted proxy overwrites `X-Forwarded-For` |
+| `ALLOW_SQL_CONSOLE` | Enables the privileged SQL console; leave disabled unless explicitly needed |
+| `DEFAULT_LOCALE` | Default locale (`am`, `en`, or `om`) |
+| `INITIAL_ADMIN_*` | Required once when seeding the initial administrator |
+| `POSTGRES_USER`, `POSTGRES_PASSWORD` | PostgreSQL credentials for Docker Compose |
 
-    logo.jpg — The Awash Insurance logo (used in the app header and PDF).
+Never commit `.env`, production secrets, database dumps, or backup files. Use TLS in production, restrict database network access, and use strong unique passwords. When using Docker Compose, use URL-safe characters in `POSTGRES_PASSWORD` because it is embedded in `DATABASE_URL`.
 
-    stamp.png — The official circular claims stamp (transparent background recommended).
+## Docker Compose
 
-    fonts/NotoSansEthiopic-Regular.ttf and fonts/NotoSansEthiopic-Bold.ttf — Required for Amharic PDF rendering. Download from Google Fonts.
+Configure `.env` with the required PostgreSQL and Auth.js values, including the public `APP_URL`, then run:
 
-7. Start the Development Server
-bash
+```powershell
+docker compose up --build -d
+```
 
-npm run dev
+The application is exposed on port `3099`. Docker builds use the repository's lowercase `dockerfile`; deployments must preserve that filename. Apply migrations and seed the initial administrator before starting the application:
 
-Open http://localhost:3099 in your browser.
-Default Admin Login: admin@awash.example / changeme
-🔐 Roles & Permissions
+```powershell
+docker compose build
+docker compose up -d db
+docker compose run --rm --no-deps app node ./node_modules/tsx/dist/cli.mjs db/migrate.ts
+docker compose run --rm --no-deps app node ./node_modules/tsx/dist/cli.mjs db/seed/seed.ts
+docker compose up -d app
+```
 
-The system uses a capability-based access control matrix defined in src/server/permissions.ts.
-Capability	Admin	Supervisor	Surveyor
-View Reports	✅	✅	✅
-Create / Edit Reports	✅	✅	✅
-Finalize Reports	✅	✅	✅
-Reopen Reports	✅	✅	✅
-Void Reports	✅	✅	❌
-View Parts Catalogue	✅	✅	❌
-Add/Edit Parts	✅	✅	❌
-Manage Users	✅	❌	❌
-View Audit Log	✅	❌	❌
-Run Admin SQL	✅	❌	❌
-🗄 Database & Auditing
-Migrations
+The container runs as a non-root user.
 
-Migrations are plain SQL files located in db/migrations/. They are applied sequentially using npm run db:migrate.
-Never edit an applied migration. Always create a new 000X_description.sql file.
-Audit Logging
+## Quality checks
 
-Every database write is logged. The app uses a withActor(actor, fn) wrapper in src/server/audit.ts which wraps mutations in a transaction and sets app.user_id locally. Database triggers (audit_row()) capture the exact diff of the change.
+```powershell
+npm run typecheck
+npm test
+npm run lint
+npm run build
+```
 
-You can view the audit log in the Admin UI (/admin/audit).
-Backups
-
-The system includes backup scripts (scripts/backup-db.ps1 for Windows, scripts/backup-db.sh for Linux).
-bash
-
-# Run a manual backup
-npm run db:backup
-
-This creates a timestamped .sql file in the backups/ directory.
-📄 PDF Generation & Printing
-
-The PDF is generated on-the-fly via the API route /api/reports/[id]/pdf.
-
-    Finalized Reports: If a report status is finalized, a transparent stamp image (public/stamp.png) is overlaid on the document.
-
-    Salvage Parts: Parts marked as salvage have their serial numbers (ተ.ቁ) automatically populated in Notice #4 (በተራ ቁጥር 1, 2 ዕቃዎች ለኩባንያ ሪከቨሪ ይመለሳል።).
-
-Customizing the PDF
-
-If you need to tweak the PDF layout, the files to edit are:
-
-    src/pdf/SurveyReportPdf.tsx (For the downloaded PDF)
-
-    src/components/PrintSheet.tsx (For the HTML preview / browser print)
-
-Note: The PDF uses a fixed 22-row layout per page to guarantee the notes fit on the same page. If you change row heights, you must recalculate the ROWS constant.
-🐛 Troubleshooting & Known Issues
-
-1. "Jest worker encountered 2 child process exceptions" on Windows
-
-    Cause: Windows file locking (often antivirus) or memory limits during Next.js compilation.
-
-    Fix: We disabled workerThreads in next.config.mjs. If it persists, delete .next, add an antivirus exclusion for the project folder, and ensure the npm run dev script uses node --max-old-space-size=4096.
-
-2. "Failed to find Server Action... This request might be from an older deployment"
-
-    Cause: The browser is holding onto old JavaScript, but the server has recompiled with new Action IDs.
-
-    Fix: Delete .next, restart the server, and Hard Refresh (Ctrl+Shift+R) the browser. The next.config.mjs has been configured to prevent browsers from aggressively caching these runtime chunks.
-
-3. Redirects go to localhost instead of the LAN IP
-
-    Cause: AUTH_URL is explicitly set to localhost in .env.
-
-    Fix: Remove the AUTH_URL line from .env completely. Ensure AUTH_TRUST_HOST=true is set. NextAuth will then use the incoming request's Host header.
-
-4. Login fails / Foreign Key Violation on Report Creation
-
-    Cause: You reset the database, but your browser still has a session cookie from the old database with a User ID that no longer exists.
-
-    Fix: Sign out, clear your browser cookies for the site, and sign in again.
-
-5. Special characters in Database Password
-
-    Cause: If your PostgreSQL password contains @, :, or /, it breaks the DATABASE_URL.
-
-    Fix: URL-encode the password in .env. (e.g., password@123 becomes password%40123). Alternatively, change the database password to alphanumeric only.
-
-📦 Production Deployment
-
-To run the app in production:
-
-    Run npm run preflight to ensure there are no TypeScript or Lint errors.
-
-    Build the app: npm run build
-
-    Start the server: npm run start
-
-For a Linux server, use systemd to keep the Node process alive. If deploying via Docker, use the provided docker-compose.prod.yml (ensure you set all production environment variables in the host environment, not in the git repository).
->>>>>>> ea53a301 (added comprehensive redame file and updated the pdf report format to make it bilingual)
+`npm run preflight` runs the typecheck and production build. CI runs all four quality checks on Node.js 22.
+
+## Backups and restore
+
+Use `npm run db:backup` for a database backup. Store backups outside the application host when possible and test restores regularly. The administrative restore endpoint accepts JSON or multipart uploads up to 50 MiB; larger backups must be handled through a controlled database restore procedure.
+
+## Production deployment checklist
+
+- Set `NODE_ENV=production`, `DATABASE_URL`, a unique `AUTH_SECRET`, and the correct `APP_URL`.
+- Run migrations before serving traffic; take and verify a backup before schema changes.
+- Keep the SQL console disabled unless operationally required.
+- Configure the reverse proxy to overwrite forwarded headers. Only then enable `TRUST_PROXY_HEADERS`.
+- Serve traffic over HTTPS and restrict access to administrative routes and the database.
+- Configure monitoring, log retention, backup rotation, and an incident response process.
+- Review dependency advisories and run the quality checks before each release.
+
+## Project layout
+
+- `src/app/` — localized pages and API routes
+- `src/components/` — React UI
+- `src/server/actions/` — server-side mutations
+- `src/server/queries/` — database queries
+- `src/server/permissions.ts` — role and active-account checks
+- `src/pdf/` — PDF generation
+- `db/migrations/` — ordered PostgreSQL migrations
+- `db/seed/` — initial seed scripts

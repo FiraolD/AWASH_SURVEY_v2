@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { renderToBuffer } from "@react-pdf/renderer";
-import { auth } from "@/server/auth";
+import { getActiveSession } from "@/server/permissions";
 import { listBranches } from "@/server/queries/branches";
 import { listUsers } from "@/server/queries/users";
 import {
@@ -32,8 +32,8 @@ const FILENAME_SLUGS: Record<ExportReportType, string> = {
 };
 
 export async function GET(req: NextRequest) {
-  const session = await auth();
-  if (!session?.user?.id) {
+  const user = await getActiveSession();
+  if (!user?.id) {
     return new Response("Unauthorized", { status: 401 });
   }
 
@@ -43,7 +43,7 @@ export async function GET(req: NextRequest) {
   const isAm = locale === "am";
   const tr = (am: string, en: string) => (isAm ? am : en);
 
-  const isSurveyor = session.user.role === "surveyor";
+  const isSurveyor = user.role === "surveyor";
   const coverageRaw = sp.get("coverage");
   const hasSalvageRaw = sp.get("hasSalvage");
   const sortByRaw = sp.get("sortBy");
@@ -60,6 +60,12 @@ export async function GET(req: NextRequest) {
         .map((s) => s.trim())
         .filter(Boolean)
     : undefined;
+  if (reportIds && reportIds.length > 5000) {
+    return NextResponse.json(
+      { error: "Select no more than 5,000 reports per export." },
+      { status: 413 },
+    );
+  }
 
   const includeItems =
     sp.get("includeItems") === "1" || sp.get("includeItems") === "true";
@@ -69,7 +75,7 @@ export async function GET(req: NextRequest) {
     dateTo: sp.get("dateTo") || undefined,
     branchId: parseIntOpt(sp.get("branchId")),
     surveyorId: isSurveyor
-      ? session.user.id
+      ? user.id
       : sp.get("surveyorId") || undefined,
     coverage:
       coverageRaw === "comprehensive" || coverageRaw === "third_party"
@@ -98,6 +104,13 @@ export async function GET(req: NextRequest) {
   };
 
   const data = await listFinalizedReportsForExport(filters);
+
+  if (data.truncated && format !== "preview") {
+    return NextResponse.json(
+      { error: "Narrow the filters to export 5,000 reports or fewer." },
+      { status: 413 },
+    );
+  }
 
   if (format === "preview") {
     return NextResponse.json(data, {
@@ -146,7 +159,7 @@ export async function GET(req: NextRequest) {
     const u = allUsers.find((x) => x.id === filters.surveyorId);
     filterLabels.push({
       label: tr("ሰርቬየር", "Surveyor"),
-      value: u?.fullName ?? (session.user.name || session.user.email || filters.surveyorId),
+      value: u?.fullName ?? (user.name || user.email || filters.surveyorId),
     });
   }
   if (filters.reportNo) {
@@ -196,7 +209,7 @@ export async function GET(req: NextRequest) {
     second: "2-digit",
     hour12: true,
   });
-  const exportedBy = session.user.name || session.user.email || "User";
+  const exportedBy = user.name || user.email || "User";
   const fileBase = FILENAME_SLUGS[exportType] ?? "awash-finalized-reports";
 
   if (format === "xlsx" || format === "excel") {

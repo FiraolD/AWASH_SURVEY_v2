@@ -501,6 +501,18 @@ export function ReportsExportClient({
         </div>
       </header>
 
+      {data.truncated && (
+        <div
+          role="status"
+          className="rounded-lg border border-[color:var(--warn-line)] bg-[color:var(--warn-2)] px-4 py-3 text-sm text-[color:var(--warn)]"
+        >
+          {tr(
+            "ከ5,000 በላይ የተጠናቀቁ ሪፖርቶች አሉ። ዝርዝሩ የመጀመሪያዎቹን 5,000 ብቻ ያሳያል፤ ለማውረድ ፍለጋውን ያጥቡ።",
+            "More than 5,000 finalized reports match. Only the first 5,000 are shown; narrow the filters before exporting.",
+          )}
+        </div>
+      )}
+
       {/* On-Page Report Type Chooser Bar */}
       <section
         aria-label={tr("የሚላከውን የሪፖርት ዓይነት ይምረጡ", "Select Report Type to Export")}

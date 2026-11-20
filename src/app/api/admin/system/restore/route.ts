@@ -2,9 +2,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/server/permissions";
 import { restoreDatabaseBackup } from "@/server/system/healthAndBackup";
 import { formatErrorDetails, recordErrorLog } from "@/lib/system/errorLog";
+import {
+  readLimitedBody,
+  RequestBodyTooLargeError,
+} from "@/lib/http/read-limited-body";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
+const MAX_BACKUP_BYTES = 50 * 1024 * 1024;
 
 export async function POST(req: NextRequest) {
   let admin;
@@ -20,10 +25,26 @@ export async function POST(req: NextRequest) {
 
   try {
     const contentType = req.headers.get("content-type") ?? "";
+    if (
+      !contentType.toLowerCase().startsWith("multipart/form-data") &&
+      !contentType.toLowerCase().startsWith("application/json")
+    ) {
+      return NextResponse.json(
+        { error: "Content-Type must be application/json or multipart/form-data." },
+        { status: 415 },
+      );
+    }
+    const contentLength = Number(req.headers.get("content-length"));
+    if (Number.isFinite(contentLength) && contentLength > MAX_BACKUP_BYTES) {
+      throw new RequestBodyTooLargeError(MAX_BACKUP_BYTES);
+    }
+    const body = await readLimitedBody(req.body, MAX_BACKUP_BYTES);
     let rawJson: unknown;
 
-    if (contentType.includes("multipart/form-data")) {
-      const formData = await req.formData();
+    if (contentType.toLowerCase().startsWith("multipart/form-data")) {
+      const formData = await new Response(new Uint8Array(body), {
+        headers: { "content-type": contentType },
+      }).formData();
       const file = formData.get("file");
       if (!(file instanceof File)) {
         return NextResponse.json(
@@ -31,10 +52,13 @@ export async function POST(req: NextRequest) {
           { status: 400 },
         );
       }
+      if (file.size > MAX_BACKUP_BYTES) {
+        throw new RequestBodyTooLargeError(MAX_BACKUP_BYTES);
+      }
       const text = await file.text();
       rawJson = JSON.parse(text);
     } else {
-      rawJson = await req.json();
+      rawJson = JSON.parse(new TextDecoder().decode(body));
     }
 
     const result = await restoreDatabaseBackup(rawJson, {
@@ -58,13 +82,20 @@ export async function POST(req: NextRequest) {
       userEmail: admin.email ?? null,
     });
     const isClientValidation =
+      err instanceof RequestBodyTooLargeError ||
       err instanceof SyntaxError ||
       /Invalid backup file|Backup rejected|Missing backup file/i.test(
         details.message,
       );
     return NextResponse.json(
       { error: details.message },
-      { status: isClientValidation ? 400 : 500 },
+      {
+        status: err instanceof RequestBodyTooLargeError
+          ? 413
+          : isClientValidation
+            ? 400
+            : 500,
+      },
     );
   }
 }

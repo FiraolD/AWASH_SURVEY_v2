@@ -14,43 +14,35 @@ export function ThemeToggle({ locale = "en" }: { locale?: string }) {
 
   const isAm = locale === "am";
   const current = mounted ? resolvedTheme : "light";
+  const isDark = current === "dark";
+  const nextTheme = isDark ? "light" : "dark";
+  const label = isAm
+    ? isDark
+      ? "ብሩህ ገጽታ ቀይር"
+      : "ጨለማ ገጽታ ቀይር"
+    : isDark
+      ? "Switch to light mode"
+      : "Switch to dark mode";
 
   return (
-    <div
-      role="group"
-      aria-label={isAm ? "ገጽታ" : "Theme"}
-      className="inline-flex h-9 items-center rounded-[var(--r)] border border-[color:var(--line)] bg-[color:var(--surface-subtle)] p-0.5 text-xs"
+    <button
+      type="button"
+      onClick={() => setTheme(nextTheme)}
+      aria-label={label}
+      aria-pressed={isDark}
+      title={label}
+      className={
+        "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[color:var(--line)] bg-[color:var(--card)] text-[color:var(--ink-2)] shadow-[var(--shadow-xs)] hover:border-[color:var(--acc-line)] hover:bg-[color:var(--acc-2)] hover:text-[color:var(--acc)] " +
+        (isDark
+          ? "border-[color:var(--acc-line)] bg-[color:var(--acc-2)] text-[color:var(--acc)]"
+          : "")
+      }
     >
-      <button
-        type="button"
-        onClick={() => setTheme("light")}
-        aria-pressed={current === "light"}
-        title={isAm ? "ብሩህ ገጽታ" : "Light mode"}
-        className={
-          "inline-flex h-7 items-center gap-1 rounded-[6px] px-2 text-xs font-medium whitespace-nowrap transition-all " +
-          (current === "light"
-            ? "bg-[color:var(--card)] text-[color:var(--ink)] shadow-[var(--shadow-xs)]"
-            : "text-[color:var(--mut)] hover:text-[color:var(--ink)]")
-        }
-      >
-        <Sun className="h-3.5 w-3.5" />
-        <span className="hidden sm:inline">{isAm ? "ብሩህ" : "Light"}</span>
-      </button>
-      <button
-        type="button"
-        onClick={() => setTheme("dark")}
-        aria-pressed={current === "dark"}
-        title={isAm ? "ጨለማ ገጽታ" : "Dark mode"}
-        className={
-          "inline-flex h-7 items-center gap-1 rounded-[6px] px-2 text-xs font-medium whitespace-nowrap transition-all " +
-          (current === "dark"
-            ? "bg-[color:var(--card)] text-[color:var(--ink)] shadow-[var(--shadow-xs)]"
-            : "text-[color:var(--mut)] hover:text-[color:var(--ink)]")
-        }
-      >
-        <Moon className="h-3.5 w-3.5" />
-        <span className="hidden sm:inline">{isAm ? "ጨለማ" : "Dark"}</span>
-      </button>
-    </div>
+      {isDark ? (
+        <Sun aria-hidden="true" className="h-[18px] w-[18px]" />
+      ) : (
+        <Moon aria-hidden="true" className="h-[18px] w-[18px]" />
+      )}
+    </button>
   );
 }
