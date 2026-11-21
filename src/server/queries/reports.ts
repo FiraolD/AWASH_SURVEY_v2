@@ -459,6 +459,7 @@ export type ExportResult = {
   rows: ExportReportRow[];
   salvageItems: ExportSalvageItem[];
   summary: ExportSummary;
+  truncated?: boolean;
 };
 
 function toDateStr(v: unknown): string {
@@ -557,7 +558,13 @@ export async function listFinalizedReportsForExport(
     return true;
   });
 
-  const reportIds = filteredReports.map((r) => r.report.id);
+  const PREVIEW_CAP = 5000;
+  const truncated = filteredReports.length > PREVIEW_CAP;
+  const boundedReports = truncated
+    ? filteredReports.slice(0, PREVIEW_CAP)
+    : filteredReports;
+
+  const reportIds = boundedReports.map((r) => r.report.id);
   const itemsByReport = new Map<string, ExportReportItem[]>();
 
   if (reportIds.length > 0) {
@@ -594,7 +601,7 @@ export async function listFinalizedReportsForExport(
 
   type InternalRow = ExportReportRow & { _allItems: ExportReportItem[] };
 
-  let internalRows: InternalRow[] = filteredReports.map((entry) => {
+  let internalRows: InternalRow[] = boundedReports.map((entry) => {
     const r = entry.report;
     const rawItems = itemsByReport.get(r.id) ?? [];
     rawItems.sort((a, b) => {
@@ -769,6 +776,7 @@ export async function listFinalizedReportsForExport(
   return {
     rows,
     salvageItems,
+    truncated,
     summary: {
       totalReports: rows.length,
       totalReplaceItems,

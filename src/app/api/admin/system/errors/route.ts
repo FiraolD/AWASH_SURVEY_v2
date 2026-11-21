@@ -22,7 +22,7 @@ const PostErrorSchema = z.object({
   message: z.string().min(1).max(1000),
   stack: z.string().max(4000).nullable().optional(),
   route: z.string().max(240).nullable().optional(),
-  meta: z.record(z.unknown()).nullable().optional(),
+  meta: z.record(z.string(), z.unknown()).nullable().optional(),
 });
 
 export async function GET(req: NextRequest) {

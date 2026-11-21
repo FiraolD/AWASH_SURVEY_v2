@@ -357,7 +357,7 @@ export async function reopenReport(reportId: string, reason?: string) {
           recordErrorLog({
             level: "warn",
             source: "reopen-report",
-            message: `Skipped revision snapshot insert (run migration 0007): ${details.message}`,
+            message: `Skipped revision snapshot insert (run migration 0008): ${details.message}`,
             userId: user.id,
             userEmail: user.email,
           });

@@ -1,6 +1,6 @@
 // Brute-force protection for the main sign-in.
 // Persists lockouts to PostgreSQL (`rate_limits`) when connected, with seamless
-// in-memory fallback for preview/mock mode or before migration 0007 runs.
+// in-memory fallback for preview/mock mode or before migration 0008 runs.
 import { isUsingMockDb, pool } from "~db/index";
 
 const MAX_FAILS = 5;
