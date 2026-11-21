@@ -50,24 +50,31 @@ async function seed() {
   const existingAdmin = await db
     .select()
     .from(users)
-    .where(eq(users.username, "admin"))
+    .where(eq(users.username, process.env.INITIAL_ADMIN_USERNAME?.trim() || "admin"))
     .limit(1);
 
   if (existingAdmin.length === 0) {
+    const username = process.env.INITIAL_ADMIN_USERNAME?.trim();
+    const email = process.env.INITIAL_ADMIN_EMAIL?.trim().toLowerCase();
+    const fullName = process.env.INITIAL_ADMIN_FULL_NAME?.trim();
     const initialPassword =
-      process.env.SEED_ADMIN_PASSWORD?.trim() || "Insurance123";
-    if (!process.env.SEED_ADMIN_PASSWORD) {
-      console.warn(
-        "    ⚠ SEED_ADMIN_PASSWORD not set — using default initial password; password rotation is enforced on first sign-in.",
+      process.env.INITIAL_ADMIN_PASSWORD?.trim() ||
+      process.env.SEED_ADMIN_PASSWORD?.trim();
+    if (!username || !email || !fullName || !initialPassword) {
+      throw new Error(
+        "Set INITIAL_ADMIN_USERNAME, INITIAL_ADMIN_EMAIL, INITIAL_ADMIN_FULL_NAME, and INITIAL_ADMIN_PASSWORD (or SEED_ADMIN_PASSWORD) before seeding.",
       );
+    }
+    if (initialPassword.length < 16) {
+      throw new Error("Initial administrator password must be at least 16 characters.");
     }
 
     const passwordHash = await bcrypt.default.hash(initialPassword, 10);
 
     await db.insert(users).values({
-      username: "admin",
-      email: "admin@awash.example",
-      fullName: "System Admin",
+      username,
+      email,
+      fullName,
       passwordHash,
       role: "admin",
       branchId: defaultBranch.id,
@@ -77,7 +84,7 @@ async function seed() {
     });
 
     console.log(
-      "    ✅ Admin user created (username: admin, mustChangePassword: true)",
+      `    ✅ Admin user created (username: ${username}, mustChangePassword: true)`,
     );
   } else {
     console.log("    ⏭️ Admin user already exists, skipping.");
