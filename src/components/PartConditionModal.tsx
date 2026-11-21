@@ -224,7 +224,7 @@ export function PartConditionModal({
             "ለምሳሌ፡ በግራ በኩል የተሰበረ (በአማርኛ መጻፍ ይችላሉ)...",
             "e.g. Scratched on left side...",
           )}
-          className="w-full resize-none rounded-[var(--r)] border border-[color:var(--line-2)] bg-[color:var(--card)] p-2.5 text-sm font-ethiopic text-[color:var(--ink)] placeholder:text-[color:var(--mut)] focus:border-[color:var(--acc)] focus:outline-none focus:ring-2 focus:ring-[color:var(--acc-ring)]"
+          className="w-full resize-none rounded-[var(--r)] border border-[color:var(--line-2)] bg-[color:var(--card)] p-2.5 text-sm font-ethiopic text-[color:var(--ink)] placeholder:text-[color:var(--mut)] focus:border-[color:var(--acc-ink)] focus:outline-none focus:ring-2 focus:ring-[color:var(--acc-ring)]"
         />
       </div>
     </Modal>
@@ -247,9 +247,9 @@ function ChoiceButton({
   small?: boolean;
 }) {
   const ring: Record<typeof tone, string> = {
-    acc: "border-[color:var(--acc)] bg-[color:var(--acc-2)] text-[color:var(--acc)] ring-1 ring-[color:var(--acc)]/20",
+    acc: "border-[color:var(--acc-ink)] bg-[color:var(--acc-2)] text-[color:var(--acc-ink)] ring-1 ring-[color:var(--acc-ink)]/20",
     warn: "border-[color:var(--warn)] bg-[color:var(--warn-2)] text-[color:var(--warn)] ring-1 ring-[color:var(--warn)]/20",
-    fix: "border-[color:var(--fix)] bg-[color:var(--fix-2)] text-[color:var(--fix)] ring-1 ring-[color:var(--fix)]/20",
+    fix: "border-[color:var(--fix-ink)] bg-[color:var(--fix-2)] text-[color:var(--fix-ink)] ring-1 ring-[color:var(--fix-ink)]/20",
     mut: "border-[color:var(--ink-2)] bg-[color:var(--surface-subtle)] text-[color:var(--ink)] ring-1 ring-[color:var(--ink-2)]/10",
   };
   return (

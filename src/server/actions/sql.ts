@@ -21,11 +21,18 @@ async function withConnection<T>(fn: (client: import("pg").PoolClient) => Promis
   if (!env.DATABASE_URL || isUsingMockDb()) {
     throw new Error("SQL console requires a connected PostgreSQL database (currently running in in-memory mock mode).");
   }
+  const sslOpt =
+    env.DATABASE_SSL === "verify-full"
+      ? { rejectUnauthorized: true }
+      : env.DATABASE_SSL === "require"
+        ? { rejectUnauthorized: false }
+        : undefined;
   const pool = new Pool({
     connectionString: env.DATABASE_URL,
     max: 1,
     idleTimeoutMillis: 1000,
     connectionTimeoutMillis: 5000,
+    ...(sslOpt ? { ssl: sslOpt } : {}),
   });
   const client = await pool.connect();
   try {
@@ -86,6 +93,16 @@ export async function runSql(input: {
   const user = await requireRole("admin");
   const text = input.text.trim();
   if (!text) throw new Error("Query is empty");
+
+  if (
+    !input.readOnly &&
+    env.NODE_ENV === "production" &&
+    process.env.ALLOW_SQL_WRITES !== "true"
+  ) {
+    throw new Error(
+      "Write queries via SQL console are disabled in production (set ALLOW_SQL_WRITES=true to override).",
+    );
+  }
 
   const { destructive, deleteAll } = await analyzeSql(text);
 

@@ -19,25 +19,27 @@
   --ink-2: #334155;
   --mut: #64748b;
 
-  /* 10% Brand Accent — Awash Insurance Blue */
-  --acc: #005baa;
-  --acc-h: #004687;
-  --acc-2: #eff6fc;
-  --acc-line: #bfdbfe;
-  --acc-ring: rgba(0, 91, 170, 0.2);
+  /* 10% Brand Accent — Awash Insurance Official Palette (awashinsurance.com) */
+  --acc: #233e90;
+  --acc-h: #05379a;
+  --acc-ink: #233e90;
+  --acc-2: #eef4fc;
+  --acc-line: #b8ccf0;
+  --acc-ring: rgba(35, 62, 144, 0.22);
 
-  /* Brand wave secondary */
-  --wave: #3cb4e0;
+  /* Brand flow wave secondary (--light-blue) */
+  --wave: #00b5e2;
 
   /* Semantic state palette */
   --rep: #dc2626;
   --rep-h: #b91c1c;
   --rep-2: #fef2f2;
   --rep-line: #fecaca;
-  --fix: #2563eb;
-  --fix-h: #1d4ed8;
-  --fix-2: #eff6ff;
-  --fix-line: #bfdbfe;
+  --fix: #1965aa;
+  --fix-h: #05379a;
+  --fix-ink: #1965aa;
+  --fix-2: #e6f7fc;
+  --fix-line: #8adbf0;
   --warn: #b45309;
   --warn-2: #fffbeb;
   --warn-line: #fde68a;
@@ -75,24 +77,26 @@
   --ink-2: #cbd5e1;
   --mut: #94a3b8;
 
-  /* Brand Accent calibrated for dark canvas */
-  --acc: #3b82f6;
-  --acc-h: #2563eb;
-  --acc-2: rgba(59, 130, 246, 0.15);
-  --acc-line: rgba(96, 165, 250, 0.35);
-  --acc-ring: rgba(59, 130, 246, 0.32);
+  /* Awash Insurance Brand Accent calibrated for dark canvas */
+  --acc: #1965aa;
+  --acc-h: #233e90;
+  --acc-ink: #00b5e2;
+  --acc-2: rgba(0, 181, 226, 0.14);
+  --acc-line: rgba(0, 181, 226, 0.35);
+  --acc-ring: rgba(0, 181, 226, 0.32);
 
-  --wave: #38bdf8;
+  --wave: #03b5e1;
 
   /* Semantic state palette for dark mode */
   --rep: #f87171;
   --rep-h: #ef4444;
   --rep-2: rgba(239, 68, 68, 0.14);
   --rep-line: rgba(248, 113, 113, 0.35);
-  --fix: #60a5fa;
-  --fix-h: #3b82f6;
-  --fix-2: rgba(59, 130, 246, 0.15);
-  --fix-line: rgba(96, 165, 250, 0.35);
+  --fix: #1965aa;
+  --fix-h: #05379a;
+  --fix-ink: #03b5e1;
+  --fix-2: rgba(3, 181, 225, 0.14);
+  --fix-line: rgba(3, 181, 225, 0.35);
   --warn: #fbbf24;
   --warn-2: rgba(245, 158, 11, 0.14);
   --warn-line: rgba(251, 191, 36, 0.35);
@@ -138,7 +142,7 @@ select:focus-visible,
 textarea:focus-visible,
 a:focus-visible,
 summary:focus-visible {
-  outline: 2px solid var(--acc);
+  outline: 2px solid var(--acc-ink);
   outline-offset: 2px;
   border-radius: var(--r-sm);
 }

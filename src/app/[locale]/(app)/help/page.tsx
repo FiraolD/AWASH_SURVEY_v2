@@ -27,7 +27,7 @@ export default async function HelpPage({
         "ከጎን ማውጫው 'አዲስ ሪፖርት' የሚለውን ይጫኑ እና የሽፋን ዓይነት፣ ቀን፣ ቅርንጫፍ እና የተሽከርካሪ መረጃዎችን ይሙሉ።",
         "Select New report from the sidebar or top bar, then complete the coverage type, branch, date, and vehicle identification fields.",
       ),
-      icon: <FilePlus2 className="h-4 w-4 text-[color:var(--acc)]" />,
+      icon: <FilePlus2 className="h-4 w-4 text-[color:var(--acc-ink)]" />,
     },
     {
       num: "02",
@@ -36,7 +36,7 @@ export default async function HelpPage({
         "ከ1,200 በላይ እቃዎችን በእንግሊዝኛ ወይም በአማርኛ ይፈልጉ። የሌሉ እቃዎችን በእጅ መጨመር እና ለመተኪያ እቃዎች አዲስ/ያገለገለ እና የሪከቨሪ ሁኔታን መምረጥ ይቻላል።",
         "Search spare parts in English or Amharic. Press Enter to assign to Replace (with condition/origin/recovery details) or Shift+Enter for Repair.",
       ),
-      icon: <Wrench className="h-4 w-4 text-[color:var(--fix)]" />,
+      icon: <Wrench className="h-4 w-4 text-[color:var(--fix-ink)]" />,
     },
     {
       num: "03",
@@ -130,7 +130,7 @@ export default async function HelpPage({
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <section className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-[color:var(--card)] p-5 shadow-[var(--shadow-xs)]">
           <div className="mb-4 flex items-center gap-2">
-            <Keyboard className="h-4 w-4 text-[color:var(--acc)]" />
+            <Keyboard className="h-4 w-4 text-[color:var(--acc-ink)]" />
             <h2 className="text-sm font-semibold text-[color:var(--ink)]">
               {tr("የቁልፍ ሰሌዳ አቋራጮች", "Keyboard shortcuts")}
             </h2>
@@ -176,7 +176,7 @@ export default async function HelpPage({
 
           <div className="mt-5 flex items-center justify-between rounded-[var(--r)] border border-[color:var(--line)] bg-[color:var(--bg)] px-4 py-3">
             <div className="flex items-center gap-2.5">
-              <PhoneCall className="h-4 w-4 text-[color:var(--acc)]" />
+              <PhoneCall className="h-4 w-4 text-[color:var(--acc-ink)]" />
               <div className="text-xs">
                 <div className="font-semibold text-[color:var(--ink)]">
                   {tr("የቴክኒክ እገዛ ዴስክ", "IT Support Desk")}
@@ -186,7 +186,7 @@ export default async function HelpPage({
                 </div>
               </div>
             </div>
-            <span className="font-mono text-sm font-semibold tabular-nums text-[color:var(--acc)]">
+            <span className="font-mono text-sm font-semibold tabular-nums text-[color:var(--acc-ink)]">
               Ext. 327 or phone number 0913548797
             </span>
           </div>

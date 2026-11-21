@@ -1,52 +1,34 @@
 import { config } from "dotenv";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve, join } from "node:path";
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { Pool } from "pg";
 
-const BASELINE_MIGRATION = "0000_orange_chamber.sql";
-const BASELINE_TABLES = [
-  "audit_log",
-  "branches",
-  "languages",
-  "part_translations",
-  "parts",
-  "report_counters",
-  "report_items",
-  "survey_reports",
-  "users",
-];
-
-async function hasExistingBaseline(client: import("pg").PoolClient) {
-  const result = await client.query<{ count: number }>(
-    `SELECT count(*)::int AS count
-     FROM information_schema.tables
-     WHERE table_schema = current_schema()
-       AND table_name = ANY($1::text[])`,
-    [BASELINE_TABLES],
-  );
-  return result.rows[0]?.count === BASELINE_TABLES.length;
-}
-
-// db/migrate.ts → ../.env is the project root
+// db/migrate.ts → ../.env is the project root (optional if env vars are injected by container/CI)
 const here = dirname(fileURLToPath(import.meta.url));
 const envPath = resolve(here, "..", ".env");
-const result = config({ path: envPath });
-
-if (result.error && !process.env.DATABASE_URL) {
-  console.error("Failed to load .env from:", envPath);
-  console.error(result.error.message);
-  process.exit(1);
+if (existsSync(envPath)) {
+  config({ path: envPath });
 }
 
-if (!process.env.DATABASE_URL) {
-  console.error("DATABASE_URL is empty after loading", envPath);
+const dbUrl = process.env.DATABASE_URL?.trim();
+if (!dbUrl) {
+  console.error("DATABASE_URL is not set (checked environment and", envPath, ")");
   process.exit(1);
 }
 
 // Log the URL with the password masked so you can see what's being used
-const safeUrl = process.env.DATABASE_URL.replace(/:[^:@/]+@/, ":***@");
+const safeUrl = dbUrl.replace(/:[^:@/]+@/, ":***@");
 console.log("Using database:", safeUrl);
+
+const rawSsl = process.env.DATABASE_SSL?.trim().toLowerCase();
+const useSsl =
+  rawSsl === "require" ||
+  rawSsl === "verify-full" ||
+  dbUrl.includes("sslmode=require") ||
+  dbUrl.includes("sslmode=verify-full");
+const rejectUnauthorized =
+  rawSsl === "verify-full" || dbUrl.includes("sslmode=verify-full");
 
 async function main() {
   const dir = join(process.cwd(), "db", "migrations");
@@ -56,7 +38,10 @@ async function main() {
     return;
   }
 
-  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  const pool = new Pool({
+    connectionString: dbUrl,
+    ...(useSsl ? { ssl: { rejectUnauthorized } } : {}),
+  });
   const client = await pool.connect();
 
   try {
@@ -74,12 +59,6 @@ async function main() {
       );
       if (rowCount) {
         console.log(`↷ ${f} (already applied)`);
-        continue;
-      }
-
-      if (f === BASELINE_MIGRATION && await hasExistingBaseline(client)) {
-        await client.query("INSERT INTO _migrations(name) VALUES ($1)", [f]);
-        console.log(`↷ ${f} (existing baseline tables detected; recorded without replay)`);
         continue;
       }
 

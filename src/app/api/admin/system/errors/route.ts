@@ -2,17 +2,16 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { db, schema } from "~db/index";
 import { getActiveSession, requireRole } from "@/server/permissions";
+import { checkRateLimit } from "@/server/rate-limit";
 import {
-  readLimitedBody,
-  RequestBodyTooLargeError,
-} from "@/lib/http/read-limited-body";
-import {
-  clearErrorLogs,
-  getErrorLogs,
-  getErrorLogSummary,
   recordErrorLog,
   type ErrorLogLevel,
 } from "@/lib/system/errorLog";
+import {
+  clearAllErrorLogs,
+  queryErrorLogs,
+  queryErrorLogSummary,
+} from "@/server/system/errorPersistence";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -45,39 +44,40 @@ export async function GET(req: NextRequest) {
   const limitRaw = Number(sp.get("limit") ?? 150);
   const limit = Number.isFinite(limitRaw) ? limitRaw : 150;
 
+  const [summary, errors] = await Promise.all([
+    queryErrorLogSummary(),
+    queryErrorLogs({ level, q, limit }),
+  ]);
+
   return NextResponse.json(
-    {
-      summary: getErrorLogSummary(),
-      errors: getErrorLogs({ level, q, limit }),
-    },
+    { summary, errors },
     { headers: { "Cache-Control": "no-store" } },
   );
 }
 
 export async function POST(req: NextRequest) {
   try {
-    const sessionUser = await getActiveSession();
-    if (!sessionUser) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-    if (!req.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
+    const sessionUser = await getActiveSession().catch(() => null);
+    const clientIp =
+      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "anon";
+    const rl = await checkRateLimit({
+      key: `client-error:${sessionUser?.id ?? clientIp}`,
+      max: 30,
+      windowMs: 60_000,
+    });
+    if (!rl.allowed) {
       return NextResponse.json(
-        { error: "Content-Type must be application/json." },
-        { status: 415 },
+        { error: "Rate limit exceeded" },
+        { status: 429, headers: { "Retry-After": String(rl.retryAfterSeconds) } },
       );
     }
 
-    const maxBytes = 16 * 1024;
-    const contentLength = Number(req.headers.get("content-length"));
-    if (Number.isFinite(contentLength) && contentLength > maxBytes) {
-      return NextResponse.json({ error: "Error payload is too large." }, { status: 413 });
-    }
-    const bytes = await readLimitedBody(req.body, maxBytes);
-    const body = JSON.parse(new TextDecoder().decode(bytes));
+    const body = await req.json();
     const parsed = PostErrorSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json({ error: "Invalid error payload" }, { status: 400 });
     }
+
     const entry = recordErrorLog({
       level: parsed.data.level,
       source: parsed.data.source,
@@ -89,15 +89,8 @@ export async function POST(req: NextRequest) {
       meta: parsed.data.meta ?? null,
     });
     return NextResponse.json({ ok: true, id: entry.id }, { status: 201 });
-  } catch (error) {
-    if (error instanceof RequestBodyTooLargeError) {
-      return NextResponse.json({ error: "Error payload is too large." }, { status: 413 });
-    }
-    if (error instanceof SyntaxError) {
-      return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 });
-    }
-    console.error("Failed to record client error:", error);
-    return NextResponse.json({ error: "Failed to record error" }, { status: 500 });
+  } catch {
+    return NextResponse.json({ error: "Failed to record error" }, { status: 400 });
   }
 }
 
@@ -113,13 +106,13 @@ export async function DELETE() {
     );
   }
 
-  const cleared = clearErrorLogs();
+  const cleared = await clearAllErrorLogs();
   try {
     await db.insert(schema.auditLog).values({
       actorId: admin.id,
       actorEmail: admin.email ?? "admin",
       entity: "system_errors",
-      entityId: "ring-buffer",
+      entityId: "error-logs",
       action: "CLEAR_ERROR_LOGS",
       changes: { cleared },
       diff: null,
@@ -133,6 +126,6 @@ export async function DELETE() {
   return NextResponse.json({
     ok: true,
     cleared,
-    summary: getErrorLogSummary(),
+    summary: await queryErrorLogSummary(),
   });
 }

@@ -28,6 +28,7 @@ import { Button } from "@/components/ui/Button";
 import { Input, Select } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
 import { toast } from "@/components/ui/Toast";
+import { EXPORT_LIMITS, getExportMaxForFormat } from "@/lib/export/limits";
 import type { ExportReportType, ExportResult } from "@/server/queries/reports";
 
 type BranchOption = {
@@ -119,6 +120,7 @@ export function ReportsExportClient({
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [loadingPreview, setLoadingPreview] = useState(false);
   const [downloading, setDownloading] = useState<"xlsx" | "pdf" | null>(null);
+  const [asyncStatus, setAsyncStatus] = useState<string | null>(null);
 
   const reportCatalog = useMemo(
     () => [
@@ -354,12 +356,27 @@ export function ReportsExportClient({
   const salvageMissingInScope =
     exportType === "salvage_detail" && effectiveSummary.totalSalvageItems === 0;
 
+  const maxForModalFormat = getExportMaxForFormat(modalFormat);
+  const exceedsFormatCap = effectiveSummary.totalReports > maxForModalFormat;
+  const usesAsyncQueue =
+    effectiveSummary.totalReports >= EXPORT_LIMITS.ASYNC_THRESHOLD_REPORTS;
+
   const triggerDownload = async (format: "xlsx" | "pdf") => {
     if (effectiveSummary.totalReports === 0) {
       toast.error(
         tr(
           "ለመላክ ምንም የተጠናቀቁ ሪፖርቶች አልተገኙም",
           "No finalized reports match the current filters",
+        ),
+      );
+      return;
+    }
+    const maxForFmt = getExportMaxForFormat(format);
+    if (effectiveSummary.totalReports > maxForFmt) {
+      toast.error(
+        tr(
+          `የተመረጠው ብዛት (${effectiveSummary.totalReports}) ከከፍተኛው ገደብ (${maxForFmt}) ይበልጣል። እባክዎ ማጣሪያዎቹን ያጥብቡ።`,
+          `Selection (${effectiveSummary.totalReports} reports) exceeds the ${format.toUpperCase()} limit of ${maxForFmt}. Narrow your filters first.`,
         ),
       );
       return;
@@ -375,16 +392,68 @@ export function ReportsExportClient({
     }
 
     setDownloading(format);
+    setAsyncStatus(null);
     try {
-      const url = `/api/reports/export?${buildQueryParams(
-        filters,
-        format,
-        exportType,
-        selectedIds,
-      )}`;
-      const res = await fetch(url);
+      const qs = buildQueryParams(filters, format, exportType, selectedIds);
+      const url = `/api/reports/export?${qs}`;
+
+      let res: Response;
+      if (effectiveSummary.totalReports >= EXPORT_LIMITS.ASYNC_THRESHOLD_REPORTS) {
+        setAsyncStatus(
+          tr("በጀርባ በማዘጋጀት ላይ…", "Queued background export job…"),
+        );
+        const jobRes = await fetch(url, { method: "POST" });
+        if (!jobRes.ok) {
+          const errJson = (await jobRes.json().catch(() => null)) as {
+            error?: string;
+          } | null;
+          throw new Error(errJson?.error ?? `Export failed (${jobRes.status})`);
+        }
+        const jobInit = (await jobRes.json()) as {
+          jobId: string;
+          status: string;
+        };
+
+        // Poll until ready or failed (max ~3 minutes)
+        let ready = false;
+        for (let attempt = 0; attempt < 220; attempt++) {
+          await new Promise((r) => setTimeout(r, 800));
+          const pollRes = await fetch(`/api/reports/export/jobs/${jobInit.jobId}`, {
+            cache: "no-store",
+          });
+          if (!pollRes.ok) {
+            throw new Error(`Export job polling failed (${pollRes.status})`);
+          }
+          const pollJson = (await pollRes.json()) as {
+            status: "queued" | "running" | "ready" | "failed";
+            error?: string | null;
+          };
+          if (pollJson.status === "ready") {
+            ready = true;
+            break;
+          }
+          if (pollJson.status === "failed") {
+            throw new Error(pollJson.error || "Background export failed");
+          }
+          setAsyncStatus(
+            pollJson.status === "running"
+              ? tr("ፋይሉን በመገንባት ላይ…", "Building large export file…")
+              : tr("በተራ ላይ…", "Queued background export…"),
+          );
+        }
+        if (!ready) {
+          throw new Error("Export timed out waiting for background job.");
+        }
+        res = await fetch(`/api/reports/export/jobs/${jobInit.jobId}?download=1`);
+      } else {
+        res = await fetch(url);
+      }
+
       if (!res.ok) {
-        throw new Error(`Export failed (${res.status})`);
+        const errJson = (await res.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        throw new Error(errJson?.error ?? `Export failed (${res.status})`);
       }
       const blob = await res.blob();
       const today = new Date().toISOString().slice(0, 10);
@@ -414,14 +483,17 @@ export function ReportsExportClient({
               `${selectedCatalogOption.title} downloaded as PDF`,
             ),
       );
-    } catch {
+    } catch (err) {
       toast.error(
-        tr(
-          "ፋይሉን ማውረድ አልተቻለም። እባክዎ እንደገና ይሞክሩ።",
-          "Export download failed. Please try again.",
-        ),
+        err instanceof Error && err.message
+          ? err.message
+          : tr(
+              "ፋይሉን ማውረድ አልተቻለም። እባክዎ እንደገና ይሞክሩ።",
+              "Export download failed. Please try again.",
+            ),
       );
     } finally {
+      setAsyncStatus(null);
       setDownloading(null);
     }
   };
@@ -477,7 +549,7 @@ export function ReportsExportClient({
             <button
               type="button"
               onClick={() => setSelectedIds(new Set())}
-              className="inline-flex h-9 items-center gap-1.5 rounded-[var(--r)] border border-[color:var(--acc-line)] bg-[color:var(--acc-2)] px-3 text-xs font-medium text-[color:var(--acc)] hover:opacity-90 whitespace-nowrap"
+              className="inline-flex h-9 items-center gap-1.5 rounded-[var(--r)] border border-[color:var(--acc-line)] bg-[color:var(--acc-2)] px-3 text-xs font-medium text-[color:var(--acc-ink)] hover:opacity-90 whitespace-nowrap"
             >
               <span className="font-mono tabular-nums">
                 {selectedIds.size} {tr("ተመርጠዋል", "selected")}
@@ -567,7 +639,7 @@ export function ReportsExportClient({
                     className={
                       "inline-flex items-center gap-1.5 rounded-[6px] px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors " +
                       (active
-                        ? "bg-[color:var(--card)] text-[color:var(--acc)] shadow-[var(--shadow-xs)]"
+                        ? "bg-[color:var(--card)] text-[color:var(--acc-ink)] shadow-[var(--shadow-xs)]"
                         : "text-[color:var(--mut)] hover:text-[color:var(--ink)]")
                     }
                   >
@@ -619,7 +691,11 @@ export function ReportsExportClient({
               size="sm"
               onClick={() => triggerDownload(modalFormat)}
               loading={Boolean(downloading)}
-              disabled={effectiveSummary.totalReports === 0 || salvageMissingInScope}
+              disabled={
+                effectiveSummary.totalReports === 0 ||
+                salvageMissingInScope ||
+                exceedsFormatCap
+              }
               icon={
                 modalFormat === "xlsx" ? (
                   <FileSpreadsheet className="h-4 w-4" />
@@ -662,7 +738,7 @@ export function ReportsExportClient({
           {/* Selected Catalog Report Details Card */}
           <div className="rounded-[var(--r)] border border-[color:var(--line)] bg-[color:var(--surface-subtle)] p-3.5">
             <div className="flex items-start gap-2.5">
-              <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-[color:var(--acc-line)] bg-[color:var(--acc-2)] text-[color:var(--acc)]">
+              <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-[color:var(--acc-line)] bg-[color:var(--acc-2)] text-[color:var(--acc-ink)]">
                 <SelectedCatalogIcon className="h-4 w-4" />
               </div>
               <div className="min-w-0 flex-1 space-y-1">
@@ -703,7 +779,7 @@ export function ReportsExportClient({
                 className={
                   "flex items-center justify-center gap-2 rounded-[var(--r)] border px-3 py-2.5 text-xs font-semibold transition-colors " +
                   (modalFormat === "xlsx"
-                    ? "border-[color:var(--acc)] bg-[color:var(--acc-2)] text-[color:var(--acc)]"
+                    ? "border-[color:var(--acc-ink)] bg-[color:var(--acc-2)] text-[color:var(--acc-ink)]"
                     : "border-[color:var(--line)] bg-[color:var(--card)] text-[color:var(--ink-2)] hover:text-[color:var(--ink)]")
                 }
               >
@@ -716,7 +792,7 @@ export function ReportsExportClient({
                 className={
                   "flex items-center justify-center gap-2 rounded-[var(--r)] border px-3 py-2.5 text-xs font-semibold transition-colors " +
                   (modalFormat === "pdf"
-                    ? "border-[color:var(--acc)] bg-[color:var(--acc-2)] text-[color:var(--acc)]"
+                    ? "border-[color:var(--acc-ink)] bg-[color:var(--acc-2)] text-[color:var(--acc-ink)]"
                     : "border-[color:var(--line)] bg-[color:var(--card)] text-[color:var(--ink-2)] hover:text-[color:var(--ink)]")
                 }
               >
@@ -725,6 +801,33 @@ export function ReportsExportClient({
               </button>
             </div>
           </div>
+
+          {exceedsFormatCap && (
+            <div className="flex items-start gap-2 rounded-[var(--r)] border border-[color:var(--rep-line)] bg-[color:var(--rep-2)] px-3 py-2.5 text-xs text-[color:var(--rep)]">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>
+                {tr(
+                  `የተመረጡት ${effectiveSummary.totalReports} ሪፖርቶች ከ${modalFormat.toUpperCase()} ከፍተኛ ገደብ (${maxForModalFormat}) ይበልጣሉ። እባክዎ የቀን ወይም የቅርንጫፍ ማጣሪያዎችን ያጥብቡ።`,
+                  `Matched scope (${effectiveSummary.totalReports} reports) exceeds the ${modalFormat.toUpperCase()} export limit (${maxForModalFormat}). Narrow your date or branch filters, or choose Excel.`,
+                )}
+              </span>
+            </div>
+          )}
+
+          {usesAsyncQueue && !exceedsFormatCap && (
+            <div className="flex items-center gap-2 rounded-[var(--r)] border border-[color:var(--acc-line)] bg-[color:var(--acc-2)] px-3 py-2 text-xs text-[color:var(--acc-ink)]">
+              <Loader2
+                className={`h-3.5 w-3.5 shrink-0 ${downloading ? "animate-spin" : ""}`}
+              />
+              <span>
+                {asyncStatus ??
+                  tr(
+                    `ትልቅ ስብስብ (${effectiveSummary.totalReports} ሪፖርቶች) — በጀርባ ተግባር በደህንነት ይዘጋጃል።`,
+                    `Large batch (${effectiveSummary.totalReports} reports) — will process via async background queue.`,
+                  )}
+              </span>
+            </div>
+          )}
 
           {/* Scope Summary Strip */}
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--r)] border border-[color:var(--line)] bg-[color:var(--bg)]/60 px-3.5 py-2 text-xs">
@@ -776,7 +879,7 @@ export function ReportsExportClient({
           </div>
 
           <div className="border-t border-[color:var(--line)] px-5 py-4 sm:border-t-0">
-            <span className="flex items-center gap-1.5 text-xs font-medium text-[color:var(--fix)]">
+            <span className="flex items-center gap-1.5 text-xs font-medium text-[color:var(--fix-ink)]">
               <Wrench className="h-3.5 w-3.5" />
               <span>{tr("የሚጠገኑ እቃዎች", "Repair Parts")}</span>
             </span>
@@ -827,7 +930,7 @@ export function ReportsExportClient({
                   className={
                     "rounded-[var(--r-sm)] border px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors " +
                     (active
-                      ? "border-[color:var(--acc)] bg-[color:var(--acc-2)] text-[color:var(--acc)]"
+                      ? "border-[color:var(--acc-ink)] bg-[color:var(--acc-2)] text-[color:var(--acc-ink)]"
                       : "border-[color:var(--line)] bg-[color:var(--surface-subtle)] text-[color:var(--ink-2)] hover:text-[color:var(--ink)]")
                   }
                 >
@@ -1145,7 +1248,7 @@ export function ReportsExportClient({
                 className={
                   "inline-flex items-center gap-1.5 rounded-[6px] px-3 py-1.5 font-medium whitespace-nowrap transition-colors " +
                   (previewTab === "summary"
-                    ? "bg-[color:var(--card)] text-[color:var(--acc)] shadow-[var(--shadow-xs)]"
+                    ? "bg-[color:var(--card)] text-[color:var(--acc-ink)] shadow-[var(--shadow-xs)]"
                     : "text-[color:var(--mut)] hover:text-[color:var(--ink)]")
                 }
               >
@@ -1154,7 +1257,7 @@ export function ReportsExportClient({
               </button>
             </div>
             {loadingPreview && (
-              <Loader2 className="h-3.5 w-3.5 animate-spin text-[color:var(--acc)]" />
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-[color:var(--acc-ink)]" />
             )}
           </div>
 
@@ -1252,7 +1355,7 @@ export function ReportsExportClient({
                       <td className="px-4 py-3 whitespace-nowrap">
                         <Link
                           href={`/${locale}/reports/${r.id}`}
-                          className="font-mono text-xs font-semibold text-[color:var(--acc)] hover:underline"
+                          className="font-mono text-xs font-semibold text-[color:var(--acc-ink)] hover:underline"
                         >
                           {r.reportNo}
                         </Link>
@@ -1270,7 +1373,7 @@ export function ReportsExportClient({
                       </td>
                       <td className="hidden px-4 py-3 text-xs whitespace-nowrap md:table-cell">
                         {r.coverage === "comprehensive" ? (
-                          <span className="font-medium text-[color:var(--acc)]">
+                          <span className="font-medium text-[color:var(--acc-ink)]">
                             {tr("ሙሉ", "Comprehensive")}
                           </span>
                         ) : r.coverage === "third_party" ? (
@@ -1297,7 +1400,7 @@ export function ReportsExportClient({
                           {r.replaceCount}
                         </span>
                         <span className="mx-1 text-[color:var(--line-2)]">/</span>
-                        <span className="font-semibold text-[color:var(--fix)]">
+                        <span className="font-semibold text-[color:var(--fix-ink)]">
                           {r.repairCount}
                         </span>
                         <span className="mx-1 text-[color:var(--line-2)]">/</span>
@@ -1327,7 +1430,7 @@ export function ReportsExportClient({
                           </Link>
                           <Link
                             href={`/${locale}/reports/${r.id}`}
-                            className="inline-flex h-7 items-center gap-1 rounded-md border border-[color:var(--acc-line)] bg-[color:var(--acc-2)] px-2 text-xs font-medium text-[color:var(--acc)] hover:opacity-90"
+                            className="inline-flex h-7 items-center gap-1 rounded-md border border-[color:var(--acc-line)] bg-[color:var(--acc-2)] px-2 text-xs font-medium text-[color:var(--acc-ink)] hover:opacity-90"
                           >
                             <span>{tr("ክፈት", "Open")}</span>
                             <ArrowUpRight className="h-3 w-3" />
@@ -1414,7 +1517,7 @@ export function ReportsExportClient({
                       <td className="px-4 py-3 whitespace-nowrap">
                         <Link
                           href={`/${locale}/reports/${s.reportId}`}
-                          className="font-mono text-xs font-semibold text-[color:var(--acc)] hover:underline"
+                          className="font-mono text-xs font-semibold text-[color:var(--acc-ink)] hover:underline"
                         >
                           {s.reportNo}
                         </Link>
@@ -1481,7 +1584,7 @@ export function ReportsExportClient({
                     data.summary.branchBreakdown.map((b) => (
                       <tr key={b.key}>
                         <td className="px-3 py-2 font-medium text-[color:var(--ink)]">
-                          <span className="font-mono text-[color:var(--acc)]">{b.key}</span>{" "}
+                          <span className="font-mono text-[color:var(--acc-ink)]">{b.key}</span>{" "}
                           <span className="text-[color:var(--mut)]">
                             {isAm ? b.labelAm || b.labelEn : b.labelEn || b.labelAm}
                           </span>
@@ -1492,7 +1595,7 @@ export function ReportsExportClient({
                         <td className="px-3 py-2 text-right font-mono tabular-nums text-[color:var(--rep)]">
                           {b.replaceItems}
                         </td>
-                        <td className="px-3 py-2 text-right font-mono tabular-nums text-[color:var(--fix)]">
+                        <td className="px-3 py-2 text-right font-mono tabular-nums text-[color:var(--fix-ink)]">
                           {b.repairItems}
                         </td>
                         <td className="px-3 py-2 text-right font-mono tabular-nums text-[color:var(--warn)]">

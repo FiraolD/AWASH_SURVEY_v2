@@ -16,6 +16,7 @@ import {
   ChevronUp,
   Download,
   GripVertical,
+  History,
   MessageSquarePlus,
   Pencil,
   Trash2,
@@ -25,6 +26,7 @@ import type { Messages } from "@/lib/i18n";
 import { unwrap } from "@/lib/action-result";
 import { missingHeaderFields } from "@/lib/zod";
 import type { ReportItem, SurveyReport } from "~db/schema";
+import type { ReportRevisionEntry } from "@/server/queries/reports";
 import { Button } from "@/components/ui/Button";
 import { Field, Input, Select } from "@/components/ui/Input";
 import { ConfirmDialog, Modal } from "@/components/ui/Modal";
@@ -71,6 +73,7 @@ export function ReportForm({
   messages,
   report,
   items: initialItems,
+  revisions = [],
   branches,
   readonly,
   canVoid = false,
@@ -79,6 +82,7 @@ export function ReportForm({
   messages: Messages;
   report: SurveyReport;
   items: ReportItem[];
+  revisions?: ReportRevisionEntry[];
   branches: { id: number; code: string; names: Record<string, string> }[];
   readonly: boolean;
   canVoid?: boolean;
@@ -241,7 +245,9 @@ export function ReportForm({
   >(null);
 
   const [confirmReopen, setConfirmReopen] = useState(false);
+  const [reopenReasonText, setReopenReasonText] = useState("");
   const [reopening, setReopening] = useState(false);
+  const [revisionsOpen, setRevisionsOpen] = useState(false);
 
   const snapshot = useCallback(() => {
     historyRef.current.push(items.map((i) => ({ ...i })));
@@ -827,7 +833,10 @@ export function ReportForm({
     { label: tr("እቃዎች", "Parts"), done: missing.length === 0 && items.length > 0, current: missing.length === 0 && items.length === 0 },
     { label: tr("ማጠናቀቅ", "Finalize"), done: false, current: missing.length === 0 && items.length > 0 },
   ];
-  const openReopenDialog = () => setConfirmReopen(true);
+  const openReopenDialog = () => {
+    setReopenReasonText("");
+    setConfirmReopen(true);
+  };
 
   const doVoid = async () => {
     setVoiding(true);
@@ -848,7 +857,9 @@ export function ReportForm({
     setReopening(true);
     start(async () => {
       try {
-        unwrap(await reopenReport(report.id));
+        unwrap(await reopenReport(report.id, reopenReasonText));
+        setConfirmReopen(false);
+        setReopenReasonText("");
         toast.success(
           tr(
             "ሪፖርቱ እንደገና ተከፍቷል — ሁሉም መስኮች ሊስተካከሉ ይችላሉ",
@@ -913,7 +924,7 @@ export function ReportForm({
                       (badge === "!"
                         ? "bg-[color:var(--rep-2)] text-[color:var(--rep)]"
                         : tab === k
-                          ? "bg-[color:var(--acc-2)] text-[color:var(--acc)]"
+                          ? "bg-[color:var(--acc-2)] text-[color:var(--acc-ink)]"
                           : "bg-[color:var(--card)]/70 text-[color:var(--ink-2)]")
                     }
                   >
@@ -985,6 +996,72 @@ export function ReportForm({
           </div>
         )}
 
+        {revisions.length > 0 && (
+          <div className="overflow-hidden rounded-[var(--r-lg)] border border-[color:var(--line)] bg-[color:var(--card)]">
+            <button
+              type="button"
+              onClick={() => setRevisionsOpen((v) => !v)}
+              className="flex w-full items-center justify-between gap-2 px-4 py-2.5 text-left text-xs font-medium text-[color:var(--ink-2)] hover:bg-[color:var(--surface-subtle)]"
+            >
+              <span className="inline-flex items-center gap-2">
+                <History className="h-3.5 w-3.5 text-[color:var(--warn)]" />
+                <span>
+                  {tr(
+                    `የክለሳ ታሪክ (${revisions.length})`,
+                    `Revision history (${revisions.length})`,
+                  )}
+                </span>
+                {(report.revisionNo ?? 0) > 0 && (
+                  <span className="rounded bg-[color:var(--warn-2)] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[color:var(--warn)]">
+                    Rev. #{report.revisionNo}
+                  </span>
+                )}
+              </span>
+              {revisionsOpen ? (
+                <ChevronUp className="h-3.5 w-3.5 text-[color:var(--mut)]" />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5 text-[color:var(--mut)]" />
+              )}
+            </button>
+            {revisionsOpen && (
+              <div className="divide-y divide-[color:var(--line)] border-t border-[color:var(--line)] bg-[color:var(--bg)]/50">
+                {revisions.map((rev) => (
+                  <div
+                    key={rev.id}
+                    className="flex flex-wrap items-start justify-between gap-2 px-4 py-2.5 text-xs"
+                  >
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono font-semibold text-[color:var(--ink)]">
+                          Rev. #{rev.revisionNo}
+                        </span>
+                        {rev.reopenedByName && (
+                          <span className="text-[color:var(--ink-2)]">
+                            · {rev.reopenedByName}
+                          </span>
+                        )}
+                        {rev.itemCounts && (
+                          <span className="font-mono text-[11px] text-[color:var(--mut)]">
+                            ({rev.itemCounts.replace} {tr("መተኪያ", "Rpl")} /{" "}
+                            {rev.itemCounts.repair} {tr("ጥገና", "Rpr")} /{" "}
+                            {rev.itemCounts.salvage} {tr("ቅሪት", "Slv")})
+                          </span>
+                        )}
+                      </div>
+                      {rev.reason && (
+                        <p className="text-[color:var(--ink-2)]">{rev.reason}</p>
+                      )}
+                    </div>
+                    <span className="font-mono text-[11px] tabular-nums text-[color:var(--mut)]">
+                      {rev.reopenedAt ? rev.reopenedAt.slice(0, 16).replace("T", " ") : ""}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
         <div className={"rounded-[var(--r-lg)] border border-[color:var(--line)] bg-[color:var(--card)] p-5 shadow-[var(--shadow-sm)] " + hideUnless("details")}>
           {!readonly && !headerOpen ? (
             <div className="flex flex-wrap items-center gap-3">
@@ -996,7 +1073,7 @@ export function ReportForm({
                       className={
                         "rounded-full border px-2 py-0.5 text-xs font-medium " +
                         (header.coverage === "comprehensive"
-                          ? "border-[color:var(--acc-line)] bg-[color:var(--acc-2)] text-[color:var(--acc)]"
+                          ? "border-[color:var(--acc-line)] bg-[color:var(--acc-2)] text-[color:var(--acc-ink)]"
                           : "border-[color:var(--warn-line)] bg-[color:var(--warn-2)] text-[color:var(--warn)]")
                       }
                     >
@@ -1030,7 +1107,7 @@ export function ReportForm({
                     className={
                       "rounded-full border px-2 py-0.5 text-xs font-medium " +
                       (header.coverage === "comprehensive"
-                        ? "border-[color:var(--acc-line)] bg-[color:var(--acc-2)] text-[color:var(--acc)]"
+                        ? "border-[color:var(--acc-line)] bg-[color:var(--acc-2)] text-[color:var(--acc-ink)]"
                         : "border-[color:var(--warn-line)] bg-[color:var(--warn-2)] text-[color:var(--warn)]")
                     }
                   >
@@ -1056,7 +1133,7 @@ export function ReportForm({
                   className={
                     "flex cursor-pointer items-center gap-2 rounded-[var(--r)] border-2 px-3 py-2.5 text-sm transition-colors " +
                     (header.coverage === v
-                      ? "border-[color:var(--acc)] bg-[color:var(--acc-2)]"
+                      ? "border-[color:var(--acc-ink)] bg-[color:var(--acc-2)]"
                       : headerErrors.coverage && !header.coverage
                         ? "border-[color:var(--rep)]"
                         : "border-[color:var(--line)] hover:border-[color:var(--line-2)]")
@@ -1072,10 +1149,10 @@ export function ReportForm({
                   <span
                     className={
                       "flex h-4 w-4 items-center justify-center rounded-full border-2 " +
-                      (header.coverage === v ? "border-[color:var(--acc)]" : "border-[color:var(--line-2)]")
+                      (header.coverage === v ? "border-[color:var(--acc-ink)]" : "border-[color:var(--line-2)]")
                     }
                   >
-                    {header.coverage === v && <span className="h-2 w-2 rounded-full bg-[color:var(--acc)]" />}
+                    {header.coverage === v && <span className="h-2 w-2 rounded-full bg-[color:var(--acc-ink)]" />}
                   </span>
                   {v === "comprehensive" ? messages.form.comprehensive : messages.form.thirdParty}
                 </label>
@@ -1208,7 +1285,7 @@ export function ReportForm({
                 }
               }}
               placeholder={messages.form.searchPh}
-              className="!border-2 !border-[color:var(--acc)] !py-2.5 !text-base"
+              className="!border-2 !border-[color:var(--acc-ink)] !py-2.5 !text-base"
             />
             <p className="mt-1.5 text-[11px] text-[color:var(--mut)]">
               {tr(
@@ -1279,7 +1356,7 @@ export function ReportForm({
             )}
 
             <details className="mt-4">
-              <summary className="cursor-pointer text-sm font-semibold text-[color:var(--acc)] hover:underline">
+              <summary className="cursor-pointer text-sm font-semibold text-[color:var(--acc-ink)] hover:underline">
                 {messages.form.addManual}
               </summary>
               <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -1310,8 +1387,8 @@ export function ReportForm({
 
       <section className={"space-y-4 " + hideUnless("list")}>
         {selection.size > 0 && !readonly && (
-          <div className="anim-slide sticky top-16 max-lg:top-[7.5rem] z-10 flex flex-wrap items-center gap-2 rounded-[var(--r-lg)] border border-[color:var(--acc)] bg-[color:var(--acc-2)] px-3 py-2 shadow-[var(--shadow)]">
-            <span className="text-sm font-medium text-[color:var(--acc)]">
+          <div className="anim-slide sticky top-16 max-lg:top-[7.5rem] z-10 flex flex-wrap items-center gap-2 rounded-[var(--r-lg)] border border-[color:var(--acc-ink)] bg-[color:var(--acc-2)] px-3 py-2 shadow-[var(--shadow)]">
+            <span className="text-sm font-medium text-[color:var(--acc-ink)]">
               {selection.size} {tr("ተመርጠዋል", "selected")}
             </span>
             <div className="ml-auto flex flex-wrap items-center gap-1.5">
@@ -1539,17 +1616,59 @@ export function ReportForm({
         }
       />
 
-      <ConfirmDialog
+      <Modal
         open={confirmReopen}
-        onClose={() => setConfirmReopen(false)}
-        onConfirm={handleReopen}
+        onClose={() => {
+          if (!reopening) setConfirmReopen(false);
+        }}
         title={tr("ሪፖርቱን እንደገና ለማርትዕ ይክፈቱ?", "Reopen this report for editing?")}
-        confirmLabel={tr("አዎ፣ ክፈት", "Yes, reopen")}
-        message={tr(
-          `ሪፖርት ${report.reportNo ?? ""} ወደ "ረቂቅ" ይመለሳል እና ሁሉም መስኮች እንደገና ሊስተካከሉ ይችላሉ። የሪፖርት ቁጥሩ አይቀየርም። ይህ እርምጃ በኦዲት ሎግ ይመዘገባል።`,
-          `Report ${report.reportNo ?? ""} will return to "draft" and every field becomes editable again. The report number is preserved. This action is recorded in the audit log.`,
-        )}
-      />
+        width="max-w-md"
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setConfirmReopen(false)}
+              disabled={reopening}
+            >
+              {tr("ተወው", "Cancel")}
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={handleReopen}
+              loading={reopening}
+            >
+              {tr("አዎ፣ ክፈት", "Yes, reopen")}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3 text-sm">
+          <p className="text-[color:var(--ink-2)]">
+            {tr(
+              `ሪፖርት ${report.reportNo ?? ""} ወደ "ረቂቅ" ይመለሳል (Rev. #${(report.revisionNo ?? 0) + 1}) እና ያለፈው የተጠናቀቀ ቅጂ በክለሳ ታሪክ ይቀመጣል። የሪፖርት ቁጥሩ አይቀየርም።`,
+              `Report ${report.reportNo ?? ""} will return to "draft" as Revision #${(report.revisionNo ?? 0) + 1}, with an immutable snapshot of the previous finalized version saved to revision history. The report number is preserved.`,
+            )}
+          </p>
+          <label className="block">
+            <span className="mb-1 block text-xs font-medium text-[color:var(--mut)]">
+              {tr("የመክፈቻ ምክንያት (አማራጭ)", "Reason for reopening (optional)")}
+            </span>
+            <textarea
+              value={reopenReasonText}
+              onChange={(e) => setReopenReasonText(e.target.value)}
+              rows={2}
+              maxLength={300}
+              className="w-full resize-none rounded-[var(--r)] border border-[color:var(--line-2)] bg-[color:var(--card)] p-2 text-sm text-[color:var(--ink)] focus:border-[color:var(--acc-ink)] focus:outline-none focus:ring-2 focus:ring-[color:var(--acc-ring)]"
+              placeholder={tr(
+                "ለምሳሌ፡ የእቃ ሁኔታ ማስተካከያ / ተጨማሪ ጉዳት ተገኝቷል",
+                "e.g. Correct part condition or add missed damage item",
+              )}
+            />
+          </label>
+        </div>
+      </Modal>
       {!readonly && (
         <div
           className="fixed inset-x-0 bottom-0 z-30 border-t border-[color:var(--line)] bg-[color:var(--card)]/95 px-3 pt-2 backdrop-blur lg:hidden"
@@ -1560,7 +1679,7 @@ export function ReportForm({
               <div>
                 <span className="font-semibold text-[color:var(--rep)]">{replaces.length}</span> {tr("መተኪያ", "Replace")}
                 {" · "}
-                <span className="font-semibold text-[color:var(--fix)]">{repairs.length}</span> {tr("ጥገና", "Repair")}
+                <span className="font-semibold text-[color:var(--fix-ink)]">{repairs.length}</span> {tr("ጥገና", "Repair")}
               </div>
               <div className="mt-0.5">{saveBadge}</div>
             </div>
@@ -1609,7 +1728,7 @@ export function ReportForm({
               rows={3}
               maxLength={300}
               autoFocus
-              className="w-full resize-none rounded-[var(--r)] border border-[color:var(--line-2)] bg-[color:var(--card)] p-2 text-sm text-[color:var(--ink)] focus:border-[color:var(--acc)] focus:outline-none focus:ring-2 focus:ring-[color:var(--acc-ring)]"
+              className="w-full resize-none rounded-[var(--r)] border border-[color:var(--line-2)] bg-[color:var(--card)] p-2 text-sm text-[color:var(--ink)] focus:border-[color:var(--acc-ink)] focus:outline-none focus:ring-2 focus:ring-[color:var(--acc-ring)]"
               placeholder={tr("ለምሳሌ፡ በስህተት የተፈጠረ ሪፖርት", "e.g. Created by mistake / wrong vehicle")}
             />
           </label>
@@ -1667,8 +1786,8 @@ export function ReportForm({
               <div className="text-xl font-semibold text-[color:var(--rep)]">{replaces.length}</div>
             </div>
             <div className="rounded-[var(--r)] bg-[color:var(--fix-2)] p-2">
-              <div className="text-[11px] font-medium uppercase text-[color:var(--fix)]">{tr("ጥገና", "Repair")}</div>
-              <div className="text-xl font-semibold text-[color:var(--fix)]">{repairs.length}</div>
+              <div className="text-[11px] font-medium uppercase text-[color:var(--fix-ink)]">{tr("ጥገና", "Repair")}</div>
+              <div className="text-xl font-semibold text-[color:var(--fix-ink)]">{repairs.length}</div>
             </div>
             <div className="rounded-[var(--r)] bg-[color:var(--warn-2)] p-2">
               <div className="text-[11px] font-medium uppercase text-[color:var(--warn)]">{tr("ቅሪት", "Salvage")}</div>
@@ -1805,7 +1924,7 @@ function ItemList({
                   "group relative flex items-center gap-3 border-b border-[color:var(--line)] px-3 py-2.5 last:border-b-0 transition-colors " +
                   (selected ? "bg-[color:var(--acc-2)]" : "hover:bg-[color:var(--bg)]/60") +
                   (isDragging ? " opacity-40" : "") +
-                  (isOver ? " ring-2 ring-inset ring-[color:var(--acc)]" : "")
+                  (isOver ? " ring-2 ring-inset ring-[color:var(--acc-ink)]" : "")
                 }
               >
                 {!readonly && (
@@ -1859,7 +1978,7 @@ function ItemList({
                         className={
                           "inline-flex items-center gap-1 rounded-[var(--r-sm)] border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide transition-all " +
                           (cond === "new"
-                            ? "border-[color:var(--acc-line)] bg-[color:var(--acc-2)] text-[color:var(--acc)]"
+                            ? "border-[color:var(--acc-line)] bg-[color:var(--acc-2)] text-[color:var(--acc-ink)]"
                             : "border-[color:var(--warn-line)] bg-[color:var(--warn-2)] text-[color:var(--warn)]") +
                           (readonly ? "" : " hover:brightness-95 hover:shadow-[var(--shadow-xs)]")
                         }
@@ -1875,7 +1994,7 @@ function ItemList({
                       <button
                         type="button"
                         onClick={() => onEditDetails?.(it)}
-                        className="inline-flex items-center gap-1 rounded-[var(--r-sm)] border border-[color:var(--line)] bg-[color:var(--surface-subtle)] px-1.5 py-0.5 text-[11px] font-medium text-[color:var(--acc)] hover:border-[color:var(--acc-line)] hover:bg-[color:var(--acc-2)] transition-colors"
+                        className="inline-flex items-center gap-1 rounded-[var(--r-sm)] border border-[color:var(--line)] bg-[color:var(--surface-subtle)] px-1.5 py-0.5 text-[11px] font-medium text-[color:var(--acc-ink)] hover:border-[color:var(--acc-line)] hover:bg-[color:var(--acc-2)] transition-colors"
                         title={
                           it.remark
                             ? locale === "am"
@@ -2001,7 +2120,7 @@ function AddButtons({
       <Button
         variant="secondary"
         size="xs"
-        className="!border-[color:var(--fix)] !text-[color:var(--fix)]"
+        className="!border-[color:var(--fix-ink)] !text-[color:var(--fix-ink)]"
         onClick={onRepair}
       >
         + {tr("ጥገና", "Repair")}

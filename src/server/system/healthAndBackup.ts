@@ -8,9 +8,9 @@ import { exportMockStoreSnapshot, restoreMockStoreSnapshot } from "~db/mock";
 import { env } from "@/lib/env";
 import {
   formatErrorDetails,
-  getErrorLogSummary,
   recordErrorLog,
 } from "@/lib/system/errorLog";
+import { queryErrorLogSummary } from "@/server/system/errorPersistence";
 import {
   AwashBackupSchema,
   type AwashBackupPayload,
@@ -190,15 +190,8 @@ export async function getSystemHealth(): Promise<SystemHealthSnapshot> {
   }
 
   const mem = process.memoryUsage();
-  const rawSecret = process.env.AUTH_SECRET;
-  const authSecretCustom =
-    Boolean(rawSecret) &&
-    !rawSecret!.startsWith("awash-survey-preview-fallback-secret-key") &&
-    !rawSecret!.startsWith("change-me") &&
-    rawSecret!.length >= 32;
-
   const checks = {
-    authSecretCustom,
+    authSecretCustom: env.AUTH_SECRET_IS_CUSTOM,
     sqlConsoleEnabled: env.ALLOW_SQL_CONSOLE,
     ethiopicFontPresent: existsSync(
       join(process.cwd(), "public", "fonts", "NotoSansEthiopic-Regular.ttf"),
@@ -207,7 +200,7 @@ export async function getSystemHealth(): Promise<SystemHealthSnapshot> {
     stampPresent: existsSync(join(process.cwd(), "public", "stamp.png")),
   };
 
-  const errors = getErrorLogSummary();
+  const errors = await queryErrorLogSummary();
   const isDegraded =
     dbStatus === "down" ||
     !checks.ethiopicFontPresent ||

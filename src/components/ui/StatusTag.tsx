@@ -6,7 +6,7 @@ const TONE_MAP: Record<StatusTone, string> = {
   neutral:
     "border-[color:var(--line)] bg-[color:var(--surface-subtle)] text-[color:var(--ink-2)]",
   accent:
-    "border-[color:var(--acc-line)] bg-[color:var(--acc-2)] text-[color:var(--acc)]",
+    "border-[color:var(--acc-line)] bg-[color:var(--acc-2)] text-[color:var(--acc-ink)]",
   success:
     "border-[color:var(--success-line)] bg-[color:var(--success-2)] text-[color:var(--success)]",
   warn:
@@ -14,7 +14,7 @@ const TONE_MAP: Record<StatusTone, string> = {
   danger:
     "border-[color:var(--rep-line)] bg-[color:var(--rep-2)] text-[color:var(--rep)]",
   info:
-    "border-[color:var(--fix-line)] bg-[color:var(--fix-2)] text-[color:var(--fix)]",
+    "border-[color:var(--fix-line)] bg-[color:var(--fix-2)] text-[color:var(--fix-ink)]",
 };
 
 export function StatusTag({

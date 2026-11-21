@@ -9,7 +9,12 @@ import { UserError, type ActionResult } from "@/lib/action-result";
 import { safe } from "@/server/action-utils";
 import { withActor, type Tx } from "@/server/audit";
 import { requireRole } from "@/server/permissions";
-import { loginUsernameHash } from "@/server/login-throttle";
+import { clearUserLock } from "@/server/login-throttle";
+
+const temporaryPasswordSchema = z
+  .string()
+  .min(16, "Temporary password must be at least 16 characters")
+  .max(128, "Temporary password is too long");
 
 type UserPayload = {
   username: string;
@@ -46,8 +51,6 @@ async function otherActiveAdmins(tx: Tx, excludingId: string): Promise<number> {
 
 const refresh = () => revalidatePath("/[locale]/admin/users", "page");
 
-const temporaryPasswordInput = z.string().min(16, "Temporary passwords must be at least 16 characters.").max(128);
-
 export async function createUser(
   data: UserPayload,
   temporaryPassword: string,
@@ -55,8 +58,8 @@ export async function createUser(
   return safe(async () => {
     const actor = await requireRole("admin");
     const v = userInput.parse(data);
-    const password = temporaryPasswordInput.parse(temporaryPassword);
-    const passwordHash = await bcrypt.hash(password, 12);
+    const parsedPassword = temporaryPasswordSchema.parse(temporaryPassword);
+    const passwordHash = await bcrypt.hash(parsedPassword, 10);
 
     await withActor({ id: actor.id, email: actor.email ?? "" }, async (tx) => {
       await tx.insert(users).values({
@@ -121,18 +124,13 @@ export async function resetUserPassword(
   return safe(async () => {
     const actor = await requireRole("admin");
     z.string().uuid().parse(id);
-    const password = temporaryPasswordInput.parse(temporaryPassword);
-    const passwordHash = await bcrypt.hash(password, 12);
+    const parsedPassword = temporaryPasswordSchema.parse(temporaryPassword);
+    const passwordHash = await bcrypt.hash(parsedPassword, 10);
 
     await withActor({ id: actor.id, email: actor.email ?? "" }, async (tx) => {
-      const [u] = await tx.select({ username: users.username }).from(users).where(eq(users.id, id)).limit(1);
       await tx.update(users).set({ passwordHash, mustChangePassword: true }).where(eq(users.id, id));
-      if (u) {
-        await tx.execute(sql`
-          DELETE FROM login_attempts
-          WHERE username_hash = ${loginUsernameHash(u.username)}
-        `);
-      }
+      const [u] = await tx.select({ username: users.username }).from(users).where(eq(users.id, id)).limit(1);
+      if (u) await clearUserLock(u.username); // a reset also lifts a sign-in lock
     });
     refresh();
   });

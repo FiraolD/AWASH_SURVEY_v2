@@ -405,7 +405,7 @@ export function SystemConsoleClient({
         <div className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-[color:var(--card)] p-4 shadow-[var(--shadow-xs)]">
           <div className="flex items-center justify-between text-xs font-medium text-[color:var(--mut)]">
             <span>{tr("የዳታቤዝ ሞተር", "Database Engine")}</span>
-            <Database className="h-4 w-4 text-[color:var(--acc)]" />
+            <Database className="h-4 w-4 text-[color:var(--acc-ink)]" />
           </div>
           <div className="mt-2 flex items-baseline justify-between gap-2">
             <span className="text-lg font-bold tracking-tight text-[color:var(--ink)]">
@@ -443,7 +443,7 @@ export function SystemConsoleClient({
         <div className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-[color:var(--card)] p-4 shadow-[var(--shadow-xs)]">
           <div className="flex items-center justify-between text-xs font-medium text-[color:var(--mut)]">
             <span>{tr("የሰርቨር አገልግሎት ጊዜ", "Server Uptime")}</span>
-            <Server className="h-4 w-4 text-[color:var(--acc)]" />
+            <Server className="h-4 w-4 text-[color:var(--acc-ink)]" />
           </div>
           <div className="mt-2 flex items-baseline justify-between gap-2">
             <span className="font-mono text-lg font-bold tabular-nums tracking-tight text-[color:var(--ink)]">
@@ -463,7 +463,7 @@ export function SystemConsoleClient({
         <div className="rounded-[var(--r-lg)] border border-[color:var(--line)] bg-[color:var(--card)] p-4 shadow-[var(--shadow-xs)]">
           <div className="flex items-center justify-between text-xs font-medium text-[color:var(--mut)]">
             <span>{tr("የማህደረ ትውስታ አጠቃቀም", "Heap & Memory")}</span>
-            <Cpu className="h-4 w-4 text-[color:var(--acc)]" />
+            <Cpu className="h-4 w-4 text-[color:var(--acc-ink)]" />
           </div>
           <div className="mt-2 flex items-baseline justify-between gap-2">
             <span className="font-mono text-lg font-bold tabular-nums tracking-tight text-[color:var(--ink)]">
@@ -526,7 +526,7 @@ export function SystemConsoleClient({
           onClick={() => setTab("health")}
           className={`inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-medium transition-colors ${
             tab === "health"
-              ? "border-[color:var(--acc)] text-[color:var(--acc)]"
+              ? "border-[color:var(--acc-ink)] text-[color:var(--acc-ink)]"
               : "border-transparent text-[color:var(--mut)] hover:text-[color:var(--ink)]"
           }`}
         >
@@ -541,7 +541,7 @@ export function SystemConsoleClient({
           onClick={() => setTab("errors")}
           className={`inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-medium transition-colors ${
             tab === "errors"
-              ? "border-[color:var(--acc)] text-[color:var(--acc)]"
+              ? "border-[color:var(--acc-ink)] text-[color:var(--acc-ink)]"
               : "border-transparent text-[color:var(--mut)] hover:text-[color:var(--ink)]"
           }`}
         >
@@ -559,7 +559,7 @@ export function SystemConsoleClient({
           onClick={() => setTab("backup")}
           className={`inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-medium transition-colors ${
             tab === "backup"
-              ? "border-[color:var(--acc)] text-[color:var(--acc)]"
+              ? "border-[color:var(--acc-ink)] text-[color:var(--acc-ink)]"
               : "border-transparent text-[color:var(--mut)] hover:text-[color:var(--ink)]"
           }`}
         >
@@ -662,12 +662,22 @@ export function SystemConsoleClient({
 
                 <div className="flex items-center justify-between py-2.5">
                   <dt className="text-[color:var(--ink-2)]">
-                    {tr("የBackup መቆጣጠሪያ", "Backup and Restore")}
+                    {tr("የSQL መቆጣጠሪያ", "SQL Admin Console")}
                   </dt>
                   <dd className="font-mono text-xs text-[color:var(--ink)]">
                     {health.checks.sqlConsoleEnabled
                       ? tr("ክፍት", "ENABLED")
                       : tr("ዝግ", "DISABLED")}
+                  </dd>
+                </div>
+
+                <div className="flex items-center justify-between py-2.5">
+                  <dt className="text-[color:var(--ink-2)]">
+                    {tr("ምትኬ እና መመለሻ", "Backup & Restore")}
+                  </dt>
+                  <dd className="flex items-center gap-1.5 font-medium">
+                    <CheckCircle2 className="h-4 w-4 text-[color:var(--success)]" />
+                    <span className="text-[color:var(--success)]">{tr("ዝግጁ", "Ready")}</span>
                   </dd>
                 </div>
 
@@ -822,7 +832,7 @@ export function SystemConsoleClient({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder={tr("በመልዕክት፣ ምንጭ ወይም መስመር ፈልግ…", "Search message, source, or route…")}
-                  className="h-9 w-64 rounded-[var(--r)] border border-[color:var(--line-2)] bg-[color:var(--card)] pl-8 pr-3 text-xs text-[color:var(--ink)] placeholder:text-[color:var(--mut)] focus:border-[color:var(--acc)]"
+                  className="h-9 w-64 rounded-[var(--r)] border border-[color:var(--line-2)] bg-[color:var(--card)] pl-8 pr-3 text-xs text-[color:var(--ink)] placeholder:text-[color:var(--mut)] focus:border-[color:var(--acc-ink)]"
                 />
               </div>
             </div>
@@ -895,7 +905,7 @@ export function SystemConsoleClient({
                             <span className="font-mono text-[color:var(--mut)]">
                               {formatDateTime(entry.timestamp)}
                             </span>
-                            <span className="font-mono text-[color:var(--acc)]">
+                            <span className="font-mono text-[color:var(--acc-ink)]">
                               [{entry.source}]
                             </span>
                             {entry.route && (
@@ -960,7 +970,7 @@ export function SystemConsoleClient({
           <div className="flex flex-col justify-between rounded-[var(--r-lg)] border border-[color:var(--line)] bg-[color:var(--card)] p-6 shadow-[var(--shadow-xs)]">
             <div className="space-y-4">
               <div className="flex items-start gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--r)] border border-[color:var(--acc-line)] bg-[color:var(--acc-2)] text-[color:var(--acc)]">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--r)] border border-[color:var(--acc-line)] bg-[color:var(--acc-2)] text-[color:var(--acc-ink)]">
                   <Download className="h-5 w-5" />
                 </div>
                 <div>
@@ -1101,7 +1111,7 @@ export function SystemConsoleClient({
                 <div className="rounded-[var(--r)] border border-[color:var(--acc-line)] bg-[color:var(--acc-2)]/60 p-4 text-xs">
                   <div className="flex items-center justify-between font-semibold text-[color:var(--ink)]">
                     <span>{tr("የተረጋገጠ የምትኬ ፋይል", "Validated Backup Archive")}</span>
-                    <span className="font-mono uppercase text-[color:var(--acc)]">
+                    <span className="font-mono uppercase text-[color:var(--acc-ink)]">
                       v{parsedBackup.version} · {parsedBackup.sourceMode ?? "snapshot"}
                     </span>
                   </div>

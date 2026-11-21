@@ -37,7 +37,7 @@ export default function ChangePasswordPage() {
     tr("ጥሩ", "Good"),
     tr("ጠንካራ", "Strong"),
   ];
-  const colors = ["", "bg-red-500", "bg-amber-500", "bg-sky-500", "bg-emerald-500"];
+  const colors = ["", "bg-red-500", "bg-amber-500", "bg-[#00b5e2]", "bg-emerald-500"];
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();

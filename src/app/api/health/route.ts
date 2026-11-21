@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { sql } from "drizzle-orm";
 import { db, isUsingMockDb } from "~db/index";
+import { env, isProductionRuntime } from "@/lib/env";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -10,7 +11,7 @@ export async function GET() {
   const checks: Record<string, string> = {};
   let ok = true;
 
-  // 1. DB connectivity + round-trip (also triggers lazy mock fallback if DB URL is unreachable)
+  // 1. DB connectivity + round-trip
   let dbConnected = false;
   if (!isUsingMockDb()) {
     try {
@@ -25,11 +26,13 @@ export async function GET() {
     checks.db = "mock";
     checks.migrations = "mock";
     checks.extensions = "mock";
+    if (isProductionRuntime() && !env.ALLOW_MOCK_DB_IN_PROD) {
+      ok = false;
+    }
   } else {
     checks.db = dbConnected ? "up" : "down";
     if (!dbConnected) ok = false;
 
-    // 2. Migrations applied
     try {
       const { rows } = await db.execute<{ count: number }>(
         sql`SELECT count(*)::int AS count FROM _migrations`,
@@ -39,7 +42,6 @@ export async function GET() {
       checks.migrations = "unknown";
     }
 
-    // 3. Extensions present
     try {
       const { rows } = await db.execute<{ name: string }>(
         sql`SELECT name FROM pg_extension WHERE name IN ('pg_trgm','citext')`,
@@ -53,11 +55,23 @@ export async function GET() {
     }
   }
 
-  // 4. Public assets present (fonts and logo)
+  if (isProductionRuntime() && !env.ALLOW_MOCK_DB_IN_PROD && !env.AUTH_SECRET_IS_CUSTOM) {
+    checks.auth_secret = "weak_fallback";
+    ok = false;
+  } else {
+    checks.auth_secret = env.AUTH_SECRET_IS_CUSTOM ? "configured" : "fallback";
+  }
+
   const { existsSync } = await import("node:fs");
   const { join } = await import("node:path");
-  checks.fonts = existsSync(join(process.cwd(), "public", "fonts", "NotoSansEthiopic-Regular.ttf")) ? "present" : "missing";
-  checks.logo = existsSync(join(process.cwd(), "public", "logo.jpg")) ? "present" : "missing";
+  checks.fonts = existsSync(
+    join(process.cwd(), "public", "fonts", "NotoSansEthiopic-Regular.ttf"),
+  )
+    ? "present"
+    : "missing";
+  checks.logo = existsSync(join(process.cwd(), "public", "logo.jpg"))
+    ? "present"
+    : "missing";
 
   const body = {
     status: ok ? "ok" : "degraded",

@@ -90,7 +90,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     borderBottomWidth: 2,
-    borderBottomColor: "#005baa",
+    borderBottomColor: "#233e90",
     paddingBottom: 9,
     marginBottom: 8,
   },
@@ -113,7 +113,7 @@ const styles = StyleSheet.create({
   deptTitle: {
     fontSize: 7.4,
     fontWeight: 700,
-    color: "#005baa",
+    color: "#233e90",
     textTransform: "uppercase",
     letterSpacing: 0.4,
   },
@@ -194,11 +194,11 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     alignItems: "center",
     gap: 6,
-    backgroundColor: "#eff6ff",
+    backgroundColor: "#eef4fc",
     borderWidth: 0.75,
-    borderColor: "#bfdbfe",
+    borderColor: "#b8ccf0",
     borderLeftWidth: 3,
-    borderLeftColor: "#005baa",
+    borderLeftColor: "#233e90",
     borderRadius: 3,
     paddingVertical: 4.5,
     paddingHorizontal: 8,
@@ -207,7 +207,7 @@ const styles = StyleSheet.create({
   filterLead: {
     fontSize: 7.2,
     fontWeight: 700,
-    color: "#005baa",
+    color: "#233e90",
   },
   filterTag: {
     fontSize: 7.2,
@@ -244,9 +244,9 @@ const styles = StyleSheet.create({
     borderColor: "#fecaca",
   },
   kpiBlue: {
-    backgroundColor: "#eff6ff",
-    borderLeftColor: "#005baa",
-    borderColor: "#bfdbfe",
+    backgroundColor: "#eef4fc",
+    borderLeftColor: "#233e90",
+    borderColor: "#b8ccf0",
   },
   kpiAmber: {
     backgroundColor: "#fffbeb",
@@ -254,9 +254,9 @@ const styles = StyleSheet.create({
     borderColor: "#fde68a",
   },
   kpiTeal: {
-    backgroundColor: "#f0fdfa",
-    borderLeftColor: "#0f766e",
-    borderColor: "#99f6e4",
+    backgroundColor: "#e6f7fc",
+    borderLeftColor: "#1965aa",
+    borderColor: "#8adbf0",
   },
   kpiLabel: {
     fontSize: 6.7,
@@ -312,9 +312,9 @@ const styles = StyleSheet.create({
   theadBlue: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#005baa",
+    backgroundColor: "#233e90",
     borderBottomWidth: 1,
-    borderBottomColor: "#00407a",
+    borderBottomColor: "#05379a",
   },
   theadAmber: {
     flexDirection: "row",
@@ -326,9 +326,9 @@ const styles = StyleSheet.create({
   theadTeal: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#0f766e",
+    backgroundColor: "#1965aa",
     borderBottomWidth: 1,
-    borderBottomColor: "#115e59",
+    borderBottomColor: "#0d87bc",
   },
   tr: {
     flexDirection: "row",
@@ -344,7 +344,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#fffbeb",
   },
   trTealAlt: {
-    backgroundColor: "#f0fdfa",
+    backgroundColor: "#e6f7fc",
   },
   tfoot: {
     flexDirection: "row",
@@ -384,7 +384,7 @@ const styles = StyleSheet.create({
   },
   tdBlueBold: {
     fontWeight: 700,
-    color: "#005baa",
+    color: "#233e90",
   },
   tdMut: {
     color: "#64748b",
@@ -396,8 +396,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   covPillComp: {
-    backgroundColor: "#e0f2fe",
-    color: "#0369a1",
+    backgroundColor: "#e6f7fc",
+    color: "#1965aa",
     fontSize: 6.5,
     fontWeight: 700,
     paddingVertical: 2,
@@ -543,7 +543,7 @@ export function FinalizedReportsExportPdf({
         "የካሳ እና የቴክኒክ ምርመራ የስራ ክፍል — የተጠናቀቁ ሪፖርቶች ዝርዝር",
         "Motor Claims & Technical Assessment · Finalized Survey Reports",
       ),
-      accent: "#005baa",
+      accent: "#233e90",
     },
     salvage_detail: {
       title: tr(
@@ -565,7 +565,7 @@ export function FinalizedReportsExportPdf({
         "በቅርንጫፍ እና በሰርቬየር የተጠናቀቁ ሪፖርቶች ትንተና",
         "Management Overview · Branch & Surveyor Performance Breakdown",
       ),
-      accent: "#0f766e",
+      accent: "#1965aa",
     },
     consolidated: {
       title: tr(
@@ -576,7 +576,7 @@ export function FinalizedReportsExportPdf({
         "የካሳ እና የቴክኒክ ምርመራ የስራ ክፍል — የተቀናጀ ሪፖርት",
         "Motor Claims & Technical Assessment · Consolidated Package",
       ),
-      accent: "#005baa",
+      accent: "#233e90",
     },
   };
 
@@ -688,7 +688,7 @@ export function FinalizedReportsExportPdf({
               <Text style={styles.kpiLabel}>
                 {tr("የቅሪት ምጣኔ", "Recovery Rate")}
               </Text>
-              <Text style={[styles.kpiVal, { color: "#005baa" }]}>
+              <Text style={[styles.kpiVal, { color: "#233e90" }]}>
                 {salvageRate}%
               </Text>
               <Text style={styles.kpiSub}>
@@ -701,7 +701,7 @@ export function FinalizedReportsExportPdf({
               <Text style={styles.kpiLabel}>
                 {tr("ቅርንጫፎች እና ሰርቬየሮች", "Branches & Surveyors")}
               </Text>
-              <Text style={[styles.kpiVal, { color: "#0f766e" }]}>
+              <Text style={[styles.kpiVal, { color: "#1965aa" }]}>
                 {data.summary.uniqueBranches} / {data.summary.uniqueSurveyors}
               </Text>
               <Text style={styles.kpiSub}>
@@ -743,7 +743,7 @@ export function FinalizedReportsExportPdf({
               <Text style={styles.kpiLabel}>
                 {tr("የሚጠገኑ እቃዎች", "Repair Parts")}
               </Text>
-              <Text style={[styles.kpiVal, { color: "#005baa" }]}>
+              <Text style={[styles.kpiVal, { color: "#233e90" }]}>
                 {data.summary.totalRepairItems}
               </Text>
               <Text style={styles.kpiSub}>
@@ -769,8 +769,8 @@ export function FinalizedReportsExportPdf({
         {/* Section 1: Finalized Reports Register */}
         {showReportsTable && (
           <View>
-            <View style={[styles.sectionBar, { borderLeftColor: "#005baa" }]}>
-              <Text style={[styles.sectionHeading, { color: "#005baa" }]}>
+            <View style={[styles.sectionBar, { borderLeftColor: "#233e90" }]}>
+              <Text style={[styles.sectionHeading, { color: "#233e90" }]}>
                 {exportType === "consolidated"
                   ? tr("1. የተጠናቀቁ ሪፖርቶች ዝርዝር", "1. Finalized Survey Reports Register")
                   : tr("የተጠናቀቁ ሪፖርቶች ዝርዝር", "Finalized Survey Reports Register")}
@@ -904,7 +904,7 @@ export function FinalizedReportsExportPdf({
                           styles.colRpr,
                           {
                             fontWeight: 700,
-                            color: r.repairCount > 0 ? "#005baa" : "#94a3b8",
+                            color: r.repairCount > 0 ? "#233e90" : "#94a3b8",
                           },
                         ]}
                       >
@@ -946,7 +946,7 @@ export function FinalizedReportsExportPdf({
                         styles.td,
                         styles.colRpr,
                         styles.tdBold,
-                        { color: "#005baa" },
+                        { color: "#233e90" },
                       ]}
                     >
                       {data.summary.totalRepairItems}
@@ -1099,7 +1099,7 @@ export function FinalizedReportsExportPdf({
                                 styles.tdSub,
                                 {
                                   textAlign: "center",
-                                  color: s.origin === "genuine" ? "#005baa" : "#64748b",
+                                  color: s.origin === "genuine" ? "#233e90" : "#64748b",
                                 },
                               ]}
                             >
@@ -1173,8 +1173,8 @@ export function FinalizedReportsExportPdf({
           (data.summary.branchBreakdown.length > 0 ||
             data.summary.surveyorBreakdown.length > 0) && (
             <View>
-              <View style={[styles.sectionBar, { borderLeftColor: "#0f766e" }]}>
-                <Text style={[styles.sectionHeading, { color: "#0f766e" }]}>
+              <View style={[styles.sectionBar, { borderLeftColor: "#1965aa" }]}>
+                <Text style={[styles.sectionHeading, { color: "#1965aa" }]}>
                   {exportType === "consolidated"
                     ? tr(
                         "3. የቅርንጫፍ እና የሰርቬየር አፈጻጸም ማጠቃለያ",
@@ -1188,7 +1188,7 @@ export function FinalizedReportsExportPdf({
                 <Text
                   style={[
                     styles.sectionPill,
-                    { backgroundColor: "#ccfbf1", color: "#0f766e" },
+                    { backgroundColor: "#d4f3fc", color: "#1965aa" },
                   ]}
                 >
                   {data.summary.uniqueBranches} {tr("ቅርንጫፎች", "branches")} ·{" "}
@@ -1253,7 +1253,7 @@ export function FinalizedReportsExportPdf({
                           <Text
                             style={[
                               styles.td,
-                              { width: "14%", textAlign: "right", color: "#005baa" },
+                              { width: "14%", textAlign: "right", color: "#233e90" },
                             ]}
                           >
                             {b.repairItems}
@@ -1299,7 +1299,7 @@ export function FinalizedReportsExportPdf({
                           style={[
                             styles.td,
                             styles.tdBold,
-                            { width: "14%", textAlign: "right", color: "#005baa" },
+                            { width: "14%", textAlign: "right", color: "#233e90" },
                           ]}
                         >
                           {data.summary.totalRepairItems}
@@ -1374,7 +1374,7 @@ export function FinalizedReportsExportPdf({
                           <Text
                             style={[
                               styles.td,
-                              { width: "14%", textAlign: "right", color: "#005baa" },
+                              { width: "14%", textAlign: "right", color: "#233e90" },
                             ]}
                           >
                             {s.repairItems}
@@ -1420,7 +1420,7 @@ export function FinalizedReportsExportPdf({
                           style={[
                             styles.td,
                             styles.tdBold,
-                            { width: "14%", textAlign: "right", color: "#005baa" },
+                            { width: "14%", textAlign: "right", color: "#233e90" },
                           ]}
                         >
                           {data.summary.totalRepairItems}

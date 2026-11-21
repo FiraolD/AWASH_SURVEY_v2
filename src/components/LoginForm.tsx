@@ -110,7 +110,7 @@ export function LoginForm({
                 autoFocus
                 defaultValue={state.username ?? ""}
                 placeholder={locale === "am" ? "ለምሳሌ admin" : "e.g. admin"}
-                className="h-10 w-full rounded-[var(--r)] border border-[color:var(--line-2)] bg-[color:var(--card)] pl-10 pr-3 text-sm text-[color:var(--ink)] placeholder:text-[color:var(--mut)] focus:border-[color:var(--acc)] focus:outline-none focus:ring-2 focus:ring-[color:var(--acc-ring)] dark:bg-[#0b1120] transition-shadow"
+                className="h-10 w-full rounded-[var(--r)] border border-[color:var(--line-2)] bg-[color:var(--card)] pl-10 pr-3 text-sm text-[color:var(--ink)] placeholder:text-[color:var(--mut)] focus:border-[color:var(--acc-ink)] focus:outline-none focus:ring-2 focus:ring-[color:var(--acc-ring)] dark:bg-[#0b1120] transition-shadow"
               />
             </div>
           </div>
@@ -133,7 +133,7 @@ export function LoginForm({
                 required
                 autoComplete="current-password"
                 placeholder="••••••••"
-                className="h-10 w-full rounded-[var(--r)] border border-[color:var(--line-2)] bg-[color:var(--card)] pl-10 pr-11 text-sm text-[color:var(--ink)] placeholder:text-[color:var(--mut)] focus:border-[color:var(--acc)] focus:outline-none focus:ring-2 focus:ring-[color:var(--acc-ring)] dark:bg-[#0b1120] transition-shadow"
+                className="h-10 w-full rounded-[var(--r)] border border-[color:var(--line-2)] bg-[color:var(--card)] pl-10 pr-11 text-sm text-[color:var(--ink)] placeholder:text-[color:var(--mut)] focus:border-[color:var(--acc-ink)] focus:outline-none focus:ring-2 focus:ring-[color:var(--acc-ring)] dark:bg-[#0b1120] transition-shadow"
               />
               <button
                 type="button"

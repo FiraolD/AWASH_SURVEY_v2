@@ -1,22 +1,31 @@
 import { NextRequest, NextResponse } from "next/server";
 import { listTopParts, searchParts } from "@/server/queries/parts";
-import { getActiveSession } from "@/server/permissions";
+import { auth } from "@/server/auth";
+import { checkRateLimit } from "@/server/rate-limit";
 
 export async function GET(req: NextRequest) {
-  const user = await getActiveSession();
-  if (!user) {
+  const session = await auth();
+  if (!session?.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  const rl = await checkRateLimit({
+    key: `parts-search:${session.user.id}`,
+    max: 120,
+    windowMs: 60_000,
+  });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: "Too many search requests. Please wait a moment." },
+      {
+        status: 429,
+        headers: { "Retry-After": String(rl.retryAfterSeconds) },
+      },
+    );
+  }
+
   const q = req.nextUrl.searchParams.get("q") ?? "";
-  const requestedLimit = Number(req.nextUrl.searchParams.get("limit") ?? 40);
-  if (!Number.isInteger(requestedLimit) || requestedLimit < 1) {
-    return NextResponse.json({ error: "Invalid result limit" }, { status: 400 });
-  }
-  if (q.length > 200) {
-    return NextResponse.json({ error: "Search query is too long" }, { status: 400 });
-  }
-  const limit = Math.min(100, requestedLimit);
+  const limit = Math.min(100, Number(req.nextUrl.searchParams.get("limit") ?? 40));
 
   if (req.nextUrl.searchParams.get("top") === "1") {
     const items = await listTopParts(Math.min(limit, 24));

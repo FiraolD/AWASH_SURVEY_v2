@@ -1,0 +1,17 @@
+export const EXPORT_LIMITS = {
+  MAX_PDF_REPORTS: 250,
+  MAX_XLSX_REPORTS: 2000,
+  ASYNC_THRESHOLD_REPORTS: 80,
+  RATE_LIMIT_EXPORT_MAX: 20,
+  RATE_LIMIT_EXPORT_WINDOW_MS: 5 * 60 * 1000,
+  RATE_LIMIT_PREVIEW_MAX: 120,
+  RATE_LIMIT_PREVIEW_WINDOW_MS: 60 * 1000,
+  JOB_TTL_MS: 15 * 60 * 1000,
+  MAX_STORED_JOBS: 20,
+} as const;
+
+export function getExportMaxForFormat(format: "xlsx" | "excel" | "pdf"): number {
+  return format === "pdf"
+    ? EXPORT_LIMITS.MAX_PDF_REPORTS
+    : EXPORT_LIMITS.MAX_XLSX_REPORTS;
+}

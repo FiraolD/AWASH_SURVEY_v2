@@ -1,14 +1,20 @@
 import type { NextAuthConfig } from "next-auth";
 import { env } from "@/lib/env";
 
-const isHttpsIframeEnv = Boolean(
-  process.env.K_SERVICE || process.env.APP_URL?.startsWith("https://"),
+const isHttpsEnv = Boolean(
+  process.env.K_SERVICE ||
+    process.env.APP_URL?.startsWith("https://") ||
+    env.AUTH_URL?.startsWith("https://") ||
+    process.env.AUTH_TRUST_SECURE_COOKIES === "true",
 );
+
+const sameSitePolicy = env.AUTH_COOKIE_SAMESITE;
+const useSecureCookies = isHttpsEnv || sameSitePolicy === "none";
 
 export const authConfig = {
   secret: env.AUTH_SECRET,
   trustHost: true,
-  ...(isHttpsIframeEnv
+  ...(useSecureCookies
     ? {
         useSecureCookies: true,
         cookies: {
@@ -16,7 +22,7 @@ export const authConfig = {
             name: "__Secure-authjs.session-token",
             options: {
               httpOnly: true,
-              sameSite: "none" as const,
+              sameSite: sameSitePolicy,
               path: "/",
               secure: true,
             },
@@ -24,7 +30,7 @@ export const authConfig = {
           callbackUrl: {
             name: "__Secure-authjs.callback-url",
             options: {
-              sameSite: "none" as const,
+              sameSite: sameSitePolicy,
               path: "/",
               secure: true,
             },
@@ -33,14 +39,25 @@ export const authConfig = {
             name: "__Host-authjs.csrf-token",
             options: {
               httpOnly: true,
-              sameSite: "none" as const,
+              sameSite: sameSitePolicy,
               path: "/",
               secure: true,
             },
           },
         },
       }
-    : {}),
+    : {
+        cookies: {
+          sessionToken: {
+            name: "authjs.session-token",
+            options: {
+              httpOnly: true,
+              sameSite: sameSitePolicy,
+              path: "/",
+            },
+          },
+        },
+      }),
   pages: {
     signIn: "/am/login",
   },

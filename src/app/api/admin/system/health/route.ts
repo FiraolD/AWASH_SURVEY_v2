@@ -3,10 +3,12 @@ import { requireRole } from "@/server/permissions";
 import { getSystemHealth } from "@/server/system/healthAndBackup";
 import {
   formatErrorDetails,
-  getErrorLogs,
-  getErrorLogSummary,
   recordErrorLog,
 } from "@/lib/system/errorLog";
+import {
+  queryErrorLogs,
+  queryErrorLogSummary,
+} from "@/server/system/errorPersistence";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -23,9 +25,11 @@ export async function GET() {
   }
 
   try {
-    const health = await getSystemHealth();
-    const errorSummary = getErrorLogSummary();
-    const errors = getErrorLogs({ limit: 150 });
+    const [health, errorSummary, errors] = await Promise.all([
+      getSystemHealth(),
+      queryErrorLogSummary(),
+      queryErrorLogs({ limit: 150 }),
+    ]);
     return NextResponse.json(
       { health, errorSummary, errors },
       { headers: { "Cache-Control": "no-store" } },

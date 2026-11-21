@@ -1,12 +1,14 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { eq, sql } from "drizzle-orm";
-import { surveyReports, users } from "~db/schema";
+import { asc, eq, sql } from "drizzle-orm";
+import { isUsingMockDb } from "~db/index";
+import { reportItems, reportRevisions, surveyReports, users } from "~db/schema";
 import { UserError } from "@/lib/action-result";
 import { safe } from "@/server/action-utils";
 import { can, requireUser } from "@/server/permissions";
 import { withActor } from "@/server/audit";
+import { formatErrorDetails, recordErrorLog } from "@/lib/system/errorLog";
 import {
   draftHeaderSchema,
   HEADER_LABELS,
@@ -253,9 +255,17 @@ export async function voidReport(reportId: string, reason: string) {
   });
 }
 
-export async function reopenReport(reportId: string) {
+export async function reopenReport(reportId: string, reason?: string) {
   return safe(async () => {
     const user = await requireUser();
+    if (!can(user.role, "reports.reopen")) {
+      throw new UserError("You don't have permission to reopen reports.");
+    }
+
+    const cleanReason =
+      typeof reason === "string"
+        ? reason.replace(/\s+/g, " ").trim().slice(0, 300) || null
+        : null;
 
     await withActor(
       { id: user.id, email: user.email },
@@ -274,12 +284,93 @@ export async function reopenReport(reportId: string) {
           throw new UserError("You can only reopen your own reports");
         }
 
+        const currentItems = await tx
+          .select()
+          .from(reportItems)
+          .where(eq(reportItems.reportId, reportId))
+          .orderBy(asc(reportItems.action), asc(reportItems.position));
+
+        const prevRevisionNo = Number(r.revisionNo ?? 0);
+        const nextRevisionNo = prevRevisionNo + 1;
+        const rootId = r.revisionOf ?? r.id;
+
+        const snapshotPayload: Record<string, unknown> = {
+          report: {
+            id: r.id,
+            reportNo: r.reportNo,
+            claimRef: r.claimRef,
+            branchId: r.branchId,
+            surveyorId: r.surveyorId,
+            coverage: r.coverage,
+            reportDate: r.reportDate,
+            vehicleType: r.vehicleType,
+            plateNo: r.plateNo,
+            manufactureYear: r.manufactureYear,
+            engineNo: r.engineNo,
+            chassisNo: r.chassisNo,
+            model: r.model,
+            printLang: r.printLang,
+            remarks: r.remarks,
+            revisionNo: prevRevisionNo,
+            finalizedAt: r.finalizedAt ? new Date(r.finalizedAt).toISOString() : null,
+            finalizedBy: r.finalizedBy,
+          },
+          itemCounts: {
+            replace: currentItems.filter((it) => it.action === "replace").length,
+            repair: currentItems.filter((it) => it.action === "repair").length,
+            salvage: currentItems.filter((it) => it.action === "replace" && it.isRecovery).length,
+          },
+          items: currentItems.map((it) => ({
+            id: it.id,
+            action: it.action,
+            position: it.position,
+            partId: it.partId,
+            names: it.names,
+            condition: it.condition,
+            origin: it.origin,
+            isRecovery: it.isRecovery,
+            quantity: it.quantity,
+            remark: it.remark,
+          })),
+        };
+
+        if (!isUsingMockDb()) {
+          await tx.execute(sql`SAVEPOINT awash_rev_snapshot`);
+        }
+        try {
+          await tx.insert(reportRevisions).values({
+            reportId,
+            revisionNo: nextRevisionNo,
+            reportNo: r.reportNo,
+            reason: cleanReason,
+            reopenedBy: user.id,
+            snapshot: snapshotPayload,
+          });
+          if (!isUsingMockDb()) {
+            await tx.execute(sql`RELEASE SAVEPOINT awash_rev_snapshot`);
+          }
+        } catch (err) {
+          if (!isUsingMockDb()) {
+            await tx.execute(sql`ROLLBACK TO SAVEPOINT awash_rev_snapshot`);
+          }
+          const details = formatErrorDetails(err);
+          recordErrorLog({
+            level: "warn",
+            source: "reopen-report",
+            message: `Skipped revision snapshot insert (run migration 0008): ${details.message}`,
+            userId: user.id,
+            userEmail: user.email,
+          });
+        }
+
         await tx
           .update(surveyReports)
           .set({
             status: "draft",
             finalizedAt: null,
             finalizedBy: null,
+            revisionNo: nextRevisionNo,
+            revisionOf: rootId,
           })
           .where(eq(surveyReports.id, reportId));
       },

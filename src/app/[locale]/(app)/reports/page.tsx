@@ -225,7 +225,7 @@ export default async function ReportsPage({
                     <td className="px-4 py-3 whitespace-nowrap">
                       <Link
                         href={`/${currentLocale}/reports/${r.id}`}
-                        className="font-mono text-xs font-semibold text-[color:var(--acc)] hover:underline"
+                        className="font-mono text-xs font-semibold text-[color:var(--acc-ink)] hover:underline"
                       >
                         {r.report_no ?? tr("ረቂቅ", "Draft")}
                       </Link>
@@ -244,7 +244,7 @@ export default async function ReportsPage({
                         <span
                           className={
                             r.coverage === "comprehensive"
-                              ? "text-[color:var(--acc)]"
+                              ? "text-[color:var(--acc-ink)]"
                               : "text-[color:var(--ink-2)]"
                           }
                         >
@@ -281,7 +281,7 @@ export default async function ReportsPage({
                         </Link>
                         <Link
                           href={`/${currentLocale}/reports/${r.id}`}
-                          className="inline-flex h-7 items-center gap-1 rounded-md border border-[color:var(--acc-line)] bg-[color:var(--acc-2)] px-2 text-xs font-medium text-[color:var(--acc)] hover:opacity-90"
+                          className="inline-flex h-7 items-center gap-1 rounded-md border border-[color:var(--acc-line)] bg-[color:var(--acc-2)] px-2 text-xs font-medium text-[color:var(--acc-ink)] hover:opacity-90"
                         >
                           <span>{tr("ክፈት", "Open")}</span>
                           <ArrowUpRight className="h-3 w-3" />

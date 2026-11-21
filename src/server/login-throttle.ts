@@ -1,184 +1,137 @@
-import "server-only";
-import { createHmac } from "node:crypto";
-import { sql } from "drizzle-orm";
-import { db, isUsingMockDb } from "~db/index";
-import { env } from "@/lib/env";
+// Brute-force protection for the main sign-in.
+// Persists lockouts to PostgreSQL (`rate_limits`) when connected, with seamless
+// in-memory fallback for preview/mock mode or before migration 0008 runs.
+import { isUsingMockDb, pool } from "~db/index";
 
 const MAX_FAILS = 5;
 const WINDOW_MS = 10 * 60 * 1000;
 const LOCK_MS = 5 * 60 * 1000;
-const CLEANUP_INTERVAL_MS = 60 * 60 * 1000;
 
-export type LoginKey = {
-  usernameHash: string;
-  sourceHash: string;
-};
+type Rec = { fails: number[]; lockedUntil: number };
+const g = globalThis as unknown as { __loginThrottle?: Map<string, Rec> };
+const store: Map<string, Rec> = (g.__loginThrottle ??= new Map());
 
-let cleanupAfter = 0;
-const mockAttempts = new Map<
-  string,
-  {
-    failures: number;
-    windowStartedAt: number;
-    lockedUntil: number | null;
-    updatedAt: number;
-  }
->();
-
-function mockAttemptKey(key: LoginKey): string {
-  return `${key.usernameHash}:${key.sourceHash}`;
-}
-
-function cleanupMockAttempts(now: number): void {
-  if (now < cleanupAfter) return;
-  cleanupAfter = now + CLEANUP_INTERVAL_MS;
-  for (const [key, attempt] of mockAttempts) {
-    if (attempt.updatedAt < now - 24 * 60 * 60 * 1000) {
-      mockAttempts.delete(key);
-    }
-  }
-}
-
-function hash(value: string): string {
-  return createHmac("sha256", env.AUTH_SECRET).update(value).digest("hex");
-}
-
-export function loginUsernameHash(username: string): string {
-  return hash(`username:${username.trim().toLowerCase()}`);
-}
-
-/** Trust the forwarded address only when the deployment proxy is configured to overwrite it. */
-export function trustedClientAddress(headers: Headers): string {
-  if (process.env.TRUST_PROXY_HEADERS !== "true") return "unavailable";
-  const forwarded = headers.get("x-forwarded-for");
-  return forwarded?.split(",").at(-1)?.trim() || "unavailable";
-}
-
-export function loginKey(username: string, address?: string | null): LoginKey {
-  return {
-    usernameHash: loginUsernameHash(username),
-    sourceHash: hash(`source:${address?.trim() || "unavailable"}`),
-  };
-}
-
-function asDate(value: Date | string | null | undefined): Date | null {
-  if (!value) return null;
-  const date = value instanceof Date ? value : new Date(value);
-  return Number.isNaN(date.getTime()) ? null : date;
+/** Key = username (+ client address when a proxy forwards it; direct LAN access has none). */
+export function loginKey(username: string, ip?: string | null): string {
+  return `${username.trim().toLowerCase()}|${ip ?? ""}`;
 }
 
 export async function loginLock(
-  key: LoginKey,
+  key: string,
 ): Promise<{ locked: boolean; minutes: number }> {
-  if (isUsingMockDb()) {
-    const lockedUntil = mockAttempts.get(mockAttemptKey(key))?.lockedUntil;
-    if (!lockedUntil || lockedUntil <= Date.now()) {
+  const now = Date.now();
+  const dbKey = `auth:${key}`;
+
+  if (!isUsingMockDb()) {
+    try {
+      const { rows } = await pool.query<{ locked_until: Date | null }>(
+        "SELECT locked_until FROM rate_limits WHERE key = $1 LIMIT 1",
+        [dbKey],
+      );
+      const lockedMs = rows[0]?.locked_until
+        ? new Date(rows[0].locked_until).getTime()
+        : 0;
+      if (lockedMs > now) {
+        return {
+          locked: true,
+          minutes: Math.max(1, Math.ceil((lockedMs - now) / 60000)),
+        };
+      }
       return { locked: false, minutes: 0 };
+    } catch {
+      // Fallback to in-memory if rate_limits table doesn't exist yet
     }
+  }
+
+  const rec = store.get(key);
+  if (rec && rec.lockedUntil > now) {
     return {
       locked: true,
-      minutes: Math.max(1, Math.ceil((lockedUntil - Date.now()) / 60_000)),
+      minutes: Math.max(1, Math.ceil((rec.lockedUntil - now) / 60000)),
     };
   }
-
-  const result = await db.execute<{ locked_until: Date | string | null }>(
-    sql`SELECT locked_until
-        FROM login_attempts
-        WHERE username_hash = ${key.usernameHash}
-          AND source_hash = ${key.sourceHash}`,
-  );
-  const lockedUntil = asDate(result.rows[0]?.locked_until);
-  if (!lockedUntil || lockedUntil.getTime() <= Date.now()) {
-    return { locked: false, minutes: 0 };
-  }
-  return {
-    locked: true,
-    minutes: Math.max(1, Math.ceil((lockedUntil.getTime() - Date.now()) / 60_000)),
-  };
+  return { locked: false, minutes: 0 };
 }
 
-export async function registerLoginFailure(key: LoginKey): Promise<void> {
-  if (isUsingMockDb()) {
-    const now = Date.now();
-    const attemptKey = mockAttemptKey(key);
-    const current = mockAttempts.get(attemptKey);
-    if (current?.lockedUntil && current.lockedUntil > now) return;
-
-    const windowExpired =
-      !current || now - current.windowStartedAt >= WINDOW_MS;
-    const failures = (windowExpired ? 0 : current.failures) + 1;
-    const locked = failures >= MAX_FAILS;
-    mockAttempts.set(attemptKey, {
-      failures: locked ? 0 : failures,
-      windowStartedAt: locked || windowExpired ? now : current.windowStartedAt,
-      lockedUntil: locked ? now + LOCK_MS : null,
-      updatedAt: now,
-    });
-    cleanupMockAttempts(now);
-    return;
-  }
-
-  await db.transaction(async (tx) => {
-    await tx.execute(sql`
-      INSERT INTO login_attempts (username_hash, source_hash, failures, window_started_at)
-      VALUES (${key.usernameHash}, ${key.sourceHash}, 0, now())
-      ON CONFLICT (username_hash, source_hash) DO NOTHING
-    `);
-
-    const result = await tx.execute<{
-      failures: number;
-      window_started_at: Date | string;
-      locked_until: Date | string | null;
-    }>(sql`
-      SELECT failures, window_started_at, locked_until
-      FROM login_attempts
-      WHERE username_hash = ${key.usernameHash}
-        AND source_hash = ${key.sourceHash}
-      FOR UPDATE
-    `);
-
-    const current = result.rows[0];
-    if (!current) throw new Error("Failed to load login throttle state.");
-
-    const now = Date.now();
-    const lockedUntil = asDate(current.locked_until);
-    if (lockedUntil && lockedUntil.getTime() > now) return;
-
-    const windowStartedAt = asDate(current.window_started_at);
-    const windowExpired =
-      !windowStartedAt || now - windowStartedAt.getTime() >= WINDOW_MS;
-    const failures = (windowExpired ? 0 : current.failures) + 1;
-    const locked = failures >= MAX_FAILS;
-
-    await tx.execute(sql`
-      UPDATE login_attempts
-      SET failures = ${locked ? 0 : failures},
-          window_started_at = ${locked || windowExpired ? new Date(now) : windowStartedAt},
-          locked_until = ${locked ? new Date(now + LOCK_MS) : null},
-          updated_at = now()
-      WHERE username_hash = ${key.usernameHash}
-        AND source_hash = ${key.sourceHash}
-    `);
-  });
-
+export async function registerLoginFailure(key: string): Promise<void> {
   const now = Date.now();
-  if (now >= cleanupAfter) {
-    cleanupAfter = now + CLEANUP_INTERVAL_MS;
-    await db.execute(
-      sql`DELETE FROM login_attempts WHERE updated_at < now() - interval '1 day'`,
-    );
+  const dbKey = `auth:${key}`;
+
+  if (!isUsingMockDb()) {
+    try {
+      const { rows } = await pool.query<{
+        fails: number[] | null;
+        locked_until: Date | null;
+      }>("SELECT fails, locked_until FROM rate_limits WHERE key = $1 LIMIT 1", [
+        dbKey,
+      ]);
+      const prevFails = Array.isArray(rows[0]?.fails) ? rows[0]!.fails! : [];
+      const recentFails = prevFails.filter((t) => now - Number(t) < WINDOW_MS);
+      recentFails.push(now);
+
+      let nextLockedUntil: Date | null = rows[0]?.locked_until
+        ? new Date(rows[0].locked_until)
+        : null;
+      let storedFails = recentFails;
+      if (recentFails.length >= MAX_FAILS) {
+        nextLockedUntil = new Date(now + LOCK_MS);
+        storedFails = [];
+      }
+
+      await pool.query(
+        `INSERT INTO rate_limits (key, fails, locked_until, updated_at)
+         VALUES ($1, $2::jsonb, $3, now())
+         ON CONFLICT (key) DO UPDATE SET
+           fails = EXCLUDED.fails,
+           locked_until = EXCLUDED.locked_until,
+           updated_at = now()`,
+        [dbKey, JSON.stringify(storedFails), nextLockedUntil],
+      );
+      return;
+    } catch {
+      // Fallback to in-memory
+    }
+  }
+
+  const rec = store.get(key) ?? { fails: [], lockedUntil: 0 };
+  rec.fails = rec.fails.filter((t) => now - t < WINDOW_MS);
+  rec.fails.push(now);
+  if (rec.fails.length >= MAX_FAILS) {
+    rec.lockedUntil = now + LOCK_MS;
+    rec.fails = [];
+  }
+  store.set(key, rec);
+  if (store.size > 5000) {
+    for (const [k, r] of store) {
+      if (r.lockedUntil < now && r.fails.length === 0) store.delete(k);
+    }
   }
 }
 
-export async function clearLoginFailures(key: LoginKey): Promise<void> {
-  if (isUsingMockDb()) {
-    mockAttempts.delete(mockAttemptKey(key));
-    return;
+export async function clearLoginFailures(key: string): Promise<void> {
+  store.delete(key);
+  if (!isUsingMockDb()) {
+    try {
+      await pool.query("DELETE FROM rate_limits WHERE key = $1", [`auth:${key}`]);
+    } catch {
+      // ignore
+    }
   }
+}
 
-  await db.execute(sql`
-    DELETE FROM login_attempts
-    WHERE username_hash = ${key.usernameHash}
-      AND source_hash = ${key.sourceHash}
-  `);
+/** Admin password reset: lift any lock on that account, whatever address it came from. */
+export async function clearUserLock(username: string): Promise<void> {
+  const prefix = username.trim().toLowerCase() + "|";
+  for (const k of store.keys()) {
+    if (k.startsWith(prefix)) store.delete(k);
+  }
+  if (!isUsingMockDb()) {
+    try {
+      await pool.query("DELETE FROM rate_limits WHERE key LIKE $1", [
+        `auth:${prefix}%`,
+      ]);
+    } catch {
+      // ignore
+    }
+  }
 }
