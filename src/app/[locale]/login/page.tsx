@@ -70,7 +70,7 @@ export default async function LoginPage({
   return (
     <div className="grid min-h-screen bg-[color:var(--bg)] text-[color:var(--ink)] lg:grid-cols-2">
       <BrandPanel locale={locale} messages={messages} />
-      <main className="relative flex items-center justify-center bg-[color:var(--bg)] p-4 sm:p-8 lg:p-12 dark:bg-[radial-gradient(ellipse_at_top_right,_rgba(59,130,246,0.08),_transparent_58%)]">
+      <main className="relative flex items-center justify-center bg-[color:var(--bg)] p-4 sm:p-8 lg:p-12 dark:bg-[radial-gradient(ellipse_at_top_right,_rgba(0,181,226,0.10),_transparent_58%)]">
         <LoginForm
           action={doLogin}
           locale={locale}

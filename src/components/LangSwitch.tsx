@@ -33,7 +33,7 @@ export function LangSwitch({ current }: { current: Locale }) {
             className={
               "h-8 min-w-9 rounded-full px-2.5 text-xs font-semibold whitespace-nowrap " +
               (active
-                ? "bg-[color:var(--card)] text-[color:var(--acc)] shadow-[var(--shadow-xs)]"
+                ? "bg-[color:var(--card)] text-[color:var(--acc-ink)] shadow-[var(--shadow-xs)]"
                 : "text-[color:var(--mut)] hover:bg-[color:var(--card)]/70 hover:text-[color:var(--ink)]")
             }
           >

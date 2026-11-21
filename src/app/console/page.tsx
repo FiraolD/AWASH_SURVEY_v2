@@ -32,7 +32,7 @@ export default async function ConsolePage() {
       <header className="border-b border-[color:var(--line)] bg-[color:var(--card)]">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
           <div className="flex items-center gap-3">
-            <div className="flex h-8 w-8 items-center justify-center rounded-md border border-[color:var(--acc-line)] bg-[color:var(--acc-2)] text-[color:var(--acc)]">
+            <div className="flex h-8 w-8 items-center justify-center rounded-md border border-[color:var(--acc-line)] bg-[color:var(--acc-2)] text-[color:var(--acc-ink)]">
               <Database className="h-4 w-4" />
             </div>
             <div className="leading-tight">

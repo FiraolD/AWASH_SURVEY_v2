@@ -241,7 +241,7 @@ export function SqlConsole({
           rows={9}
           spellCheck={false}
           placeholder={"SELECT * FROM survey_reports LIMIT 10;"}
-          className="w-full resize-y rounded-[var(--r)] border border-[color:var(--line-2)] bg-[#0f172a] p-3.5 font-mono text-[13px] leading-relaxed text-slate-100 placeholder:text-slate-500 focus:border-[color:var(--acc)] focus:outline-none focus:ring-2 focus:ring-[color:var(--acc-ring)]"
+          className="w-full resize-y rounded-[var(--r)] border border-[color:var(--line-2)] bg-[#0f172a] p-3.5 font-mono text-[13px] leading-relaxed text-slate-100 placeholder:text-slate-500 focus:border-[color:var(--acc-ink)] focus:outline-none focus:ring-2 focus:ring-[color:var(--acc-ring)]"
         />
 
         <div className="mt-3.5 flex flex-wrap items-center justify-between gap-3">
@@ -340,7 +340,7 @@ export function SqlConsole({
                 className="border-t border-[color:var(--line)] first:border-t-0"
               >
                 <div className="flex items-center gap-3 bg-[color:var(--bg)] px-5 py-2 text-xs">
-                  <span className="font-mono font-semibold text-[color:var(--acc)]">
+                  <span className="font-mono font-semibold text-[color:var(--acc-ink)]">
                     {rs.command}
                   </span>
                   <span className="tabular-nums text-[color:var(--mut)]">

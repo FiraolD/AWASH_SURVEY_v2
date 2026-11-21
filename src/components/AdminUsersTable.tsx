@@ -246,7 +246,7 @@ export function AdminUsersTable({
                   >
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-2.5">
-                        <span className="flex h-8 w-8 flex-none items-center justify-center rounded-md border border-[color:var(--acc-line)] bg-[color:var(--acc-2)] text-xs font-semibold text-[color:var(--acc)]">
+                        <span className="flex h-8 w-8 flex-none items-center justify-center rounded-md border border-[color:var(--acc-line)] bg-[color:var(--acc-2)] text-xs font-semibold text-[color:var(--acc-ink)]">
                           {r.fullName
                             .split(" ")
                             .filter(Boolean)

@@ -108,7 +108,7 @@ export function BranchReportsChart({ data, locale }: BranchReportsChartProps) {
       {/* Header bar with unboxed scope metadata, period/branch switches, and collapse toggle */}
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[color:var(--line)] px-5 py-4">
         <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--r)] border border-[color:var(--acc-line)] bg-[color:var(--acc-2)] text-[color:var(--acc)]">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--r)] border border-[color:var(--acc-line)] bg-[color:var(--acc-2)] text-[color:var(--acc-ink)]">
             <BarChart3 className="h-4 w-4" />
           </div>
           <div>
@@ -238,7 +238,7 @@ export function BranchReportsChart({ data, locale }: BranchReportsChartProps) {
           <div className="grid grid-cols-2 border-b border-[color:var(--line)] bg-[color:var(--bg)]/45 sm:grid-cols-4 sm:divide-x sm:divide-[color:var(--line)]">
             <div className="px-5 py-3.5">
               <span className="flex items-center gap-1.5 text-xs font-medium text-[color:var(--mut)]">
-                <Layers className="h-3.5 w-3.5 text-[color:var(--acc)]" />
+                <Layers className="h-3.5 w-3.5 text-[color:var(--acc-ink)]" />
                 <span>
                   {periodScope === "all"
                     ? tr("ጠቅላላ ሪፖርቶች", "Total Reports")
@@ -277,7 +277,7 @@ export function BranchReportsChart({ data, locale }: BranchReportsChartProps) {
 
             <div className="border-l border-t border-[color:var(--line)] px-5 py-3.5 sm:border-l-0 sm:border-t-0">
               <span className="flex items-center gap-1.5 text-xs font-medium text-[color:var(--mut)]">
-                <BarChart3 className="h-3.5 w-3.5 text-[color:var(--acc)]" />
+                <BarChart3 className="h-3.5 w-3.5 text-[color:var(--acc-ink)]" />
                 <span>{tr("ንቁ ቅርንጫፎች", "Reporting Branches")}</span>
               </span>
               <div className="mt-1 font-mono text-2xl font-bold tabular-nums text-[color:var(--ink)]">
@@ -297,7 +297,7 @@ export function BranchReportsChart({ data, locale }: BranchReportsChartProps) {
               <span className="inline-flex items-center gap-1.5 font-medium text-[color:var(--ink-2)]">
                 <span
                   aria-hidden="true"
-                  className="h-2.5 w-2.5 rounded-sm bg-[color:var(--acc)]"
+                  className="h-2.5 w-2.5 rounded-sm bg-[color:var(--acc-ink)]"
                 />
                 <span>{tr("የተመዘገቡ ሪፖርቶች", "Total Reports")}</span>
               </span>
@@ -335,7 +335,7 @@ export function BranchReportsChart({ data, locale }: BranchReportsChartProps) {
                     axisLine={{ stroke: isDark ? "#334155" : "#cbd5e1" }}
                   />
                   <Tooltip
-                    cursor={{ fill: isDark ? "rgba(59, 130, 246, 0.08)" : "rgba(0, 91, 170, 0.05)" }}
+                    cursor={{ fill: isDark ? "rgba(0, 181, 226, 0.10)" : "rgba(35, 62, 144, 0.06)" }}
                     content={({ active, payload }) => {
                       if (!active || !payload || !payload.length) return null;
                       const item = payload[0].payload;
@@ -352,7 +352,7 @@ export function BranchReportsChart({ data, locale }: BranchReportsChartProps) {
                               <span className="text-[color:var(--mut)]">
                                 {tr("ጠቅላላ ሪፖርት", "Total")}:
                               </span>
-                              <span className="font-mono font-bold tabular-nums text-[color:var(--acc)]">
+                              <span className="font-mono font-bold tabular-nums text-[color:var(--acc-ink)]">
                                 {item.total}
                               </span>
                             </div>
@@ -398,9 +398,9 @@ export function BranchReportsChart({ data, locale }: BranchReportsChartProps) {
                         key={`cell-${entry.id}`}
                         fill={
                           activeBar === entry.displayName
-                            ? isDark ? "#2563eb" : "#004687"
+                            ? isDark ? "#03b5e1" : "#05379a"
                             : entry.total > 0
-                            ? isDark ? "#3b82f6" : "#005baa"
+                            ? isDark ? "#00b5e2" : "#233e90"
                             : isDark ? "#334155" : "#cbd5e1"
                         }
                       />

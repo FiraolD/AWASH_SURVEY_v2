@@ -549,7 +549,7 @@ export function ReportsExportClient({
             <button
               type="button"
               onClick={() => setSelectedIds(new Set())}
-              className="inline-flex h-9 items-center gap-1.5 rounded-[var(--r)] border border-[color:var(--acc-line)] bg-[color:var(--acc-2)] px-3 text-xs font-medium text-[color:var(--acc)] hover:opacity-90 whitespace-nowrap"
+              className="inline-flex h-9 items-center gap-1.5 rounded-[var(--r)] border border-[color:var(--acc-line)] bg-[color:var(--acc-2)] px-3 text-xs font-medium text-[color:var(--acc-ink)] hover:opacity-90 whitespace-nowrap"
             >
               <span className="font-mono tabular-nums">
                 {selectedIds.size} {tr("ተመርጠዋል", "selected")}
@@ -639,7 +639,7 @@ export function ReportsExportClient({
                     className={
                       "inline-flex items-center gap-1.5 rounded-[6px] px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors " +
                       (active
-                        ? "bg-[color:var(--card)] text-[color:var(--acc)] shadow-[var(--shadow-xs)]"
+                        ? "bg-[color:var(--card)] text-[color:var(--acc-ink)] shadow-[var(--shadow-xs)]"
                         : "text-[color:var(--mut)] hover:text-[color:var(--ink)]")
                     }
                   >
@@ -738,7 +738,7 @@ export function ReportsExportClient({
           {/* Selected Catalog Report Details Card */}
           <div className="rounded-[var(--r)] border border-[color:var(--line)] bg-[color:var(--surface-subtle)] p-3.5">
             <div className="flex items-start gap-2.5">
-              <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-[color:var(--acc-line)] bg-[color:var(--acc-2)] text-[color:var(--acc)]">
+              <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-[color:var(--acc-line)] bg-[color:var(--acc-2)] text-[color:var(--acc-ink)]">
                 <SelectedCatalogIcon className="h-4 w-4" />
               </div>
               <div className="min-w-0 flex-1 space-y-1">
@@ -779,7 +779,7 @@ export function ReportsExportClient({
                 className={
                   "flex items-center justify-center gap-2 rounded-[var(--r)] border px-3 py-2.5 text-xs font-semibold transition-colors " +
                   (modalFormat === "xlsx"
-                    ? "border-[color:var(--acc)] bg-[color:var(--acc-2)] text-[color:var(--acc)]"
+                    ? "border-[color:var(--acc-ink)] bg-[color:var(--acc-2)] text-[color:var(--acc-ink)]"
                     : "border-[color:var(--line)] bg-[color:var(--card)] text-[color:var(--ink-2)] hover:text-[color:var(--ink)]")
                 }
               >
@@ -792,7 +792,7 @@ export function ReportsExportClient({
                 className={
                   "flex items-center justify-center gap-2 rounded-[var(--r)] border px-3 py-2.5 text-xs font-semibold transition-colors " +
                   (modalFormat === "pdf"
-                    ? "border-[color:var(--acc)] bg-[color:var(--acc-2)] text-[color:var(--acc)]"
+                    ? "border-[color:var(--acc-ink)] bg-[color:var(--acc-2)] text-[color:var(--acc-ink)]"
                     : "border-[color:var(--line)] bg-[color:var(--card)] text-[color:var(--ink-2)] hover:text-[color:var(--ink)]")
                 }
               >
@@ -815,7 +815,7 @@ export function ReportsExportClient({
           )}
 
           {usesAsyncQueue && !exceedsFormatCap && (
-            <div className="flex items-center gap-2 rounded-[var(--r)] border border-[color:var(--acc-line)] bg-[color:var(--acc-2)] px-3 py-2 text-xs text-[color:var(--acc)]">
+            <div className="flex items-center gap-2 rounded-[var(--r)] border border-[color:var(--acc-line)] bg-[color:var(--acc-2)] px-3 py-2 text-xs text-[color:var(--acc-ink)]">
               <Loader2
                 className={`h-3.5 w-3.5 shrink-0 ${downloading ? "animate-spin" : ""}`}
               />
@@ -879,7 +879,7 @@ export function ReportsExportClient({
           </div>
 
           <div className="border-t border-[color:var(--line)] px-5 py-4 sm:border-t-0">
-            <span className="flex items-center gap-1.5 text-xs font-medium text-[color:var(--fix)]">
+            <span className="flex items-center gap-1.5 text-xs font-medium text-[color:var(--fix-ink)]">
               <Wrench className="h-3.5 w-3.5" />
               <span>{tr("የሚጠገኑ እቃዎች", "Repair Parts")}</span>
             </span>
@@ -930,7 +930,7 @@ export function ReportsExportClient({
                   className={
                     "rounded-[var(--r-sm)] border px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors " +
                     (active
-                      ? "border-[color:var(--acc)] bg-[color:var(--acc-2)] text-[color:var(--acc)]"
+                      ? "border-[color:var(--acc-ink)] bg-[color:var(--acc-2)] text-[color:var(--acc-ink)]"
                       : "border-[color:var(--line)] bg-[color:var(--surface-subtle)] text-[color:var(--ink-2)] hover:text-[color:var(--ink)]")
                   }
                 >
@@ -1248,7 +1248,7 @@ export function ReportsExportClient({
                 className={
                   "inline-flex items-center gap-1.5 rounded-[6px] px-3 py-1.5 font-medium whitespace-nowrap transition-colors " +
                   (previewTab === "summary"
-                    ? "bg-[color:var(--card)] text-[color:var(--acc)] shadow-[var(--shadow-xs)]"
+                    ? "bg-[color:var(--card)] text-[color:var(--acc-ink)] shadow-[var(--shadow-xs)]"
                     : "text-[color:var(--mut)] hover:text-[color:var(--ink)]")
                 }
               >
@@ -1257,7 +1257,7 @@ export function ReportsExportClient({
               </button>
             </div>
             {loadingPreview && (
-              <Loader2 className="h-3.5 w-3.5 animate-spin text-[color:var(--acc)]" />
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-[color:var(--acc-ink)]" />
             )}
           </div>
 
@@ -1355,7 +1355,7 @@ export function ReportsExportClient({
                       <td className="px-4 py-3 whitespace-nowrap">
                         <Link
                           href={`/${locale}/reports/${r.id}`}
-                          className="font-mono text-xs font-semibold text-[color:var(--acc)] hover:underline"
+                          className="font-mono text-xs font-semibold text-[color:var(--acc-ink)] hover:underline"
                         >
                           {r.reportNo}
                         </Link>
@@ -1373,7 +1373,7 @@ export function ReportsExportClient({
                       </td>
                       <td className="hidden px-4 py-3 text-xs whitespace-nowrap md:table-cell">
                         {r.coverage === "comprehensive" ? (
-                          <span className="font-medium text-[color:var(--acc)]">
+                          <span className="font-medium text-[color:var(--acc-ink)]">
                             {tr("ሙሉ", "Comprehensive")}
                           </span>
                         ) : r.coverage === "third_party" ? (
@@ -1400,7 +1400,7 @@ export function ReportsExportClient({
                           {r.replaceCount}
                         </span>
                         <span className="mx-1 text-[color:var(--line-2)]">/</span>
-                        <span className="font-semibold text-[color:var(--fix)]">
+                        <span className="font-semibold text-[color:var(--fix-ink)]">
                           {r.repairCount}
                         </span>
                         <span className="mx-1 text-[color:var(--line-2)]">/</span>
@@ -1430,7 +1430,7 @@ export function ReportsExportClient({
                           </Link>
                           <Link
                             href={`/${locale}/reports/${r.id}`}
-                            className="inline-flex h-7 items-center gap-1 rounded-md border border-[color:var(--acc-line)] bg-[color:var(--acc-2)] px-2 text-xs font-medium text-[color:var(--acc)] hover:opacity-90"
+                            className="inline-flex h-7 items-center gap-1 rounded-md border border-[color:var(--acc-line)] bg-[color:var(--acc-2)] px-2 text-xs font-medium text-[color:var(--acc-ink)] hover:opacity-90"
                           >
                             <span>{tr("ክፈት", "Open")}</span>
                             <ArrowUpRight className="h-3 w-3" />
@@ -1517,7 +1517,7 @@ export function ReportsExportClient({
                       <td className="px-4 py-3 whitespace-nowrap">
                         <Link
                           href={`/${locale}/reports/${s.reportId}`}
-                          className="font-mono text-xs font-semibold text-[color:var(--acc)] hover:underline"
+                          className="font-mono text-xs font-semibold text-[color:var(--acc-ink)] hover:underline"
                         >
                           {s.reportNo}
                         </Link>
@@ -1584,7 +1584,7 @@ export function ReportsExportClient({
                     data.summary.branchBreakdown.map((b) => (
                       <tr key={b.key}>
                         <td className="px-3 py-2 font-medium text-[color:var(--ink)]">
-                          <span className="font-mono text-[color:var(--acc)]">{b.key}</span>{" "}
+                          <span className="font-mono text-[color:var(--acc-ink)]">{b.key}</span>{" "}
                           <span className="text-[color:var(--mut)]">
                             {isAm ? b.labelAm || b.labelEn : b.labelEn || b.labelAm}
                           </span>
@@ -1595,7 +1595,7 @@ export function ReportsExportClient({
                         <td className="px-3 py-2 text-right font-mono tabular-nums text-[color:var(--rep)]">
                           {b.replaceItems}
                         </td>
-                        <td className="px-3 py-2 text-right font-mono tabular-nums text-[color:var(--fix)]">
+                        <td className="px-3 py-2 text-right font-mono tabular-nums text-[color:var(--fix-ink)]">
                           {b.repairItems}
                         </td>
                         <td className="px-3 py-2 text-right font-mono tabular-nums text-[color:var(--warn)]">

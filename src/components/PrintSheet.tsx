@@ -84,7 +84,7 @@ export function PrintSheet({
             )}
 
             {/* 3-Zone Corporate Grid Header */}
-            <header className="grid grid-cols-[26mm_1fr_48mm] items-center gap-[3mm] border-b-[0.5mm] border-[#005baa] pb-[2.5mm]">
+            <header className="grid grid-cols-[26mm_1fr_48mm] items-center gap-[3mm] border-b-[0.5mm] border-[#233e90] pb-[2.5mm]">
               <div className="flex h-[17mm] items-center justify-start">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
@@ -95,7 +95,7 @@ export function PrintSheet({
               </div>
 
               <div className="text-center">
-                <div className="text-[10pt] font-bold tracking-tight text-[#005baa]">
+                <div className="text-[10pt] font-bold tracking-tight text-[#233e90]">
                   አዋሽ ኢንሹራንስ አ.ማ. · Awash Insurance S.C.
                 </div>
                 <h1 className="mt-[0.5mm] text-[12pt] font-bold leading-tight text-[#0f172a]">
@@ -108,7 +108,7 @@ export function PrintSheet({
 
               <div className="grid grid-cols-[auto_1fr] gap-x-[2mm] gap-y-[0.8mm] rounded-[1.2mm] border border-[#cbd5e1] bg-[#f8fafc] px-[2.5mm] py-[1.6mm] text-[7.5pt]">
                 <span className="font-semibold text-[#64748b]">Report No.</span>
-                <span className="text-right font-mono font-bold tabular-nums text-[#005baa]">
+                <span className="text-right font-mono font-bold tabular-nums text-[#233e90]">
                   {report.reportNo ?? "DRAFT"}
                   {(report.revisionNo ?? 0) > 0 ? ` · Rev.${report.revisionNo}` : ""}
                 </span>
@@ -212,11 +212,11 @@ export function PrintSheet({
                   {replaces.length}
                 </span>
               </div>
-              <div className="flex items-center justify-between bg-[#eff6ff]/80 px-[2.5mm] py-[1.1mm]">
-                <span className="font-semibold text-[#004687]">
+              <div className="flex items-center justify-between bg-[#eef4fc]/80 px-[2.5mm] py-[1.1mm]">
+                <span className="font-semibold text-[#05379a]">
                   የሚስተካከሉ · Repaired
                 </span>
-                <span className="font-mono text-[9pt] font-bold tabular-nums text-[#005baa]">
+                <span className="font-mono text-[9pt] font-bold tabular-nums text-[#233e90]">
                   {repairs.length}
                 </span>
               </div>
@@ -251,12 +251,12 @@ export function PrintSheet({
                     Replaced
                   </span>
                 </div>
-                <div className="flex items-center justify-center border-l-[0.45mm] border-r border-l-[#64748b] border-r-[#bfdbfe] bg-[#eff6ff] py-[1.6mm] text-[#004687]">
+                <div className="flex items-center justify-center border-l-[0.45mm] border-r border-l-[#64748b] border-r-[#b8ccf0] bg-[#eef4fc] py-[1.6mm] text-[#05379a]">
                   ተ.ቁ
                 </div>
-                <div className="flex items-center justify-between bg-[#eff6ff] px-[2mm] py-[1.6mm] text-[#004687]">
+                <div className="flex items-center justify-between bg-[#eef4fc] px-[2mm] py-[1.6mm] text-[#05379a]">
                   <span>የሚስተካከሉ እቃዎች ዝርዝር</span>
-                  <span className="text-[7.2pt] font-semibold uppercase tracking-wide text-[#005baa]">
+                  <span className="text-[7.2pt] font-semibold uppercase tracking-wide text-[#233e90]">
                     Repaired
                   </span>
                 </div>
@@ -339,7 +339,7 @@ export function PrintSheet({
                       <div
                         className={`flex items-center justify-center border-l-[0.45mm] border-r border-l-[#64748b] border-r-[#e2e8f0] font-mono text-[7.8pt] tabular-nums ${
                           b
-                            ? "bg-[#eff6ff]/70 font-semibold text-[#005baa]"
+                            ? "bg-[#eef4fc]/70 font-semibold text-[#233e90]"
                             : isEven
                               ? "bg-[#f8fafc] text-[#94a3b8]"
                               : "bg-white text-[#94a3b8]"
@@ -360,11 +360,11 @@ export function PrintSheet({
                               <span className="text-[9.2pt] font-semibold text-[#0f172a]">
                                 {b.names.am}
                               </span>
-                              <span className="text-[8.1pt] font-bold text-[#004687]">
+                              <span className="text-[8.1pt] font-bold text-[#05379a]">
                                 / {b.names.en}
                               </span>
                               {b.quantity > 1 && (
-                                <span className="font-mono text-[7.2pt] font-bold tabular-nums text-[#005baa]">
+                                <span className="font-mono text-[7.2pt] font-bold tabular-nums text-[#233e90]">
                                   ×{b.quantity}
                                 </span>
                               )}
@@ -483,10 +483,10 @@ function Box({ checked }: { checked: boolean }) {
   return (
     <span
       className={`inline-flex h-[4.2mm] w-[7.5mm] items-center justify-center border-[0.35mm] ${
-        checked ? "border-[#005baa] bg-[#eff6ff]" : "border-[#334155] bg-white"
+        checked ? "border-[#233e90] bg-[#eef4fc]" : "border-[#334155] bg-white"
       }`}
     >
-      {checked && <Check className="h-[3.3mm] w-[3.3mm] stroke-[2.75] text-[#005baa]" />}
+      {checked && <Check className="h-[3.3mm] w-[3.3mm] stroke-[2.75] text-[#233e90]" />}
     </span>
   );
 }

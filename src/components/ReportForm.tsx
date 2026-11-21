@@ -924,7 +924,7 @@ export function ReportForm({
                       (badge === "!"
                         ? "bg-[color:var(--rep-2)] text-[color:var(--rep)]"
                         : tab === k
-                          ? "bg-[color:var(--acc-2)] text-[color:var(--acc)]"
+                          ? "bg-[color:var(--acc-2)] text-[color:var(--acc-ink)]"
                           : "bg-[color:var(--card)]/70 text-[color:var(--ink-2)]")
                     }
                   >
@@ -1073,7 +1073,7 @@ export function ReportForm({
                       className={
                         "rounded-full border px-2 py-0.5 text-xs font-medium " +
                         (header.coverage === "comprehensive"
-                          ? "border-[color:var(--acc-line)] bg-[color:var(--acc-2)] text-[color:var(--acc)]"
+                          ? "border-[color:var(--acc-line)] bg-[color:var(--acc-2)] text-[color:var(--acc-ink)]"
                           : "border-[color:var(--warn-line)] bg-[color:var(--warn-2)] text-[color:var(--warn)]")
                       }
                     >
@@ -1107,7 +1107,7 @@ export function ReportForm({
                     className={
                       "rounded-full border px-2 py-0.5 text-xs font-medium " +
                       (header.coverage === "comprehensive"
-                        ? "border-[color:var(--acc-line)] bg-[color:var(--acc-2)] text-[color:var(--acc)]"
+                        ? "border-[color:var(--acc-line)] bg-[color:var(--acc-2)] text-[color:var(--acc-ink)]"
                         : "border-[color:var(--warn-line)] bg-[color:var(--warn-2)] text-[color:var(--warn)]")
                     }
                   >
@@ -1133,7 +1133,7 @@ export function ReportForm({
                   className={
                     "flex cursor-pointer items-center gap-2 rounded-[var(--r)] border-2 px-3 py-2.5 text-sm transition-colors " +
                     (header.coverage === v
-                      ? "border-[color:var(--acc)] bg-[color:var(--acc-2)]"
+                      ? "border-[color:var(--acc-ink)] bg-[color:var(--acc-2)]"
                       : headerErrors.coverage && !header.coverage
                         ? "border-[color:var(--rep)]"
                         : "border-[color:var(--line)] hover:border-[color:var(--line-2)]")
@@ -1149,10 +1149,10 @@ export function ReportForm({
                   <span
                     className={
                       "flex h-4 w-4 items-center justify-center rounded-full border-2 " +
-                      (header.coverage === v ? "border-[color:var(--acc)]" : "border-[color:var(--line-2)]")
+                      (header.coverage === v ? "border-[color:var(--acc-ink)]" : "border-[color:var(--line-2)]")
                     }
                   >
-                    {header.coverage === v && <span className="h-2 w-2 rounded-full bg-[color:var(--acc)]" />}
+                    {header.coverage === v && <span className="h-2 w-2 rounded-full bg-[color:var(--acc-ink)]" />}
                   </span>
                   {v === "comprehensive" ? messages.form.comprehensive : messages.form.thirdParty}
                 </label>
@@ -1285,7 +1285,7 @@ export function ReportForm({
                 }
               }}
               placeholder={messages.form.searchPh}
-              className="!border-2 !border-[color:var(--acc)] !py-2.5 !text-base"
+              className="!border-2 !border-[color:var(--acc-ink)] !py-2.5 !text-base"
             />
             <p className="mt-1.5 text-[11px] text-[color:var(--mut)]">
               {tr(
@@ -1356,7 +1356,7 @@ export function ReportForm({
             )}
 
             <details className="mt-4">
-              <summary className="cursor-pointer text-sm font-semibold text-[color:var(--acc)] hover:underline">
+              <summary className="cursor-pointer text-sm font-semibold text-[color:var(--acc-ink)] hover:underline">
                 {messages.form.addManual}
               </summary>
               <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -1387,8 +1387,8 @@ export function ReportForm({
 
       <section className={"space-y-4 " + hideUnless("list")}>
         {selection.size > 0 && !readonly && (
-          <div className="anim-slide sticky top-16 max-lg:top-[7.5rem] z-10 flex flex-wrap items-center gap-2 rounded-[var(--r-lg)] border border-[color:var(--acc)] bg-[color:var(--acc-2)] px-3 py-2 shadow-[var(--shadow)]">
-            <span className="text-sm font-medium text-[color:var(--acc)]">
+          <div className="anim-slide sticky top-16 max-lg:top-[7.5rem] z-10 flex flex-wrap items-center gap-2 rounded-[var(--r-lg)] border border-[color:var(--acc-ink)] bg-[color:var(--acc-2)] px-3 py-2 shadow-[var(--shadow)]">
+            <span className="text-sm font-medium text-[color:var(--acc-ink)]">
               {selection.size} {tr("ተመርጠዋል", "selected")}
             </span>
             <div className="ml-auto flex flex-wrap items-center gap-1.5">
@@ -1660,7 +1660,7 @@ export function ReportForm({
               onChange={(e) => setReopenReasonText(e.target.value)}
               rows={2}
               maxLength={300}
-              className="w-full resize-none rounded-[var(--r)] border border-[color:var(--line-2)] bg-[color:var(--card)] p-2 text-sm text-[color:var(--ink)] focus:border-[color:var(--acc)] focus:outline-none focus:ring-2 focus:ring-[color:var(--acc-ring)]"
+              className="w-full resize-none rounded-[var(--r)] border border-[color:var(--line-2)] bg-[color:var(--card)] p-2 text-sm text-[color:var(--ink)] focus:border-[color:var(--acc-ink)] focus:outline-none focus:ring-2 focus:ring-[color:var(--acc-ring)]"
               placeholder={tr(
                 "ለምሳሌ፡ የእቃ ሁኔታ ማስተካከያ / ተጨማሪ ጉዳት ተገኝቷል",
                 "e.g. Correct part condition or add missed damage item",
@@ -1679,7 +1679,7 @@ export function ReportForm({
               <div>
                 <span className="font-semibold text-[color:var(--rep)]">{replaces.length}</span> {tr("መተኪያ", "Replace")}
                 {" · "}
-                <span className="font-semibold text-[color:var(--fix)]">{repairs.length}</span> {tr("ጥገና", "Repair")}
+                <span className="font-semibold text-[color:var(--fix-ink)]">{repairs.length}</span> {tr("ጥገና", "Repair")}
               </div>
               <div className="mt-0.5">{saveBadge}</div>
             </div>
@@ -1728,7 +1728,7 @@ export function ReportForm({
               rows={3}
               maxLength={300}
               autoFocus
-              className="w-full resize-none rounded-[var(--r)] border border-[color:var(--line-2)] bg-[color:var(--card)] p-2 text-sm text-[color:var(--ink)] focus:border-[color:var(--acc)] focus:outline-none focus:ring-2 focus:ring-[color:var(--acc-ring)]"
+              className="w-full resize-none rounded-[var(--r)] border border-[color:var(--line-2)] bg-[color:var(--card)] p-2 text-sm text-[color:var(--ink)] focus:border-[color:var(--acc-ink)] focus:outline-none focus:ring-2 focus:ring-[color:var(--acc-ring)]"
               placeholder={tr("ለምሳሌ፡ በስህተት የተፈጠረ ሪፖርት", "e.g. Created by mistake / wrong vehicle")}
             />
           </label>
@@ -1786,8 +1786,8 @@ export function ReportForm({
               <div className="text-xl font-semibold text-[color:var(--rep)]">{replaces.length}</div>
             </div>
             <div className="rounded-[var(--r)] bg-[color:var(--fix-2)] p-2">
-              <div className="text-[11px] font-medium uppercase text-[color:var(--fix)]">{tr("ጥገና", "Repair")}</div>
-              <div className="text-xl font-semibold text-[color:var(--fix)]">{repairs.length}</div>
+              <div className="text-[11px] font-medium uppercase text-[color:var(--fix-ink)]">{tr("ጥገና", "Repair")}</div>
+              <div className="text-xl font-semibold text-[color:var(--fix-ink)]">{repairs.length}</div>
             </div>
             <div className="rounded-[var(--r)] bg-[color:var(--warn-2)] p-2">
               <div className="text-[11px] font-medium uppercase text-[color:var(--warn)]">{tr("ቅሪት", "Salvage")}</div>
@@ -1924,7 +1924,7 @@ function ItemList({
                   "group relative flex items-center gap-3 border-b border-[color:var(--line)] px-3 py-2.5 last:border-b-0 transition-colors " +
                   (selected ? "bg-[color:var(--acc-2)]" : "hover:bg-[color:var(--bg)]/60") +
                   (isDragging ? " opacity-40" : "") +
-                  (isOver ? " ring-2 ring-inset ring-[color:var(--acc)]" : "")
+                  (isOver ? " ring-2 ring-inset ring-[color:var(--acc-ink)]" : "")
                 }
               >
                 {!readonly && (
@@ -1978,7 +1978,7 @@ function ItemList({
                         className={
                           "inline-flex items-center gap-1 rounded-[var(--r-sm)] border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide transition-all " +
                           (cond === "new"
-                            ? "border-[color:var(--acc-line)] bg-[color:var(--acc-2)] text-[color:var(--acc)]"
+                            ? "border-[color:var(--acc-line)] bg-[color:var(--acc-2)] text-[color:var(--acc-ink)]"
                             : "border-[color:var(--warn-line)] bg-[color:var(--warn-2)] text-[color:var(--warn)]") +
                           (readonly ? "" : " hover:brightness-95 hover:shadow-[var(--shadow-xs)]")
                         }
@@ -1994,7 +1994,7 @@ function ItemList({
                       <button
                         type="button"
                         onClick={() => onEditDetails?.(it)}
-                        className="inline-flex items-center gap-1 rounded-[var(--r-sm)] border border-[color:var(--line)] bg-[color:var(--surface-subtle)] px-1.5 py-0.5 text-[11px] font-medium text-[color:var(--acc)] hover:border-[color:var(--acc-line)] hover:bg-[color:var(--acc-2)] transition-colors"
+                        className="inline-flex items-center gap-1 rounded-[var(--r-sm)] border border-[color:var(--line)] bg-[color:var(--surface-subtle)] px-1.5 py-0.5 text-[11px] font-medium text-[color:var(--acc-ink)] hover:border-[color:var(--acc-line)] hover:bg-[color:var(--acc-2)] transition-colors"
                         title={
                           it.remark
                             ? locale === "am"
@@ -2120,7 +2120,7 @@ function AddButtons({
       <Button
         variant="secondary"
         size="xs"
-        className="!border-[color:var(--fix)] !text-[color:var(--fix)]"
+        className="!border-[color:var(--fix-ink)] !text-[color:var(--fix-ink)]"
         onClick={onRepair}
       >
         + {tr("ጥገና", "Repair")}

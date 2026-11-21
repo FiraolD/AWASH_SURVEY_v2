@@ -32,9 +32,9 @@ export function ThemeToggle({ locale = "en" }: { locale?: string }) {
       aria-pressed={isDark}
       title={label}
       className={
-        "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[color:var(--line)] bg-[color:var(--card)] text-[color:var(--ink-2)] shadow-[var(--shadow-xs)] hover:border-[color:var(--acc-line)] hover:bg-[color:var(--acc-2)] hover:text-[color:var(--acc)] " +
+        "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[color:var(--line)] bg-[color:var(--card)] text-[color:var(--ink-2)] shadow-[var(--shadow-xs)] hover:border-[color:var(--acc-line)] hover:bg-[color:var(--acc-2)] hover:text-[color:var(--acc-ink)] " +
         (isDark
-          ? "border-[color:var(--acc-line)] bg-[color:var(--acc-2)] text-[color:var(--acc)]"
+          ? "border-[color:var(--acc-line)] bg-[color:var(--acc-2)] text-[color:var(--acc-ink)]"
           : "")
       }
     >

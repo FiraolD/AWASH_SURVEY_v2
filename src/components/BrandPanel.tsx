@@ -24,9 +24,13 @@ export function BrandPanel({
         ];
 
   return (
-    <aside className="relative hidden overflow-hidden bg-[#004687] lg:flex lg:h-full lg:flex-col">
-      {/* Subtle architectural gradient and structural grid */}
-      <div className="absolute inset-0 bg-gradient-to-br from-[#005baa] via-[#00417e] to-[#002851]" />
+    <aside className="relative hidden overflow-hidden bg-[#233e90] lg:flex lg:h-full lg:flex-col">
+      {/* Official Awash Insurance royal blue gradient and architectural grid */}
+      <div className="absolute inset-0 bg-gradient-to-br from-[#233e90] via-[#05379a] to-[#003399]" />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full bg-[#00b5e2]/20 blur-3xl"
+      />
       <div
         aria-hidden="true"
         className="absolute inset-0 opacity-[0.07]"
@@ -60,7 +64,7 @@ export function BrandPanel({
 
         <div className="my-14 max-w-md space-y-8">
           <div className="space-y-4">
-            <p className="text-sm font-medium text-[#93d5f2]">
+            <p className="text-sm font-semibold text-[#5cd3f2]">
               Awash Insurance · Motor Survey
             </p>
             <h1 className="text-balance text-4xl font-bold leading-[1.15] tracking-tight text-white">
@@ -81,7 +85,7 @@ export function BrandPanel({
                 key={i}
                 className="flex items-start gap-3 text-sm text-white/95"
               >
-                <span className="mt-0.5 flex h-5 w-5 flex-none items-center justify-center rounded bg-white/15 text-[#93d5f2]">
+                <span className="mt-0.5 flex h-5 w-5 flex-none items-center justify-center rounded bg-[#00b5e2]/20 text-[#5cd3f2]">
                   <Check className="h-3.5 w-3.5 stroke-[2.5]" />
                 </span>
                 <span>{f}</span>

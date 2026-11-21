@@ -51,7 +51,7 @@ export default function GlobalError({
               <button
                 type="button"
                 onClick={reset}
-                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#005baa] px-4 text-sm font-medium text-white hover:bg-[#004687]"
+                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#233e90] px-4 text-sm font-medium text-white hover:bg-[#05379a]"
               >
                 <RefreshCw className="h-4 w-4" />
                 <span>Try again</span>

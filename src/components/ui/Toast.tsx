@@ -66,7 +66,7 @@ export function ToastHost() {
   const iconBg: Record<Kind, string> = {
     success: "bg-[color:var(--success-2)] text-[color:var(--success)]",
     error:   "bg-[color:var(--rep-2)] text-[color:var(--rep)]",
-    info:    "bg-[color:var(--fix-2)] text-[color:var(--fix)]",
+    info:    "bg-[color:var(--fix-2)] text-[color:var(--fix-ink)]",
   };
 
   return (

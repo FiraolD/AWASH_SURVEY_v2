@@ -197,14 +197,14 @@ export function AppShell({
           (isCollapsed ? "justify-center px-0" : "gap-2.5 px-3") +
           " " +
           (active
-            ? "bg-[color:var(--acc-2)] text-[color:var(--acc)] font-semibold"
+            ? "bg-[color:var(--acc-2)] text-[color:var(--acc-ink)] font-semibold"
             : "text-[color:var(--ink-2)] hover:bg-[color:var(--surface-subtle)] hover:text-[color:var(--ink)]")
         }
       >
         <span
           className={
             active
-              ? "text-[color:var(--acc)]"
+              ? "text-[color:var(--acc-ink)]"
               : "text-[color:var(--mut)] group-hover:text-[color:var(--ink)]"
           }
         >
@@ -400,7 +400,7 @@ export function AppShell({
                 type="button"
                 onClick={() => setMobileOpen(true)}
                 aria-label={tr("ማውጫ ክፈት", "Open menu")}
-                className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[color:var(--line)] bg-[color:var(--card)] text-[color:var(--ink-2)] shadow-[var(--shadow-xs)] hover:border-[color:var(--acc-line)] hover:bg-[color:var(--acc-2)] hover:text-[color:var(--acc)] md:hidden"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[color:var(--line)] bg-[color:var(--card)] text-[color:var(--ink-2)] shadow-[var(--shadow-xs)] hover:border-[color:var(--acc-line)] hover:bg-[color:var(--acc-2)] hover:text-[color:var(--acc-ink)] md:hidden"
               >
                 <Menu className="h-4 w-4" />
               </button>
@@ -419,7 +419,7 @@ export function AppShell({
                     ? tr("ማውጫውን ዘርጋ", "Expand sidebar")
                     : tr("ማውጫውን ሰብስብ", "Collapse sidebar")
                 }
-                className="hidden h-10 w-10 items-center justify-center rounded-xl border border-[color:var(--line)] bg-[color:var(--card)] text-[color:var(--mut)] shadow-[var(--shadow-xs)] hover:border-[color:var(--acc-line)] hover:bg-[color:var(--acc-2)] hover:text-[color:var(--acc)] md:inline-flex"
+                className="hidden h-10 w-10 items-center justify-center rounded-xl border border-[color:var(--line)] bg-[color:var(--card)] text-[color:var(--mut)] shadow-[var(--shadow-xs)] hover:border-[color:var(--acc-line)] hover:bg-[color:var(--acc-2)] hover:text-[color:var(--acc-ink)] md:inline-flex"
               >
                 {collapsed ? (
                   <PanelLeftOpen className="h-4 w-4" />
@@ -461,7 +461,7 @@ export function AppShell({
                 aria-label={`${userName}, ${roleLabel}`}
                 className="hidden items-center gap-2 rounded-full border border-[color:var(--line)] bg-[color:var(--surface-subtle)] py-1 pl-1 pr-3 sm:flex"
               >
-                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[color:var(--acc-2)] text-xs font-bold text-[color:var(--acc)] ring-2 ring-[color:var(--card)]">
+                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[color:var(--acc-2)] text-xs font-bold text-[color:var(--acc-ink)] ring-2 ring-[color:var(--card)]">
                   {initials}
                 </span>
                 <div className="hidden leading-tight xl:block">
