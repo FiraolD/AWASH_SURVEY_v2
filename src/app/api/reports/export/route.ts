@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { renderToBuffer } from "@react-pdf/renderer";
-import { getActiveSession } from "@/server/permissions";
+import { auth } from "@/server/auth";
 import { listBranches } from "@/server/queries/branches";
 import { listUsers } from "@/server/queries/users";
 import {
@@ -9,9 +9,12 @@ import {
   type ExportReportType,
 } from "@/server/queries/reports";
 import { buildFinalizedReportsWorkbook } from "@/lib/export/reportsExcel";
+import { EXPORT_LIMITS, getExportMaxForFormat } from "@/lib/export/limits";
 import { FinalizedReportsExportPdf } from "@/pdf/FinalizedReportsExportPdf";
+import { checkRateLimit } from "@/server/rate-limit";
+import { createExportJob } from "@/server/export/jobQueue";
 
-function parseIntOpt(val: string | null): number | undefined {
+function parseIntOpt(val: string | null | undefined): number | undefined {
   if (!val) return undefined;
   const n = Number(val);
   return Number.isFinite(n) && n > 0 ? n : undefined;
@@ -31,19 +34,12 @@ const FILENAME_SLUGS: Record<ExportReportType, string> = {
   consolidated: "awash-consolidated-reports",
 };
 
-export async function GET(req: NextRequest) {
-  const user = await getActiveSession();
-  if (!user?.id) {
-    return new Response("Unauthorized", { status: 401 });
-  }
-
-  const sp = req.nextUrl.searchParams;
-  const format = (sp.get("format") ?? "preview").toLowerCase();
-  const locale = sp.get("locale") === "am" ? "am" : "en";
-  const isAm = locale === "am";
-  const tr = (am: string, en: string) => (isAm ? am : en);
-
-  const isSurveyor = user.role === "surveyor";
+function buildFiltersFromSearchParams(
+  sp: URLSearchParams,
+  userId: string,
+  isSurveyor: boolean,
+  format: string,
+): { exportType: ExportReportType; filters: ExportFilters } {
   const coverageRaw = sp.get("coverage");
   const hasSalvageRaw = sp.get("hasSalvage");
   const sortByRaw = sp.get("sortBy");
@@ -60,12 +56,6 @@ export async function GET(req: NextRequest) {
         .map((s) => s.trim())
         .filter(Boolean)
     : undefined;
-  if (reportIds && reportIds.length > 5000) {
-    return NextResponse.json(
-      { error: "Select no more than 5,000 reports per export." },
-      { status: 413 },
-    );
-  }
 
   const includeItems =
     sp.get("includeItems") === "1" || sp.get("includeItems") === "true";
@@ -74,9 +64,7 @@ export async function GET(req: NextRequest) {
     dateFrom: sp.get("dateFrom") || undefined,
     dateTo: sp.get("dateTo") || undefined,
     branchId: parseIntOpt(sp.get("branchId")),
-    surveyorId: isSurveyor
-      ? user.id
-      : sp.get("surveyorId") || undefined,
+    surveyorId: isSurveyor ? userId : sp.get("surveyorId") || undefined,
     coverage:
       coverageRaw === "comprehensive" || coverageRaw === "third_party"
         ? coverageRaw
@@ -103,22 +91,21 @@ export async function GET(req: NextRequest) {
     reportIds: reportIds && reportIds.length > 0 ? reportIds : undefined,
   };
 
-  const data = await listFinalizedReportsForExport(filters);
+  return { exportType, filters };
+}
 
-  if (data.truncated && format !== "preview") {
-    return NextResponse.json(
-      { error: "Narrow the filters to export 5,000 reports or fewer." },
-      { status: 413 },
-    );
-  }
+async function prepareExportPayload(
+  sessionUser: { id: string; role: string; name?: string | null; email?: string | null },
+  filters: ExportFilters,
+  exportType: ExportReportType,
+  locale: "en" | "am",
+) {
+  const isAm = locale === "am";
+  const tr = (am: string, en: string) => (isAm ? am : en);
+  const isSurveyor = sessionUser.role === "surveyor";
 
-  if (format === "preview") {
-    return NextResponse.json(data, {
-      headers: { "Cache-Control": "no-store" },
-    });
-  }
-
-  const [allBranches, allUsers] = await Promise.all([
+  const [data, allBranches, allUsers] = await Promise.all([
+    listFinalizedReportsForExport(filters),
     listBranches(),
     !isSurveyor ? listUsers() : Promise.resolve([]),
   ]);
@@ -159,7 +146,7 @@ export async function GET(req: NextRequest) {
     const u = allUsers.find((x) => x.id === filters.surveyorId);
     filterLabels.push({
       label: tr("ሰርቬየር", "Surveyor"),
-      value: u?.fullName ?? (user.name || user.email || filters.surveyorId),
+      value: u?.fullName ?? (sessionUser.name || sessionUser.email || filters.surveyorId),
     });
   }
   if (filters.reportNo) {
@@ -209,54 +196,227 @@ export async function GET(req: NextRequest) {
     second: "2-digit",
     hour12: true,
   });
-  const exportedBy = user.name || user.email || "User";
+  const exportedBy = sessionUser.name || sessionUser.email || "User";
   const fileBase = FILENAME_SLUGS[exportType] ?? "awash-finalized-reports";
 
-  if (format === "xlsx" || format === "excel") {
-    const bytes = buildFinalizedReportsWorkbook(data, filters, {
+  return {
+    data,
+    today,
+    fileBase,
+    meta: {
       locale,
       exportedBy,
       exportedAt,
       exportedDate,
       exportedTime,
       filterLabels,
+    },
+  };
+}
+
+export async function GET(req: NextRequest) {
+  const session = await auth();
+  if (!session?.user?.id) {
+    return new Response("Unauthorized", { status: 401 });
+  }
+
+  const sp = req.nextUrl.searchParams;
+  const format = (sp.get("format") ?? "preview").toLowerCase();
+  const locale: "en" | "am" = sp.get("locale") === "am" ? "am" : "en";
+  const isSurveyor = session.user.role === "surveyor";
+
+  if (format === "preview") {
+    const rl = await checkRateLimit({
+      key: `export-preview:${session.user.id}`,
+      max: EXPORT_LIMITS.RATE_LIMIT_PREVIEW_MAX,
+      windowMs: EXPORT_LIMITS.RATE_LIMIT_PREVIEW_WINDOW_MS,
     });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: "Too many filter refreshes. Please pause a moment.", retryAfterSeconds: rl.retryAfterSeconds },
+        { status: 429, headers: { "Retry-After": String(rl.retryAfterSeconds) } },
+      );
+    }
+
+    const { filters } = buildFiltersFromSearchParams(
+      sp,
+      session.user.id,
+      isSurveyor,
+      format,
+    );
+    const data = await listFinalizedReportsForExport(filters);
+    return NextResponse.json(data, {
+      headers: { "Cache-Control": "no-store" },
+    });
+  }
+
+  if (format !== "xlsx" && format !== "excel" && format !== "pdf") {
+    return NextResponse.json(
+      { error: "Unsupported format. Use preview, xlsx, or pdf." },
+      { status: 400 },
+    );
+  }
+
+  const rl = await checkRateLimit({
+    key: `export-download:${session.user.id}`,
+    max: EXPORT_LIMITS.RATE_LIMIT_EXPORT_MAX,
+    windowMs: EXPORT_LIMITS.RATE_LIMIT_EXPORT_WINDOW_MS,
+  });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      {
+        error: `Export rate limit reached (${EXPORT_LIMITS.RATE_LIMIT_EXPORT_MAX} exports per 5 minutes). Wait ${rl.retryAfterSeconds}s and try again.`,
+        code: "RATE_LIMIT_EXCEEDED",
+        retryAfterSeconds: rl.retryAfterSeconds,
+      },
+      { status: 429, headers: { "Retry-After": String(rl.retryAfterSeconds) } },
+    );
+  }
+
+  const { exportType, filters } = buildFiltersFromSearchParams(
+    sp,
+    session.user.id,
+    isSurveyor,
+    format,
+  );
+  const prepared = await prepareExportPayload(
+    session.user,
+    filters,
+    exportType,
+    locale,
+  );
+
+  const normalizedFmt = format === "pdf" ? "pdf" : "xlsx";
+  const maxAllowed = getExportMaxForFormat(normalizedFmt);
+  if (prepared.data.rows.length > maxAllowed) {
+    return NextResponse.json(
+      {
+        error: `Selection contains ${prepared.data.rows.length} reports, which exceeds the ${normalizedFmt.toUpperCase()} export limit of ${maxAllowed} reports. Narrow your date/branch filters or select a smaller subset.`,
+        code: "EXPORT_LIMIT_EXCEEDED",
+        count: prepared.data.rows.length,
+        max: maxAllowed,
+      },
+      { status: 422 },
+    );
+  }
+
+  if (normalizedFmt === "xlsx") {
+    const bytes = buildFinalizedReportsWorkbook(
+      prepared.data,
+      filters,
+      prepared.meta,
+    );
     const body = new Uint8Array(bytes);
     return new Response(body, {
       headers: {
         "Content-Type":
           "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "Content-Disposition": `attachment; filename="${fileBase}-${today}.xlsx"`,
+        "Content-Disposition": `attachment; filename="${prepared.fileBase}-${prepared.today}.xlsx"`,
         "Cache-Control": "no-store",
       },
     });
   }
 
-  if (format === "pdf") {
-    const buffer = await renderToBuffer(
-      FinalizedReportsExportPdf({
-        data,
-        filters,
-        locale,
-        exportedBy,
-        exportedAt,
-        exportedDate,
-        exportedTime,
-        filterLabels,
-      }),
-    );
-    const body = new Uint8Array(buffer);
-    return new Response(body, {
-      headers: {
-        "Content-Type": "application/pdf",
-        "Content-Disposition": `attachment; filename="${fileBase}-${today}.pdf"`,
-        "Cache-Control": "no-store",
-      },
-    });
+  const buffer = await renderToBuffer(
+    FinalizedReportsExportPdf({
+      data: prepared.data,
+      filters,
+      locale: prepared.meta.locale,
+      exportedBy: prepared.meta.exportedBy,
+      exportedAt: prepared.meta.exportedAt,
+      exportedDate: prepared.meta.exportedDate,
+      exportedTime: prepared.meta.exportedTime,
+      filterLabels: prepared.meta.filterLabels,
+    }),
+  );
+  const body = new Uint8Array(buffer);
+  return new Response(body, {
+    headers: {
+      "Content-Type": "application/pdf",
+      "Content-Disposition": `attachment; filename="${prepared.fileBase}-${prepared.today}.pdf"`,
+      "Cache-Control": "no-store",
+    },
+  });
+}
+
+export async function POST(req: NextRequest) {
+  const session = await auth();
+  if (!session?.user?.id) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+
+  const rl = await checkRateLimit({
+    key: `export-download:${session.user.id}`,
+    max: EXPORT_LIMITS.RATE_LIMIT_EXPORT_MAX,
+    windowMs: EXPORT_LIMITS.RATE_LIMIT_EXPORT_WINDOW_MS,
+  });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      {
+        error: `Export rate limit reached. Wait ${rl.retryAfterSeconds}s and try again.`,
+        code: "RATE_LIMIT_EXCEEDED",
+        retryAfterSeconds: rl.retryAfterSeconds,
+      },
+      { status: 429, headers: { "Retry-After": String(rl.retryAfterSeconds) } },
+    );
+  }
+
+  const sp = req.nextUrl.searchParams;
+  const formatRaw = (sp.get("format") ?? "xlsx").toLowerCase();
+  if (formatRaw !== "xlsx" && formatRaw !== "excel" && formatRaw !== "pdf") {
+    return NextResponse.json(
+      { error: "Unsupported format. Use xlsx or pdf." },
+      { status: 400 },
+    );
+  }
+  const normalizedFmt: "xlsx" | "pdf" = formatRaw === "pdf" ? "pdf" : "xlsx";
+  const locale: "en" | "am" = sp.get("locale") === "am" ? "am" : "en";
+  const isSurveyor = session.user.role === "surveyor";
+
+  const { exportType, filters } = buildFiltersFromSearchParams(
+    sp,
+    session.user.id,
+    isSurveyor,
+    normalizedFmt,
+  );
+  const prepared = await prepareExportPayload(
+    session.user,
+    filters,
+    exportType,
+    locale,
+  );
+
+  const maxAllowed = getExportMaxForFormat(normalizedFmt);
+  if (prepared.data.rows.length > maxAllowed) {
+    return NextResponse.json(
+      {
+        error: `Selection contains ${prepared.data.rows.length} reports, which exceeds the ${normalizedFmt.toUpperCase()} export limit of ${maxAllowed} reports. Narrow your filters or select fewer rows.`,
+        code: "EXPORT_LIMIT_EXCEEDED",
+        count: prepared.data.rows.length,
+        max: maxAllowed,
+      },
+      { status: 422 },
+    );
+  }
+
+  const filename = `${prepared.fileBase}-${prepared.today}.${normalizedFmt}`;
+  const job = createExportJob({
+    userId: session.user.id,
+    format: normalizedFmt,
+    filename,
+    data: prepared.data,
+    filters,
+    meta: prepared.meta,
+  });
 
   return NextResponse.json(
-    { error: "Unsupported format. Use preview, xlsx, or pdf." },
-    { status: 400 },
+    {
+      jobId: job.id,
+      status: job.status,
+      format: job.format,
+      totalReports: job.totalReports,
+      filename: job.filename,
+    },
+    { status: 202, headers: { "Cache-Control": "no-store" } },
   );
 }

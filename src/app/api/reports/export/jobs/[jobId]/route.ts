@@ -1,0 +1,57 @@
+import { NextRequest, NextResponse } from "next/server";
+import { auth } from "@/server/auth";
+import { getExportJobForUser } from "@/server/export/jobQueue";
+
+export async function GET(
+  req: NextRequest,
+  { params }: { params: Promise<{ jobId: string }> },
+) {
+  const session = await auth();
+  if (!session?.user?.id) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const { jobId } = await params;
+  const job = getExportJobForUser(jobId, session.user.id);
+  if (!job) {
+    return NextResponse.json(
+      { error: "Export job not found or expired." },
+      { status: 404 },
+    );
+  }
+
+  const download = req.nextUrl.searchParams.get("download") === "1";
+  if (download) {
+    if (job.status !== "ready" || !job.bytes) {
+      return NextResponse.json(
+        { error: "Export job is not ready yet.", status: job.status },
+        { status: 409 },
+      );
+    }
+
+    const body = new Uint8Array(job.bytes);
+    return new Response(body, {
+      headers: {
+        "Content-Type": job.mimeType,
+        "Content-Disposition": `attachment; filename="${job.filename}"`,
+        "Cache-Control": "no-store",
+      },
+    });
+  }
+
+  return NextResponse.json(
+    {
+      jobId: job.id,
+      status: job.status,
+      format: job.format,
+      totalReports: job.totalReports,
+      filename: job.filename,
+      error: job.error,
+      createdAt: new Date(job.createdAt).toISOString(),
+      completedAt: job.completedAt
+        ? new Date(job.completedAt).toISOString()
+        : null,
+    },
+    { headers: { "Cache-Control": "no-store" } },
+  );
+}

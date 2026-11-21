@@ -1,10 +1,6 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import {
-  loginKey,
-  loginLock,
-  trustedClientAddress,
-} from "@/server/login-throttle";
+import { loginKey, loginLock } from "@/server/login-throttle";
 import { signIn } from "@/server/auth";
 import { AuthError } from "next-auth";
 import { getMessages, isLocale, type Locale } from "@/lib/i18n";
@@ -42,9 +38,8 @@ export default async function LoginPage({
     const trimmedUsername = username.trim();
 
     // too many failed attempts? don't even try (see server/login-throttle.ts)
-    const address = trustedClientAddress(await headers());
-    const key = loginKey(trimmedUsername, address);
-    const lock = await loginLock(key);
+    const ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() ?? "";
+    const lock = await loginLock(loginKey(trimmedUsername, ip));
     if (lock.locked) {
       return { invalid: false, lockedMinutes: lock.minutes, username };
     }
@@ -58,7 +53,7 @@ export default async function LoginPage({
       return {};
     } catch (err) {
       if (err instanceof AuthError) {
-        const updatedLock = await loginLock(key);
+        const updatedLock = await loginLock(loginKey(trimmedUsername, ip));
         if (updatedLock.locked) {
           return { invalid: false, lockedMinutes: updatedLock.minutes, username };
         }

@@ -2,7 +2,10 @@ import { redirect } from "next/navigation";
 import { isLocale, type Locale } from "@/lib/i18n";
 import { getActiveSession } from "@/server/permissions";
 import { getSystemHealth } from "@/server/system/healthAndBackup";
-import { getErrorLogs, getErrorLogSummary } from "@/lib/system/errorLog";
+import {
+  queryErrorLogs,
+  queryErrorLogSummary,
+} from "@/server/system/errorPersistence";
 import { SystemConsoleClient } from "@/components/SystemConsoleClient";
 
 export const dynamic = "force-dynamic";
@@ -21,8 +24,8 @@ export default async function AdminSystemPage({
 
   const [health, summary, errors] = await Promise.all([
     getSystemHealth(),
-    Promise.resolve(getErrorLogSummary()),
-    Promise.resolve(getErrorLogs({ limit: 150 })),
+    queryErrorLogSummary(),
+    queryErrorLogs({ limit: 150 }),
   ]);
 
   return (

@@ -5,13 +5,7 @@ import { eq } from "drizzle-orm";
 import { db } from "~db/index";
 import { users } from "~db/schema";
 import { authConfig } from "./auth.config";
-import {
-  clearLoginFailures,
-  loginKey,
-  loginLock,
-  registerLoginFailure,
-  trustedClientAddress,
-} from "./login-throttle";
+import { clearLoginFailures, loginKey, loginLock, registerLoginFailure } from "./login-throttle";
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   ...authConfig,
@@ -27,11 +21,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         const rawPassword = String(credentials?.password ?? "");
         if (!rawUsername || !rawPassword) return null;
 
-        const key = loginKey(
-          rawUsername,
-          request ? trustedClientAddress(request.headers) : null,
-        );
-        if ((await loginLock(key)).locked) return null;
+        const ip = request?.headers?.get?.("x-forwarded-for")?.split(",")[0]?.trim() ?? "";
+        const key = loginKey(rawUsername, ip);
+        if ((await loginLock(key)).locked) return null; // locked out: do not even check the password
 
         let [user] = await db
           .select()
@@ -61,7 +53,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         }
 
         const isValid = await bcrypt.compare(
-          rawPassword,
+          credentials.password as string,
           user.passwordHash
         );
 

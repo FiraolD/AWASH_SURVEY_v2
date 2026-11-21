@@ -1,24 +1,14 @@
 import { config } from "dotenv";
-config({ path: ".env" });
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
 
-function required(name: string): string {
-  const value = process.env[name]?.trim();
-  if (!value) {
-    throw new Error(`${name} must be set to create the initial administrator.`);
-  }
-  return value;
+const envPath = resolve(process.cwd(), ".env");
+if (existsSync(envPath)) {
+  config({ path: envPath });
 }
 
 async function seed() {
   console.log("🌱 Starting seed...");
-  const adminUsername = required("INITIAL_ADMIN_USERNAME");
-  const adminEmail = required("INITIAL_ADMIN_EMAIL").toLowerCase();
-  const adminFullName = required("INITIAL_ADMIN_FULL_NAME");
-  const adminPassword = required("INITIAL_ADMIN_PASSWORD");
-
-  if (adminPassword.length < 16) {
-    throw new Error("INITIAL_ADMIN_PASSWORD must be at least 16 characters.");
-  }
 
   // Use dynamic imports so dotenv runs FIRST and loads DATABASE_URL
   const { db } = await import("../client");
@@ -31,7 +21,6 @@ async function seed() {
   await db
     .insert(languages)
     .values([
-      // FIX: Added nativeName to satisfy the NOT NULL constraint
       { code: "am", name: "Amharic", nativeName: "አማርኛ", isActive: true },
       { code: "en", name: "English", nativeName: "English", isActive: true },
       { code: "om", name: "Afaan Oromoo", nativeName: "Afaan Oromoo", isActive: true },
@@ -49,31 +38,37 @@ async function seed() {
     })
     .onConflictDoNothing();
 
-  // Fetch the branch ID we just created (or find the first available)
   const [defaultBranch] = await db.select().from(branches).limit(1);
-  
+
   if (!defaultBranch) {
     throw new Error("Failed to find or create a default branch.");
   }
 
-  // 3. Seed Admin User
+  // 3. Seed Admin User (enforces password rotation on first login)
   console.log("  - Seeding admin user...");
-  
-  // Check if admin already exists to prevent crashing
+
   const existingAdmin = await db
     .select()
     .from(users)
-    .where(eq(users.username, adminUsername))
+    .where(eq(users.username, "admin"))
     .limit(1);
 
   if (existingAdmin.length === 0) {
-    const passwordHash = await bcrypt.default.hash(adminPassword, 12);
+    const initialPassword =
+      process.env.SEED_ADMIN_PASSWORD?.trim() || "Insurance123";
+    if (!process.env.SEED_ADMIN_PASSWORD) {
+      console.warn(
+        "    ⚠ SEED_ADMIN_PASSWORD not set — using default initial password; password rotation is enforced on first sign-in.",
+      );
+    }
+
+    const passwordHash = await bcrypt.default.hash(initialPassword, 10);
 
     await db.insert(users).values({
-      username: adminUsername,
-      email: adminEmail,
-      fullName: adminFullName,
-      passwordHash: passwordHash,
+      username: "admin",
+      email: "admin@awash.example",
+      fullName: "System Admin",
+      passwordHash,
       role: "admin",
       branchId: defaultBranch.id,
       preferredLang: "am",
@@ -81,7 +76,9 @@ async function seed() {
       mustChangePassword: true,
     });
 
-    console.log(`    ✅ Initial admin user created (username: ${adminUsername}); password change is required on first sign-in.`);
+    console.log(
+      "    ✅ Admin user created (username: admin, mustChangePassword: true)",
+    );
   } else {
     console.log("    ⏭️ Admin user already exists, skipping.");
   }

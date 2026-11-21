@@ -16,6 +16,7 @@ import {
   ChevronUp,
   Download,
   GripVertical,
+  History,
   MessageSquarePlus,
   Pencil,
   Trash2,
@@ -25,6 +26,7 @@ import type { Messages } from "@/lib/i18n";
 import { unwrap } from "@/lib/action-result";
 import { missingHeaderFields } from "@/lib/zod";
 import type { ReportItem, SurveyReport } from "~db/schema";
+import type { ReportRevisionEntry } from "@/server/queries/reports";
 import { Button } from "@/components/ui/Button";
 import { Field, Input, Select } from "@/components/ui/Input";
 import { ConfirmDialog, Modal } from "@/components/ui/Modal";
@@ -71,6 +73,7 @@ export function ReportForm({
   messages,
   report,
   items: initialItems,
+  revisions = [],
   branches,
   readonly,
   canVoid = false,
@@ -79,6 +82,7 @@ export function ReportForm({
   messages: Messages;
   report: SurveyReport;
   items: ReportItem[];
+  revisions?: ReportRevisionEntry[];
   branches: { id: number; code: string; names: Record<string, string> }[];
   readonly: boolean;
   canVoid?: boolean;
@@ -241,7 +245,9 @@ export function ReportForm({
   >(null);
 
   const [confirmReopen, setConfirmReopen] = useState(false);
+  const [reopenReasonText, setReopenReasonText] = useState("");
   const [reopening, setReopening] = useState(false);
+  const [revisionsOpen, setRevisionsOpen] = useState(false);
 
   const snapshot = useCallback(() => {
     historyRef.current.push(items.map((i) => ({ ...i })));
@@ -827,7 +833,10 @@ export function ReportForm({
     { label: tr("እቃዎች", "Parts"), done: missing.length === 0 && items.length > 0, current: missing.length === 0 && items.length === 0 },
     { label: tr("ማጠናቀቅ", "Finalize"), done: false, current: missing.length === 0 && items.length > 0 },
   ];
-  const openReopenDialog = () => setConfirmReopen(true);
+  const openReopenDialog = () => {
+    setReopenReasonText("");
+    setConfirmReopen(true);
+  };
 
   const doVoid = async () => {
     setVoiding(true);
@@ -848,7 +857,9 @@ export function ReportForm({
     setReopening(true);
     start(async () => {
       try {
-        unwrap(await reopenReport(report.id));
+        unwrap(await reopenReport(report.id, reopenReasonText));
+        setConfirmReopen(false);
+        setReopenReasonText("");
         toast.success(
           tr(
             "ሪፖርቱ እንደገና ተከፍቷል — ሁሉም መስኮች ሊስተካከሉ ይችላሉ",
@@ -980,6 +991,72 @@ export function ReportForm({
                 <Button variant="primary" onClick={openReopenDialog} loading={reopening}>
                   {tr("እንደገና ለማርትዕ", "Reopen for editing")}
                 </Button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {revisions.length > 0 && (
+          <div className="overflow-hidden rounded-[var(--r-lg)] border border-[color:var(--line)] bg-[color:var(--card)]">
+            <button
+              type="button"
+              onClick={() => setRevisionsOpen((v) => !v)}
+              className="flex w-full items-center justify-between gap-2 px-4 py-2.5 text-left text-xs font-medium text-[color:var(--ink-2)] hover:bg-[color:var(--surface-subtle)]"
+            >
+              <span className="inline-flex items-center gap-2">
+                <History className="h-3.5 w-3.5 text-[color:var(--warn)]" />
+                <span>
+                  {tr(
+                    `የክለሳ ታሪክ (${revisions.length})`,
+                    `Revision history (${revisions.length})`,
+                  )}
+                </span>
+                {(report.revisionNo ?? 0) > 0 && (
+                  <span className="rounded bg-[color:var(--warn-2)] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[color:var(--warn)]">
+                    Rev. #{report.revisionNo}
+                  </span>
+                )}
+              </span>
+              {revisionsOpen ? (
+                <ChevronUp className="h-3.5 w-3.5 text-[color:var(--mut)]" />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5 text-[color:var(--mut)]" />
+              )}
+            </button>
+            {revisionsOpen && (
+              <div className="divide-y divide-[color:var(--line)] border-t border-[color:var(--line)] bg-[color:var(--bg)]/50">
+                {revisions.map((rev) => (
+                  <div
+                    key={rev.id}
+                    className="flex flex-wrap items-start justify-between gap-2 px-4 py-2.5 text-xs"
+                  >
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono font-semibold text-[color:var(--ink)]">
+                          Rev. #{rev.revisionNo}
+                        </span>
+                        {rev.reopenedByName && (
+                          <span className="text-[color:var(--ink-2)]">
+                            · {rev.reopenedByName}
+                          </span>
+                        )}
+                        {rev.itemCounts && (
+                          <span className="font-mono text-[11px] text-[color:var(--mut)]">
+                            ({rev.itemCounts.replace} {tr("መተኪያ", "Rpl")} /{" "}
+                            {rev.itemCounts.repair} {tr("ጥገና", "Rpr")} /{" "}
+                            {rev.itemCounts.salvage} {tr("ቅሪት", "Slv")})
+                          </span>
+                        )}
+                      </div>
+                      {rev.reason && (
+                        <p className="text-[color:var(--ink-2)]">{rev.reason}</p>
+                      )}
+                    </div>
+                    <span className="font-mono text-[11px] tabular-nums text-[color:var(--mut)]">
+                      {rev.reopenedAt ? rev.reopenedAt.slice(0, 16).replace("T", " ") : ""}
+                    </span>
+                  </div>
+                ))}
               </div>
             )}
           </div>
@@ -1539,17 +1616,59 @@ export function ReportForm({
         }
       />
 
-      <ConfirmDialog
+      <Modal
         open={confirmReopen}
-        onClose={() => setConfirmReopen(false)}
-        onConfirm={handleReopen}
+        onClose={() => {
+          if (!reopening) setConfirmReopen(false);
+        }}
         title={tr("ሪፖርቱን እንደገና ለማርትዕ ይክፈቱ?", "Reopen this report for editing?")}
-        confirmLabel={tr("አዎ፣ ክፈት", "Yes, reopen")}
-        message={tr(
-          `ሪፖርት ${report.reportNo ?? ""} ወደ "ረቂቅ" ይመለሳል እና ሁሉም መስኮች እንደገና ሊስተካከሉ ይችላሉ። የሪፖርት ቁጥሩ አይቀየርም። ይህ እርምጃ በኦዲት ሎግ ይመዘገባል።`,
-          `Report ${report.reportNo ?? ""} will return to "draft" and every field becomes editable again. The report number is preserved. This action is recorded in the audit log.`,
-        )}
-      />
+        width="max-w-md"
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setConfirmReopen(false)}
+              disabled={reopening}
+            >
+              {tr("ተወው", "Cancel")}
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={handleReopen}
+              loading={reopening}
+            >
+              {tr("አዎ፣ ክፈት", "Yes, reopen")}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3 text-sm">
+          <p className="text-[color:var(--ink-2)]">
+            {tr(
+              `ሪፖርት ${report.reportNo ?? ""} ወደ "ረቂቅ" ይመለሳል (Rev. #${(report.revisionNo ?? 0) + 1}) እና ያለፈው የተጠናቀቀ ቅጂ በክለሳ ታሪክ ይቀመጣል። የሪፖርት ቁጥሩ አይቀየርም።`,
+              `Report ${report.reportNo ?? ""} will return to "draft" as Revision #${(report.revisionNo ?? 0) + 1}, with an immutable snapshot of the previous finalized version saved to revision history. The report number is preserved.`,
+            )}
+          </p>
+          <label className="block">
+            <span className="mb-1 block text-xs font-medium text-[color:var(--mut)]">
+              {tr("የመክፈቻ ምክንያት (አማራጭ)", "Reason for reopening (optional)")}
+            </span>
+            <textarea
+              value={reopenReasonText}
+              onChange={(e) => setReopenReasonText(e.target.value)}
+              rows={2}
+              maxLength={300}
+              className="w-full resize-none rounded-[var(--r)] border border-[color:var(--line-2)] bg-[color:var(--card)] p-2 text-sm text-[color:var(--ink)] focus:border-[color:var(--acc)] focus:outline-none focus:ring-2 focus:ring-[color:var(--acc-ring)]"
+              placeholder={tr(
+                "ለምሳሌ፡ የእቃ ሁኔታ ማስተካከያ / ተጨማሪ ጉዳት ተገኝቷል",
+                "e.g. Correct part condition or add missed damage item",
+              )}
+            />
+          </label>
+        </div>
+      </Modal>
       {!readonly && (
         <div
           className="fixed inset-x-0 bottom-0 z-30 border-t border-[color:var(--line)] bg-[color:var(--card)]/95 px-3 pt-2 backdrop-blur lg:hidden"

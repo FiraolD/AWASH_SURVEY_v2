@@ -28,6 +28,7 @@ import { Button } from "@/components/ui/Button";
 import { Input, Select } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
 import { toast } from "@/components/ui/Toast";
+import { EXPORT_LIMITS, getExportMaxForFormat } from "@/lib/export/limits";
 import type { ExportReportType, ExportResult } from "@/server/queries/reports";
 
 type BranchOption = {
@@ -119,6 +120,7 @@ export function ReportsExportClient({
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [loadingPreview, setLoadingPreview] = useState(false);
   const [downloading, setDownloading] = useState<"xlsx" | "pdf" | null>(null);
+  const [asyncStatus, setAsyncStatus] = useState<string | null>(null);
 
   const reportCatalog = useMemo(
     () => [
@@ -354,12 +356,27 @@ export function ReportsExportClient({
   const salvageMissingInScope =
     exportType === "salvage_detail" && effectiveSummary.totalSalvageItems === 0;
 
+  const maxForModalFormat = getExportMaxForFormat(modalFormat);
+  const exceedsFormatCap = effectiveSummary.totalReports > maxForModalFormat;
+  const usesAsyncQueue =
+    effectiveSummary.totalReports >= EXPORT_LIMITS.ASYNC_THRESHOLD_REPORTS;
+
   const triggerDownload = async (format: "xlsx" | "pdf") => {
     if (effectiveSummary.totalReports === 0) {
       toast.error(
         tr(
           "ለመላክ ምንም የተጠናቀቁ ሪፖርቶች አልተገኙም",
           "No finalized reports match the current filters",
+        ),
+      );
+      return;
+    }
+    const maxForFmt = getExportMaxForFormat(format);
+    if (effectiveSummary.totalReports > maxForFmt) {
+      toast.error(
+        tr(
+          `የተመረጠው ብዛት (${effectiveSummary.totalReports}) ከከፍተኛው ገደብ (${maxForFmt}) ይበልጣል። እባክዎ ማጣሪያዎቹን ያጥብቡ።`,
+          `Selection (${effectiveSummary.totalReports} reports) exceeds the ${format.toUpperCase()} limit of ${maxForFmt}. Narrow your filters first.`,
         ),
       );
       return;
@@ -375,16 +392,68 @@ export function ReportsExportClient({
     }
 
     setDownloading(format);
+    setAsyncStatus(null);
     try {
-      const url = `/api/reports/export?${buildQueryParams(
-        filters,
-        format,
-        exportType,
-        selectedIds,
-      )}`;
-      const res = await fetch(url);
+      const qs = buildQueryParams(filters, format, exportType, selectedIds);
+      const url = `/api/reports/export?${qs}`;
+
+      let res: Response;
+      if (effectiveSummary.totalReports >= EXPORT_LIMITS.ASYNC_THRESHOLD_REPORTS) {
+        setAsyncStatus(
+          tr("በጀርባ በማዘጋጀት ላይ…", "Queued background export job…"),
+        );
+        const jobRes = await fetch(url, { method: "POST" });
+        if (!jobRes.ok) {
+          const errJson = (await jobRes.json().catch(() => null)) as {
+            error?: string;
+          } | null;
+          throw new Error(errJson?.error ?? `Export failed (${jobRes.status})`);
+        }
+        const jobInit = (await jobRes.json()) as {
+          jobId: string;
+          status: string;
+        };
+
+        // Poll until ready or failed (max ~3 minutes)
+        let ready = false;
+        for (let attempt = 0; attempt < 220; attempt++) {
+          await new Promise((r) => setTimeout(r, 800));
+          const pollRes = await fetch(`/api/reports/export/jobs/${jobInit.jobId}`, {
+            cache: "no-store",
+          });
+          if (!pollRes.ok) {
+            throw new Error(`Export job polling failed (${pollRes.status})`);
+          }
+          const pollJson = (await pollRes.json()) as {
+            status: "queued" | "running" | "ready" | "failed";
+            error?: string | null;
+          };
+          if (pollJson.status === "ready") {
+            ready = true;
+            break;
+          }
+          if (pollJson.status === "failed") {
+            throw new Error(pollJson.error || "Background export failed");
+          }
+          setAsyncStatus(
+            pollJson.status === "running"
+              ? tr("ፋይሉን በመገንባት ላይ…", "Building large export file…")
+              : tr("በተራ ላይ…", "Queued background export…"),
+          );
+        }
+        if (!ready) {
+          throw new Error("Export timed out waiting for background job.");
+        }
+        res = await fetch(`/api/reports/export/jobs/${jobInit.jobId}?download=1`);
+      } else {
+        res = await fetch(url);
+      }
+
       if (!res.ok) {
-        throw new Error(`Export failed (${res.status})`);
+        const errJson = (await res.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        throw new Error(errJson?.error ?? `Export failed (${res.status})`);
       }
       const blob = await res.blob();
       const today = new Date().toISOString().slice(0, 10);
@@ -414,14 +483,17 @@ export function ReportsExportClient({
               `${selectedCatalogOption.title} downloaded as PDF`,
             ),
       );
-    } catch {
+    } catch (err) {
       toast.error(
-        tr(
-          "ፋይሉን ማውረድ አልተቻለም። እባክዎ እንደገና ይሞክሩ።",
-          "Export download failed. Please try again.",
-        ),
+        err instanceof Error && err.message
+          ? err.message
+          : tr(
+              "ፋይሉን ማውረድ አልተቻለም። እባክዎ እንደገና ይሞክሩ።",
+              "Export download failed. Please try again.",
+            ),
       );
     } finally {
+      setAsyncStatus(null);
       setDownloading(null);
     }
   };
@@ -619,7 +691,11 @@ export function ReportsExportClient({
               size="sm"
               onClick={() => triggerDownload(modalFormat)}
               loading={Boolean(downloading)}
-              disabled={effectiveSummary.totalReports === 0 || salvageMissingInScope}
+              disabled={
+                effectiveSummary.totalReports === 0 ||
+                salvageMissingInScope ||
+                exceedsFormatCap
+              }
               icon={
                 modalFormat === "xlsx" ? (
                   <FileSpreadsheet className="h-4 w-4" />
@@ -725,6 +801,33 @@ export function ReportsExportClient({
               </button>
             </div>
           </div>
+
+          {exceedsFormatCap && (
+            <div className="flex items-start gap-2 rounded-[var(--r)] border border-[color:var(--rep-line)] bg-[color:var(--rep-2)] px-3 py-2.5 text-xs text-[color:var(--rep)]">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>
+                {tr(
+                  `የተመረጡት ${effectiveSummary.totalReports} ሪፖርቶች ከ${modalFormat.toUpperCase()} ከፍተኛ ገደብ (${maxForModalFormat}) ይበልጣሉ። እባክዎ የቀን ወይም የቅርንጫፍ ማጣሪያዎችን ያጥብቡ።`,
+                  `Matched scope (${effectiveSummary.totalReports} reports) exceeds the ${modalFormat.toUpperCase()} export limit (${maxForModalFormat}). Narrow your date or branch filters, or choose Excel.`,
+                )}
+              </span>
+            </div>
+          )}
+
+          {usesAsyncQueue && !exceedsFormatCap && (
+            <div className="flex items-center gap-2 rounded-[var(--r)] border border-[color:var(--acc-line)] bg-[color:var(--acc-2)] px-3 py-2 text-xs text-[color:var(--acc)]">
+              <Loader2
+                className={`h-3.5 w-3.5 shrink-0 ${downloading ? "animate-spin" : ""}`}
+              />
+              <span>
+                {asyncStatus ??
+                  tr(
+                    `ትልቅ ስብስብ (${effectiveSummary.totalReports} ሪፖርቶች) — በጀርባ ተግባር በደህንነት ይዘጋጃል።`,
+                    `Large batch (${effectiveSummary.totalReports} reports) — will process via async background queue.`,
+                  )}
+              </span>
+            </div>
+          )}
 
           {/* Scope Summary Strip */}
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--r)] border border-[color:var(--line)] bg-[color:var(--bg)]/60 px-3.5 py-2 text-xs">

@@ -20,11 +20,14 @@ export interface ErrorLogSummary {
   latestAt: string | null;
 }
 
+export type ErrorLogSink = (entry: ErrorLogEntry) => void;
+
 const MAX_ERROR_LOG_ENTRIES = 300;
 
 interface ErrorLogStore {
   entries: ErrorLogEntry[];
   seq: number;
+  sinks?: Record<string, ErrorLogSink>;
 }
 
 function getErrorLogStore(): ErrorLogStore {
@@ -33,9 +36,18 @@ function getErrorLogStore(): ErrorLogStore {
     g.__awashErrorLogStore = {
       entries: [],
       seq: 1,
+      sinks: {},
     };
   }
+  if (!g.__awashErrorLogStore.sinks) {
+    g.__awashErrorLogStore.sinks = {};
+  }
   return g.__awashErrorLogStore;
+}
+
+export function registerErrorSink(sink: ErrorLogSink, name = "default"): void {
+  const store = getErrorLogStore();
+  store.sinks![name] = sink;
 }
 
 function truncate(val: string, maxLen: number): string {
@@ -101,6 +113,41 @@ export function recordErrorLog(input: {
   if (store.entries.length > MAX_ERROR_LOG_ENTRIES) {
     store.entries.length = MAX_ERROR_LOG_ENTRIES;
   }
+
+  // Structured telemetry output for external log collectors
+  try {
+    const structured = JSON.stringify({
+      event: "awash_system_log",
+      id: entry.id,
+      at: entry.timestamp,
+      level: entry.level,
+      source: entry.source,
+      route: entry.route,
+      userEmail: entry.userEmail,
+      message: entry.message,
+    });
+    if (entry.level === "warn") {
+      console.warn(structured);
+    } else {
+      console.error(structured);
+    }
+  } catch {
+    // ignore logging serialization failure
+  }
+
+  try {
+    const sinks = store.sinks ? Object.values(store.sinks) : [];
+    for (const sink of sinks) {
+      try {
+        sink(entry);
+      } catch {
+        // ignore individual sink dispatch failure
+      }
+    }
+  } catch {
+    // ignore sink dispatch failures
+  }
+
   return entry;
 }
 

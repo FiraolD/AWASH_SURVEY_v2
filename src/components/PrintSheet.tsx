@@ -110,6 +110,7 @@ export function PrintSheet({
                 <span className="font-semibold text-[#64748b]">Report No.</span>
                 <span className="text-right font-mono font-bold tabular-nums text-[#005baa]">
                   {report.reportNo ?? "DRAFT"}
+                  {(report.revisionNo ?? 0) > 0 ? ` · Rev.${report.revisionNo}` : ""}
                 </span>
                 <span className="font-semibold text-[#64748b]">Date</span>
                 <span className="text-right font-mono font-medium tabular-nums text-[#0f172a]">

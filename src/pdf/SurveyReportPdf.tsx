@@ -462,9 +462,12 @@ export function SurveyReportPdf({
               </View>
             )}
 
-            {pages > 1 && (
+            {(pages > 1 || (report.revisionNo ?? 0) > 0) && (
               <Text style={S.pageNo}>
-                ገጽ {p + 1} / {pages}
+                {(report.revisionNo ?? 0) > 0
+                  ? `${report.reportNo ?? "Draft"} · Rev. #${report.revisionNo}   `
+                  : ""}
+                {pages > 1 ? `ገጽ ${p + 1} / ${pages}` : ""}
               </Text>
             )}
           </Page>

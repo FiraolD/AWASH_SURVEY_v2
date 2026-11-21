@@ -21,6 +21,7 @@ interface MockStore {
   report_counters: Row[];
   survey_reports: Row[];
   report_items: Row[];
+  report_revisions: Row[];
   audit_log: Row[];
   seq: {
     branchId: number;
@@ -40,6 +41,7 @@ const TABLE_MAP: Record<string, any> = {
   report_counters: schema.reportCounters,
   survey_reports: schema.surveyReports,
   report_items: schema.reportItems,
+  report_revisions: schema.reportRevisions,
   audit_log: schema.auditLog,
 };
 
@@ -390,6 +392,7 @@ function createInitialStore(): MockStore {
     report_counters: [{ branchId: 1, year, lastNo: 1 }],
     survey_reports,
     report_items,
+    report_revisions: [],
     audit_log,
     seq: {
       branchId: branches.length + 1,
@@ -946,6 +949,9 @@ function createDbInstance(store: MockStore, actor: ActorContext) {
               row.quantity = row.quantity ?? 1;
               row.remark = row.remark ?? null;
               row.createdAt = row.createdAt ?? now;
+            } else if (tableName === "report_revisions") {
+              row.id = row.id ?? randomUUID();
+              row.reopenedAt = row.reopenedAt ?? now;
             } else if (tableName === "users") {
               row.id = row.id ?? randomUUID();
               row.phone = row.phone ?? null;
@@ -1558,6 +1564,7 @@ export type MockStoreSnapshot = {
   report_counters: Row[];
   survey_reports: Row[];
   report_items: Row[];
+  report_revisions?: Row[];
   audit_log: Row[];
 };
 
@@ -1573,6 +1580,7 @@ export function exportMockStoreSnapshot(): MockStoreSnapshot {
     report_counters: clone(store.report_counters),
     survey_reports: clone(store.survey_reports),
     report_items: clone(store.report_items),
+    report_revisions: clone(store.report_revisions),
     audit_log: clone(store.audit_log),
   };
 }
@@ -1618,6 +1626,12 @@ export function restoreMockStoreSnapshot(snapshot: MockStoreSnapshot): void {
     ...r,
     createdAt: toDate(r.createdAt) ?? new Date(),
   }));
+  store.report_revisions = Array.isArray(snapshot.report_revisions)
+    ? snapshot.report_revisions.map((r) => ({
+        ...r,
+        reopenedAt: toDate(r.reopenedAt) ?? new Date(),
+      }))
+    : [];
   store.audit_log = snapshot.audit_log.map((r) => ({
     ...r,
     at: toDate(r.at) ?? new Date(),

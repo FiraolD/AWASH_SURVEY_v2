@@ -150,9 +150,62 @@ export const users = pgTable("users", {
     actorIdx:  index("audit_log_actor_idx").on(t.actorId, t.at),
   }));
   
-  export type AuditEntry = typeof auditLog.$inferSelect;
+export const rateLimits = pgTable(
+  "rate_limits",
+  {
+    key: text("key").primaryKey(),
+    hits: integer("hits").notNull().default(0),
+    fails: jsonb("fails").$type<number[]>().notNull().default([]),
+    resetAt: timestamp("reset_at", { withTimezone: true }),
+    lockedUntil: timestamp("locked_until", { withTimezone: true }),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => ({
+    lockedIdx: index("rate_limits_locked_idx").on(t.lockedUntil),
+  }),
+);
 
-  export type ReportItem = InferSelectModel<typeof reportItems>;
+export const systemErrorLogs = pgTable(
+  "system_error_logs",
+  {
+    id: bigint("id", { mode: "number" }).generatedAlwaysAsIdentity().primaryKey(),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+    level: text("level").notNull().default("error"),
+    source: text("source").notNull().default("server"),
+    message: text("message").notNull(),
+    stack: text("stack"),
+    route: text("route"),
+    userId: text("user_id"),
+    userEmail: text("user_email"),
+    meta: jsonb("meta").$type<Record<string, unknown> | null>(),
+  },
+  (t) => ({
+    atIdx: index("system_error_logs_at_idx").on(t.at),
+    levelIdx: index("system_error_logs_level_idx").on(t.level, t.at),
+  }),
+);
+
+export const reportRevisions = pgTable(
+  "report_revisions",
+  {
+    id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
+    reportId: uuid("report_id")
+      .notNull()
+      .references(() => surveyReports.id, { onDelete: "cascade" }),
+    revisionNo: integer("revision_no").notNull(),
+    reportNo: text("report_no"),
+    reason: text("reason"),
+    reopenedBy: uuid("reopened_by").references(() => users.id),
+    reopenedAt: timestamp("reopened_at", { withTimezone: true }).notNull().defaultNow(),
+    snapshot: jsonb("snapshot").$type<Record<string, unknown>>().notNull(),
+  },
+  (t) => ({
+    reportIdx: index("report_revisions_report_idx").on(t.reportId, t.revisionNo),
+  }),
+);
+
+export type AuditEntry = typeof auditLog.$inferSelect;
+export type ReportItem = InferSelectModel<typeof reportItems>;
 export type SurveyReport = InferSelectModel<typeof surveyReports>;
-// Add this to the bottom of db/schema.ts
+export type ReportRevision = InferSelectModel<typeof reportRevisions>;
 export type User = InferSelectModel<typeof users>;

@@ -61,11 +61,33 @@ const nextConfig = {
   // ---------------------------------------------------------------
   async headers() {
     const isProd = process.env.NODE_ENV === "production";
+    const isIframePreview = Boolean(process.env.K_SERVICE);
+    const frameAncestors = isIframePreview
+      ? "frame-ancestors 'self' https://aistudio.google.com https://*.google.com https://*.googleusercontent.com"
+      : "frame-ancestors 'self'";
+
+    const csp = [
+      "default-src 'self'",
+      `script-src 'self' 'unsafe-inline'${isProd ? "" : " 'unsafe-eval'"}`,
+      "style-src 'self' 'unsafe-inline'",
+      "img-src 'self' data: blob:",
+      "font-src 'self' data:",
+      "connect-src 'self'",
+      "object-src 'self' blob:",
+      "frame-src 'self' blob:",
+      "base-uri 'self'",
+      "form-action 'self'",
+      frameAncestors,
+    ].join("; ");
 
     return [
       {
         source: "/:path*",
         headers: [
+          { key: "Content-Security-Policy", value: csp },
+          ...(!isIframePreview
+            ? [{ key: "X-Frame-Options", value: "SAMEORIGIN" }]
+            : []),
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           {

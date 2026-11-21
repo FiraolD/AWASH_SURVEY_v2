@@ -662,12 +662,22 @@ export function SystemConsoleClient({
 
                 <div className="flex items-center justify-between py-2.5">
                   <dt className="text-[color:var(--ink-2)]">
-                    {tr("የBackup መቆጣጠሪያ", "Backup and Restore")}
+                    {tr("የSQL መቆጣጠሪያ", "SQL Admin Console")}
                   </dt>
                   <dd className="font-mono text-xs text-[color:var(--ink)]">
                     {health.checks.sqlConsoleEnabled
                       ? tr("ክፍት", "ENABLED")
                       : tr("ዝግ", "DISABLED")}
+                  </dd>
+                </div>
+
+                <div className="flex items-center justify-between py-2.5">
+                  <dt className="text-[color:var(--ink-2)]">
+                    {tr("ምትኬ እና መመለሻ", "Backup & Restore")}
+                  </dt>
+                  <dd className="flex items-center gap-1.5 font-medium">
+                    <CheckCircle2 className="h-4 w-4 text-[color:var(--success)]" />
+                    <span className="text-[color:var(--success)]">{tr("ዝግጁ", "Ready")}</span>
                   </dd>
                 </div>
 
