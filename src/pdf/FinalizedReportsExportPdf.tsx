@@ -594,6 +594,7 @@ export function FinalizedReportsExportPdf({
           fixed
         >
           <View style={styles.headerLeft}>
+            {/* eslint-disable-next-line jsx-a11y/alt-text */}
             {LOGO_DATA_URL && <Image src={LOGO_DATA_URL} style={styles.logo} />}
             <View style={styles.deptBadge}>
               <Text style={[styles.deptTitle, { color: activeTitle.accent }]}>

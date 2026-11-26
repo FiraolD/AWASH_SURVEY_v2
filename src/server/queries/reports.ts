@@ -771,7 +771,11 @@ export async function listFinalizedReportsForExport(
     (a, b) => b.reports - a.reports || a.labelEn.localeCompare(b.labelEn),
   );
 
-  const rows: ExportReportRow[] = internalRows.map(({ _allItems: _unused, ...rest }) => rest);
+  const rows: ExportReportRow[] = internalRows.map((row) => {
+    const clean = { ...row } as Partial<typeof row>;
+    delete clean._allItems;
+    return clean as ExportReportRow;
+  });
 
   return {
     rows,

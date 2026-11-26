@@ -11,7 +11,6 @@ export function PrintSheet({
   report,
   branchName,
   items,
-  finalizedByName,
 }: {
   locale: string;
   messages: Messages;
@@ -66,9 +65,7 @@ export function PrintSheet({
               overflow: "hidden",
             }}
           >
-            {isFinalized && (
-              <Stamp report={report} finalizedByName={finalizedByName} />
-            )}
+            {isFinalized && <Stamp />}
 
             {report.status === "void" && (
               <div
@@ -433,13 +430,7 @@ export function PrintSheet({
   );
 }
 
-function Stamp({
-  report: _report,
-  finalizedByName: _finalizedByName,
-}: {
-  report: SurveyReport;
-  finalizedByName?: string | null;
-}) {
+function Stamp() {
   return (
     <div
       className="pointer-events-none absolute z-10"

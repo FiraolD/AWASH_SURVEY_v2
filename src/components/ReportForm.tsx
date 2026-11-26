@@ -307,9 +307,6 @@ export function ReportForm({
     return () => document.removeEventListener("keydown", onKey);
   }, [undo, readonly]);
 
-    const nextPosition = (action: "replace" | "repair") =>
-    (items || []).filter((i) => i.action === action).reduce((m, i) => Math.max(m, i.position), 0) + 1;
-
   const addPart = useCallback(
     (
       hit: PartHit | { names: Record<string, string>; partId: null },
@@ -324,11 +321,16 @@ export function ReportForm({
       if (readonly) return;
       snapshot();
 
+      const position =
+        (items || [])
+          .filter((i) => i.action === action)
+          .reduce((m, i) => Math.max(m, i.position), 0) + 1;
+
       const optimistic: LocalItem = {
         id: `pending-${Date.now()}-${Math.random().toString(36).slice(2)}`,
         reportId: report.id,
         action,
-        position: nextPosition(action),
+        position,
         partId: "id" in hit ? hit.id : null,
         names: hit.names,
         isRecovery: action === "replace" ? extra?.isRecovery ?? false : false,

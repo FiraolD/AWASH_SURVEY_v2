@@ -1,7 +1,7 @@
 import "server-only";
-import { asc, eq, sql } from "drizzle-orm";
+import { asc, sql } from "drizzle-orm";
 import { db } from "~db/index";
-import { branches, users } from "~db/schema";
+import { users } from "~db/schema";
 
 export async function listUsers() {
   return db

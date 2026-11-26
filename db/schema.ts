@@ -1,8 +1,14 @@
 import {
     pgTable, pgEnum, varchar, uuid, text, integer, smallint, boolean, jsonb,
-    timestamp, date, primaryKey, uniqueIndex, unique, index, bigint,
+    timestamp, date, primaryKey, uniqueIndex, unique, index, bigint, customType,
   } from "drizzle-orm/pg-core";
   import { sql, InferSelectModel } from "drizzle-orm";
+
+const bytea = customType<{ data: Buffer; notNull: false; default: false }>({
+  dataType() {
+    return "bytea";
+  },
+});
 
 
   
@@ -204,8 +210,33 @@ export const reportRevisions = pgTable(
   }),
 );
 
+export const exportJobs = pgTable(
+  "export_jobs",
+  {
+    id: uuid("id").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    format: text("format").notNull(),
+    status: text("status").notNull().default("queued"),
+    totalReports: integer("total_reports").notNull().default(0),
+    filename: text("filename").notNull(),
+    mimeType: text("mime_type").notNull(),
+    payloadBytes: bytea("payload_bytes"),
+    error: text("error"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (t) => ({
+    expiresIdx: index("export_jobs_expires_idx").on(t.expiresAt),
+    userCreatedIdx: index("export_jobs_user_created_idx").on(t.userId, t.createdAt),
+  }),
+);
+
 export type AuditEntry = typeof auditLog.$inferSelect;
 export type ReportItem = InferSelectModel<typeof reportItems>;
 export type SurveyReport = InferSelectModel<typeof surveyReports>;
 export type ReportRevision = InferSelectModel<typeof reportRevisions>;
+export type ExportJob = InferSelectModel<typeof exportJobs>;
 export type User = InferSelectModel<typeof users>;

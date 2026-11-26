@@ -23,7 +23,9 @@ const nextConfig = {
     serverActions: {
       bodySizeLimit: "4mb",
       allowedOrigins: [
-        ...(isDevelopment ? ["localhost:3099", "127.0.0.1:3099"] : []),
+        ...(isDevelopment
+          ? ["localhost:3000", "127.0.0.1:3000", "localhost:3099", "127.0.0.1:3099"]
+          : []),
         ...(appHost ? [appHost] : []),
       ],
     },

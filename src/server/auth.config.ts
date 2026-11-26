@@ -75,7 +75,7 @@ export const authConfig = {
   callbacks: {
     async jwt({ token, user }) {
       if (user) {
-        token.id = user.id;
+        token.id = user.id ?? token.sub ?? "";
         token.role = user.role;
         token.branchId = user.branchId;
         token.username = user.username;

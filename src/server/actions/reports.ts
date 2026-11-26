@@ -26,7 +26,7 @@ function revalidateReportPaths(reportId: string) {
   revalidatePath("/om/reports");
 }
 
-export async function createDraftReport(_userId: string, _branchId: number) {
+export async function createDraftReport() {
   const user = await requireUser();
 
   const id = await withActor(

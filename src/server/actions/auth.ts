@@ -3,7 +3,6 @@
 import bcrypt from "bcryptjs";
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { db } from "~db/index";
 import { users } from "~db/schema";
 import { UserError } from "@/lib/action-result";
 import { safe } from "@/server/action-utils";

@@ -13,22 +13,21 @@ RETENTION="${RETENTION:-14}"
 PG_DUMP="${PG_DUMP:-pg_dump}"
 
 ENV_FILE="$(dirname "$0")/../.env"
-if [[ ! -f "$ENV_FILE" ]]; then
-  echo "Cannot find $ENV_FILE" >&2
-  exit 1
+DB_URL="${DATABASE_URL:-}"
+if [[ -z "$DB_URL" && -f "$ENV_FILE" ]]; then
+  DB_URL="$(grep -E '^DATABASE_URL=' "$ENV_FILE" | head -n1 | cut -d= -f2-)"
 fi
-
-DB_URL="$(grep -E '^DATABASE_URL=' "$ENV_FILE" | head -n1 | cut -d= -f2-)"
 if [[ -z "$DB_URL" ]]; then
-  echo "DATABASE_URL not found in .env" >&2
+  echo "DATABASE_URL is not set in environment or $ENV_FILE" >&2
   exit 1
 fi
 
 mkdir -p "$OUT_DIR"
 STAMP="$(date +%Y-%m-%d_%H%M%S)"
 FILE="$OUT_DIR/awash_survey_${STAMP}.sql"
+SAFE_DB_URL="$(echo "$DB_URL" | sed -E 's#://([^:@]+):[^@]+@#://\1:***@#' )"
 
-echo "Backing up: $DB_URL"
+echo "Backing up: $SAFE_DB_URL"
 echo "Writing to: $FILE"
 
 "$PG_DUMP" \

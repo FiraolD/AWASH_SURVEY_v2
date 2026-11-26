@@ -6,6 +6,8 @@ import { db } from "~db/index";
 import { users } from "~db/schema";
 import { authConfig } from "./auth.config";
 import { clearLoginFailures, loginKey, loginLock, registerLoginFailure } from "./login-throttle";
+import { env } from "@/lib/env";
+import { extractClientIp } from "@/lib/http/client-ip";
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   ...authConfig,
@@ -21,7 +23,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         const rawPassword = String(credentials?.password ?? "");
         if (!rawUsername || !rawPassword) return null;
 
-        const ip = request?.headers?.get?.("x-forwarded-for")?.split(",")[0]?.trim() ?? "";
+        const ip = extractClientIp(request?.headers, env.TRUST_PROXY_HEADERS);
         const key = loginKey(rawUsername, ip);
         if ((await loginLock(key)).locked) return null; // locked out: do not even check the password
 

@@ -10,15 +10,16 @@ import { db, isUsingMockDb } from "~db/index";
 import { auditLog } from "~db/schema";
 import { requireRole } from "@/server/permissions";
 import { env } from "@/lib/env";
-import { readdir } from "fs/promises";
-//import { join } from "path";
+import { readdir } from "node:fs/promises";
+import { inspectSql } from "@/server/sql-guard";
 
 /* ------------------------------------------------------------------ */
 /* Connection: one-shot pool, never reused between requests            */
 /* ------------------------------------------------------------------ */
 
 async function withConnection<T>(fn: (client: import("pg").PoolClient) => Promise<T>): Promise<T> {
-  if (!env.DATABASE_URL || isUsingMockDb()) {
+  const connStr = env.SQL_CONSOLE_DATABASE_URL || env.DATABASE_URL;
+  if (!connStr || isUsingMockDb()) {
     throw new Error("SQL console requires a connected PostgreSQL database (currently running in in-memory mock mode).");
   }
   const sslOpt =
@@ -28,7 +29,7 @@ async function withConnection<T>(fn: (client: import("pg").PoolClient) => Promis
         ? { rejectUnauthorized: false }
         : undefined;
   const pool = new Pool({
-    connectionString: env.DATABASE_URL,
+    connectionString: connStr,
     max: 1,
     idleTimeoutMillis: 1000,
     connectionTimeoutMillis: 5000,
@@ -64,17 +65,17 @@ export type SqlRunResult = {
 };
 
 /* ------------------------------------------------------------------ */
-/* Destructive statement detection                                     */
+/* Tokenizer-backed SQL statement & read-only analysis                 */
 /* ------------------------------------------------------------------ */
 
-const DESTRUCTIVE = /\b(drop|truncate|alter\s+table|delete\s+from)\b/i;
-const DELETE_WITHOUT_WHERE = /\bdelete\s+from\s+\S+\s*;?\s*$/im;
-
 export async function analyzeSql(text: string) {
-  const destructive = DESTRUCTIVE.test(text);
-  const deleteAll = DELETE_WITHOUT_WHERE.test(text);
-  const hasMultipleStatements = text.split(";").filter((s) => s.trim()).length > 1;
-  return { destructive, deleteAll, hasMultipleStatements };
+  const info = inspectSql(text);
+  return {
+    destructive: info.destructive,
+    deleteAll: info.deleteAll,
+    hasMultipleStatements: info.hasMultipleStatements,
+    readOnlyViolation: info.readOnlyViolation,
+  };
 }
 
 /* ------------------------------------------------------------------ */
@@ -94,6 +95,14 @@ export async function runSql(input: {
   const text = input.text.trim();
   if (!text) throw new Error("Query is empty");
 
+  const inspection = inspectSql(text);
+  if (inspection.hasMultipleStatements || inspection.statements.length !== 1) {
+    throw new Error(
+      "Multiple SQL statements are not allowed. Submit one statement at a time.",
+    );
+  }
+  const singleStatement = inspection.statements[0];
+
   if (
     !input.readOnly &&
     env.NODE_ENV === "production" &&
@@ -104,14 +113,10 @@ export async function runSql(input: {
     );
   }
 
-  const { destructive, deleteAll } = await analyzeSql(text);
-
-  if (input.readOnly && destructive) {
-    throw new Error(
-      "Read-only mode cannot run DROP, TRUNCATE, ALTER, or DELETE. Toggle off read-only to proceed.",
-    );
+  if (input.readOnly && inspection.readOnlyViolation) {
+    throw new Error(inspection.readOnlyViolation);
   }
-  if (!input.readOnly && (destructive || deleteAll) && !input.confirmDestructive) {
+  if (!input.readOnly && (inspection.destructive || inspection.deleteAll) && !input.confirmDestructive) {
     throw new Error("This query modifies or destroys data. Confirm to proceed.");
   }
 
@@ -120,14 +125,15 @@ export async function runSql(input: {
 
   try {
     result = await withConnection(async (client) => {
-      await client.query("SET statement_timeout = '30s'");
+      await client.query("SET statement_timeout = '15s'");
+      await client.query("SET lock_timeout = '3s'");
 
       if (input.readOnly) {
         await client.query("BEGIN TRANSACTION READ ONLY");
         try {
-          const raw = await client.query(text);
+          const raw = await client.query(singleStatement);
           const sets = normalize(raw);
-          // Always rollback — nothing persists even if the query somehow wrote
+          // Always rollback — nothing persists
           await client.query("ROLLBACK");
           return {
             ok: true,
@@ -142,7 +148,7 @@ export async function runSql(input: {
       } else {
         await client.query("BEGIN");
         try {
-          const raw = await client.query(text);
+          const raw = await client.query(singleStatement);
           const sets = normalize(raw);
           await client.query("COMMIT");
           return {
@@ -178,7 +184,7 @@ export async function runSql(input: {
     action: result.ok ? "EXECUTE" : "EXECUTE_FAILED",
     changes: null,
     diff: {
-      sql: { from: null, to: text.slice(0, 2000) },
+      sql: { from: null, to: singleStatement.slice(0, 2000) },
       read_only: { from: null, to: input.readOnly },
       duration_ms: { from: null, to: result.durationMs },
       row_count: {
@@ -243,6 +249,7 @@ export async function listMigrationStatus(): Promise<MigrationFile[]> {
 }
 
 export async function listMigrations(): Promise<MigrationFile[]> {
+  if (!env.ALLOW_SQL_CONSOLE) throw new Error("SQL console is disabled");
   await requireRole("admin");
   try {
     const dir = join(process.cwd(), "db/migrations");

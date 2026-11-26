@@ -35,9 +35,12 @@ if (isStaleLocalUrl && typeof process !== "undefined" && process.env) {
 }
 
 const AUTH_URL = isStaleLocalUrl ? undefined : rawAuthUrl;
+const APP_URL = optional("APP_URL");
 const DATABASE_URL = optional("DATABASE_URL") ?? "";
+const SQL_CONSOLE_DATABASE_URL = optional("SQL_CONSOLE_DATABASE_URL");
 const ALLOW_SQL_CONSOLE = optional("ALLOW_SQL_CONSOLE") === "true";
 const ALLOW_MOCK_DB_IN_PROD = optional("ALLOW_MOCK_DB_IN_PROD") === "true";
+const TRUST_PROXY_HEADERS = optional("TRUST_PROXY_HEADERS") === "true";
 const NODE_ENV = (process.env.NODE_ENV ?? "development") as
   | "development"
   | "test"
@@ -93,6 +96,19 @@ export function assertProductionSecurityConfig(): void {
   if (!DATABASE_URL) {
     problems.push("DATABASE_URL must be configured in production.");
   }
+  if (!process.env.K_SERVICE) {
+    if (!APP_URL) {
+      problems.push(
+        "APP_URL must be set to the public origin (e.g. https://survey.example.com) in production.",
+      );
+    } else if (
+      /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(APP_URL)
+    ) {
+      problems.push(
+        "APP_URL must not point to localhost/127.0.0.1 in production.",
+      );
+    }
+  }
   if (problems.length > 0) {
     throw new Error(
       `[security] Production startup aborted due to invalid configuration:\n- ${problems.join("\n- ")}`,
@@ -103,11 +119,14 @@ export function assertProductionSecurityConfig(): void {
 export const env = {
   DATABASE_URL,
   DATABASE_SSL,
+  SQL_CONSOLE_DATABASE_URL,
   AUTH_SECRET,
   AUTH_SECRET_IS_CUSTOM: isValidSecret,
   AUTH_URL,
+  APP_URL,
   AUTH_TRUST_HOST: optional("AUTH_TRUST_HOST") ?? "true",
   AUTH_COOKIE_SAMESITE,
+  TRUST_PROXY_HEADERS,
   NODE_ENV,
   NEXT_PUBLIC_APP_NAME: optional("NEXT_PUBLIC_APP_NAME") ?? "Awash Survey",
   DEFAULT_LOCALE,

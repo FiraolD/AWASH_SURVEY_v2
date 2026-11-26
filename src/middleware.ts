@@ -1,7 +1,7 @@
 import NextAuth from "next-auth";
 import { authConfig } from "@/server/auth.config";
 import { NextResponse } from "next/server";
-import { locales, isLocale } from "@/lib/i18n";
+import { isLocale } from "@/lib/i18n";
 import { env } from "@/lib/env";
 
 const DEFAULT_LOCALE = env.DEFAULT_LOCALE ?? "am";

@@ -6,6 +6,8 @@ import { AuthError } from "next-auth";
 import { getMessages, isLocale, type Locale } from "@/lib/i18n";
 import { LoginForm, type LoginFormState } from "@/components/LoginForm";
 import { BrandPanel } from "@/components/BrandPanel";
+import { env } from "@/lib/env";
+import { extractClientIp } from "@/lib/http/client-ip";
 
 export default async function LoginPage({
   params,
@@ -38,7 +40,7 @@ export default async function LoginPage({
     const trimmedUsername = username.trim();
 
     // too many failed attempts? don't even try (see server/login-throttle.ts)
-    const ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() ?? "";
+    const ip = extractClientIp(await headers(), env.TRUST_PROXY_HEADERS);
     const lock = await loginLock(loginKey(trimmedUsername, ip));
     if (lock.locked) {
       return { invalid: false, lockedMinutes: lock.minutes, username };

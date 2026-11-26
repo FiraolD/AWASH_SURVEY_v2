@@ -26,19 +26,25 @@ services:
       db: { condition: service_healthy }
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/survey_spare
+      DATABASE_SSL: ${DATABASE_SSL:-disable}
       AUTH_SECRET: ${AUTH_SECRET:?Set a unique AUTH_SECRET in .env}
       AUTH_URL: ${AUTH_URL}
       AUTH_TRUST_HOST: "true"
+      AUTH_COOKIE_SAMESITE: ${AUTH_COOKIE_SAMESITE:-lax}
+      ALLOW_MOCK_DB_IN_PROD: "false"
       NODE_ENV: production
-      APP_URL: ${APP_URL}
+      APP_URL: ${APP_URL:?Set public HTTPS APP_URL in .env}
       ALLOW_SQL_CONSOLE: ${ALLOW_SQL_CONSOLE:-false}
+      ALLOW_SQL_WRITES: "false"
+      SQL_CONSOLE_DATABASE_URL: ${SQL_CONSOLE_DATABASE_URL:-}
       TRUST_PROXY_HEADERS: ${TRUST_PROXY_HEADERS:-false}
-      INITIAL_ADMIN_USERNAME: ${INITIAL_ADMIN_USERNAME}
+      INITIAL_ADMIN_USERNAME: ${INITIAL_ADMIN_USERNAME:-admin}
       INITIAL_ADMIN_EMAIL: ${INITIAL_ADMIN_EMAIL}
-      INITIAL_ADMIN_FULL_NAME: ${INITIAL_ADMIN_FULL_NAME}
+      INITIAL_ADMIN_FULL_NAME: ${INITIAL_ADMIN_FULL_NAME:-System Admin}
       INITIAL_ADMIN_PASSWORD: ${INITIAL_ADMIN_PASSWORD}
+      ERROR_WEBHOOK_URL: ${ERROR_WEBHOOK_URL:-}
     ports:
-      - "3099:3099"
+      - "127.0.0.1:3099:3099"
 
 volumes:
   pgdata:
