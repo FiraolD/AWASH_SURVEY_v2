@@ -12,6 +12,8 @@ import {
   queryErrorLogs,
   queryErrorLogSummary,
 } from "@/server/system/errorPersistence";
+import { env } from "@/lib/env";
+import { extractClientIp } from "@/lib/http/client-ip";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -59,7 +61,7 @@ export async function POST(req: NextRequest) {
   try {
     const sessionUser = await getActiveSession().catch(() => null);
     const clientIp =
-      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "anon";
+      extractClientIp(req.headers, env.TRUST_PROXY_HEADERS) || "anon";
     const rl = await checkRateLimit({
       key: `client-error:${sessionUser?.id ?? clientIp}`,
       max: 30,

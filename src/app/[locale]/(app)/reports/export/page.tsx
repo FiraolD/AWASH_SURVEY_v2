@@ -1,5 +1,5 @@
 import { auth } from "@/server/auth";
-import { isLocale, type Locale } from "@/lib/i18n";
+import { isLocale } from "@/lib/i18n";
 import { listBranches } from "@/server/queries/branches";
 import { listUsers } from "@/server/queries/users";
 import { listFinalizedReportsForExport } from "@/server/queries/reports";

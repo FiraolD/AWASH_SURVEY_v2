@@ -400,7 +400,7 @@ export async function POST(req: NextRequest) {
   }
 
   const filename = `${prepared.fileBase}-${prepared.today}.${normalizedFmt}`;
-  const job = createExportJob({
+  const job = await createExportJob({
     userId: session.user.id,
     format: normalizedFmt,
     filename,

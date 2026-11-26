@@ -396,27 +396,3 @@ function PartFormModal({
     </Modal>
   );
 }
-
-function StatusSwitch({ on, onChange, label }: { on: boolean; onChange: () => void; label: string }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      aria-label={label}
-      title={label}
-      onClick={onChange}
-      className={
-        "relative inline-flex h-5 w-9 flex-none items-center rounded-full transition-colors " +
-        (on ? "bg-[color:var(--success)]" : "bg-[color:var(--line-2)]")
-      }
-    >
-      <span
-        className={
-          "inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform " +
-          (on ? "translate-x-4" : "translate-x-0.5")
-        }
-      />
-    </button>
-  );
-}

@@ -3,8 +3,8 @@
     RUN apk add --no-cache libc6-compat
     WORKDIR /app
     
-    COPY package.json package-lock.json ./
-    RUN npm ci
+    COPY package.json package-lock.json* ./
+    RUN if [ -f package-lock.json ]; then npm ci; else npm install --no-audit --no-fund; fi
     
     # ---------- 2. builder ----------
     FROM node:22-alpine AS builder
@@ -48,8 +48,8 @@
     USER nextjs
     EXPOSE 3099
     
-    # Container health check — pings the login page
-    HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-      CMD wget -qO- http://127.0.0.1:3099/am/login >/dev/null 2>&1 || exit 1
+    # Container health check — verifies DB, migrations, extensions, and secrets via /api/health
+    HEALTHCHECK --interval=30s --timeout=5s --start-period=25s --retries=3 \
+      CMD wget -qO- http://127.0.0.1:3099/api/health >/dev/null 2>&1 || exit 1
     
     CMD ["node", "server.js"]

@@ -108,7 +108,7 @@ export function ReportsExportClient({
   isSurveyor: boolean;
 }) {
   const isAm = locale === "am";
-  const tr = (am: string, en: string) => (isAm ? am : en);
+  const tr = useCallback((am: string, en: string) => (isAm ? am : en), [isAm]);
 
   const [filters, setFilters] = useState<FilterState>(EMPTY_FILTERS);
   const [exportType, setExportType] = useState<ExportReportType>("reports_register");
@@ -177,7 +177,7 @@ export function ReportsExportClient({
         icon: Layers,
       },
     ],
-    [isAm],
+    [tr],
   );
 
   const handleSelectExportType = (nextType: ExportReportType) => {
@@ -280,7 +280,7 @@ export function ReportsExportClient({
         setLoadingPreview(false);
       }
     },
-    [buildQueryParams, exportType, isAm, selectedIds],
+    [buildQueryParams, exportType, selectedIds, tr],
   );
 
   const applyPreset = (preset: "all" | "this_month" | "last_30" | "last_90" | "this_year") => {

@@ -10,6 +10,9 @@ import {
 import { AwashBackupSchema } from "../src/lib/system/types";
 import { EXPORT_LIMITS, getExportMaxForFormat } from "../src/lib/export/limits";
 import { buildFinalizedReportsWorkbook } from "../src/lib/export/reportsExcel";
+import { extractClientIp } from "../src/lib/http/client-ip";
+import { inspectSql, splitSqlStatements } from "../src/server/sql-guard";
+import { createExportJob, getExportJobForUser } from "../src/server/export/jobQueue";
 import type { ExportResult } from "../src/server/queries/reports";
 
 test("Error log buffer records, filters, summarizes, and clears entries", () => {
@@ -208,4 +211,106 @@ test("Export limits and SheetJS Excel generation enforce bounds cleanly", () => 
     "Salvage Items",
     "Summary & Analytics",
   ]);
+});
+
+test("SQL tokenizer blocks multi-statement breakouts, mutations, and hazardous functions", () => {
+  // Single safe read-only query with semicolons inside string literal
+  const safe = inspectSql("SELECT ';' AS sep, count(*) FROM survey_reports;");
+  assert.equal(safe.hasMultipleStatements, false);
+  assert.equal(safe.readOnlyViolation, null);
+  assert.equal(safe.statements.length, 1);
+
+  // Multi-statement transaction breakout attempt
+  const breakout = inspectSql("SELECT 1; COMMIT; DROP TABLE users;");
+  assert.equal(breakout.hasMultipleStatements, true);
+  assert.ok(breakout.readOnlyViolation);
+
+  // Comment-obfuscated DDL / write CTE / hazardous calls / row locking
+  assert.ok(inspectSql("/* leading comment */ DR/**/OP TABLE users").readOnlyViolation);
+  assert.ok(inspectSql("WITH gone AS (DELETE FROM users RETURNING id) SELECT * FROM gone").readOnlyViolation);
+  assert.ok(inspectSql("SELECT pg_sleep(30)").readOnlyViolation);
+  assert.ok(inspectSql("SELECT pg_read_file('/etc/passwd')").readOnlyViolation);
+  assert.ok(inspectSql("SELECT * FROM users FOR UPDATE").readOnlyViolation);
+
+  // Semicolon inside dollar quotes should stay one statement
+  const dollar = splitSqlStatements("SELECT $tag$hello;world$tag$ AS v;");
+  assert.equal(dollar.length, 1);
+
+  // Unfiltered DELETE flagged
+  const delAll = inspectSql("DELETE FROM audit_log");
+  assert.equal(delAll.destructive, true);
+  assert.equal(delAll.deleteAll, true);
+});
+
+test("extractClientIp ignores proxy headers unless TRUST_PROXY_HEADERS is enabled", () => {
+  const headers = new Headers({
+    "x-forwarded-for": "203.0.113.42, 10.0.0.5",
+    "x-real-ip": "198.51.100.8",
+  });
+
+  assert.equal(extractClientIp(headers, false), "");
+  assert.equal(extractClientIp(headers, true), "203.0.113.42");
+
+  const spoofedHeaders = new Headers({
+    "x-forwarded-for": "invalid ip with spaces",
+    "x-real-ip": "198.51.100.8",
+  });
+  assert.equal(extractClientIp(spoofedHeaders, true), "198.51.100.8");
+});
+
+test("Async export job queue isolates jobs by user and completes Excel export", async () => {
+  const emptyResult: ExportResult = {
+    rows: [],
+    salvageItems: [],
+    summary: {
+      totalReports: 0,
+      totalReplaceItems: 0,
+      totalRepairItems: 0,
+      totalSalvageItems: 0,
+      newPartsCount: 0,
+      usedPartsCount: 0,
+      genuinePartsCount: 0,
+      localPartsCount: 0,
+      reportsWithSalvage: 0,
+      comprehensiveCount: 0,
+      thirdPartyCount: 0,
+      uniqueBranches: 0,
+      uniqueSurveyors: 0,
+      branchBreakdown: [],
+      surveyorBreakdown: [],
+    },
+  };
+
+  const job = await createExportJob({
+    userId: "00000000-0000-4000-8000-000000000001",
+    format: "xlsx",
+    filename: "test-export.xlsx",
+    data: emptyResult,
+    filters: { exportType: "consolidated" },
+    meta: {
+      locale: "en",
+      exportedBy: "System Admin",
+      exportedAt: "2026-06-01 10:00 UTC",
+      exportedDate: "01/06/2026",
+      exportedTime: "10:00:00 AM",
+      filterLabels: [],
+    },
+  });
+
+  // Other user cannot access the job
+  const otherUserJob = await getExportJobForUser(
+    job.id,
+    "00000000-0000-4000-8000-000000000099",
+  );
+  assert.equal(otherUserJob, null);
+
+  // Poll briefly until ready
+  let resolved = await getExportJobForUser(job.id, job.userId);
+  for (let i = 0; i < 20 && resolved && (resolved.status === "queued" || resolved.status === "running"); i++) {
+    await new Promise((r) => setTimeout(r, 25));
+    resolved = await getExportJobForUser(job.id, job.userId);
+  }
+  assert.ok(resolved);
+  assert.equal(resolved.status, "ready");
+  assert.ok(resolved.bytes && resolved.bytes.byteLength > 1000);
 });

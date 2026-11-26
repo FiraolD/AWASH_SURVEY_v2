@@ -12,7 +12,8 @@ export async function GET(
   }
 
   const { jobId } = await params;
-  const job = getExportJobForUser(jobId, session.user.id);
+  const download = req.nextUrl.searchParams.get("download") === "1";
+  const job = await getExportJobForUser(jobId, session.user.id, download);
   if (!job) {
     return NextResponse.json(
       { error: "Export job not found or expired." },
@@ -20,7 +21,6 @@ export async function GET(
     );
   }
 
-  const download = req.nextUrl.searchParams.get("download") === "1";
   if (download) {
     if (job.status !== "ready" || !job.bytes) {
       return NextResponse.json(

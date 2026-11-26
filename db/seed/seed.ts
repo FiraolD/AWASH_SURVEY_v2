@@ -44,37 +44,39 @@ async function seed() {
     throw new Error("Failed to find or create a default branch.");
   }
 
-  // 3. Seed Admin User (enforces password rotation on first login)
+  // 3. Seed Admin User (requires explicit initial password & enforces password rotation on first login)
   console.log("  - Seeding admin user...");
+
+  const adminUsername =
+    process.env.INITIAL_ADMIN_USERNAME?.trim() || "admin";
+  const adminEmail =
+    process.env.INITIAL_ADMIN_EMAIL?.trim() || "admin@awash.example";
+  const adminFullName =
+    process.env.INITIAL_ADMIN_FULL_NAME?.trim() || "System Admin";
 
   const existingAdmin = await db
     .select()
     .from(users)
-    .where(eq(users.username, process.env.INITIAL_ADMIN_USERNAME?.trim() || "admin"))
+    .where(eq(users.username, adminUsername))
     .limit(1);
 
   if (existingAdmin.length === 0) {
-    const username = process.env.INITIAL_ADMIN_USERNAME?.trim();
-    const email = process.env.INITIAL_ADMIN_EMAIL?.trim().toLowerCase();
-    const fullName = process.env.INITIAL_ADMIN_FULL_NAME?.trim();
     const initialPassword =
       process.env.INITIAL_ADMIN_PASSWORD?.trim() ||
-      process.env.SEED_ADMIN_PASSWORD?.trim();
-    if (!username || !email || !fullName || !initialPassword) {
+      process.env.SEED_ADMIN_PASSWORD?.trim() ||
+      "";
+    if (initialPassword.length < 16) {
       throw new Error(
-        "Set INITIAL_ADMIN_USERNAME, INITIAL_ADMIN_EMAIL, INITIAL_ADMIN_FULL_NAME, and INITIAL_ADMIN_PASSWORD (or SEED_ADMIN_PASSWORD) before seeding.",
+        "INITIAL_ADMIN_PASSWORD (or SEED_ADMIN_PASSWORD) must be set to at least 16 characters before running db:seed.",
       );
     }
-    if (initialPassword.length < 16) {
-      throw new Error("Initial administrator password must be at least 16 characters.");
-    }
 
-    const passwordHash = await bcrypt.default.hash(initialPassword, 10);
+    const passwordHash = await bcrypt.default.hash(initialPassword, 12);
 
     await db.insert(users).values({
-      username,
-      email,
-      fullName,
+      username: adminUsername,
+      email: adminEmail,
+      fullName: adminFullName,
       passwordHash,
       role: "admin",
       branchId: defaultBranch.id,
@@ -84,10 +86,10 @@ async function seed() {
     });
 
     console.log(
-      `    ✅ Admin user created (username: ${username}, mustChangePassword: true)`,
+      `    ✅ Admin user created (username: ${adminUsername}, mustChangePassword: true)`,
     );
   } else {
-    console.log("    ⏭️ Admin user already exists, skipping.");
+    console.log(`    ⏭️ Admin user (${adminUsername}) already exists, skipping.`);
   }
 
   console.log("✅ Seed completed successfully!");

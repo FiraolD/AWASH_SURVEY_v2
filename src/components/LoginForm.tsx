@@ -4,17 +4,15 @@ import { useActionState, useState } from "react";
 import { AlertCircle, ArrowRight, Eye, EyeOff, Loader2, Lock, User } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import type { Messages } from "@/lib/i18n";
+import type { LoginFormState } from "@/server/actions/auth";
 
-export type LoginFormState = {
-  invalid?: boolean;
-  lockedMinutes?: number;
-  username?: string;
-};
+export type { LoginFormState };
 
 export function LoginForm({
   action,
   locale,
   messages,
+  returnTo,
   error = false,
   locked = 0,
   expired = false,
@@ -22,6 +20,7 @@ export function LoginForm({
   action: (prevState: LoginFormState, formData: FormData) => Promise<LoginFormState>;
   locale: string;
   messages: Messages;
+  returnTo?: string;
   error?: boolean;
   locked?: number;
   expired?: boolean;
@@ -90,6 +89,8 @@ export function LoginForm({
         )}
 
         <form action={formAction} className="space-y-5">
+          <input type="hidden" name="locale" value={locale} />
+          <input type="hidden" name="returnTo" value={returnTo ?? `/${locale}/reports`} />
           <div>
             <label
               htmlFor="username"

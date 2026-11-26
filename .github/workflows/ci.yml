@@ -23,7 +23,7 @@ jobs:
         run: npm ci
 
       - name: TypeScript & Lint check
-        run: npm run typecheck
+        run: npm run typecheck && npm run lint
 
       - name: Run automated test suite
         run: npm test

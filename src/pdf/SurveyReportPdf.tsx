@@ -300,12 +300,10 @@ const S = StyleSheet.create({
 });
 
 export function SurveyReportPdf({
-  locale: _locale,
   messages,
   report,
   branchName,
   items,
-  finalizedByName,
 }: {
   locale: string;
   messages: Messages;
@@ -339,11 +337,10 @@ export function SurveyReportPdf({
 
         return (
           <Page key={p} size="A4" style={S.page}>
-            {isFinalized && (
-              <Stamp report={report} finalizedByName={finalizedByName} />
-            )}
+            {isFinalized && <Stamp />}
             {report.status === "void" && <VoidMark />}
 
+            {/* eslint-disable-next-line jsx-a11y/alt-text */}
             {LOGO_DATA_URL && <Image src={LOGO_DATA_URL} style={S.logo} />}
 
             <Text style={S.title}>
@@ -477,13 +474,7 @@ export function SurveyReportPdf({
   );
 }
 
-function Stamp({
-  report: _report,
-  finalizedByName: _finalizedByName,
-}: {
-  report: SurveyReport;
-  finalizedByName?: string | null;
-}) {
+function Stamp() {
   if (!STAMP_DATA_URL) return null;
   return (
     <View style={S.stampWrap} fixed>

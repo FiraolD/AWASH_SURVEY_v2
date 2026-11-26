@@ -63,6 +63,8 @@ See [.env.example](./.env.example) for the complete template.
 | `APP_URL` | Public origin used to allow the trusted reverse-proxy host for Server Actions |
 | `TRUST_PROXY_HEADERS` | Set to `true` only when a trusted proxy overwrites `X-Forwarded-For` |
 | `ALLOW_SQL_CONSOLE` | Enables the privileged SQL console; leave disabled unless explicitly needed |
+| `ALLOW_SQL_WRITES` | Allows SQL writes when SQL console is enabled; defaults to `false` |
+| `SQL_CONSOLE_DATABASE_URL` | Optional restricted read-only PostgreSQL URL used when SQL console is enabled |
 | `DEFAULT_LOCALE` | Default locale (`am`, `en`, or `om`) |
 | `INITIAL_ADMIN_*` | Required once when seeding the initial administrator |
 | `POSTGRES_USER`, `POSTGRES_PASSWORD` | PostgreSQL credentials for Docker Compose |
@@ -77,7 +79,7 @@ Configure `.env` with the required PostgreSQL and Auth.js values, including the 
 docker compose up --build -d
 ```
 
-The application is exposed on port `3099`. Docker builds use the repository's lowercase `dockerfile`; deployments must preserve that filename. Apply migrations and seed the initial administrator before starting the application:
+The application is bound on loopback (`127.0.0.1:3099`) so it sits behind an HTTPS reverse proxy. Docker builds use the repository's lowercase `dockerfile`; deployments must preserve that filename. Apply migrations and seed the initial administrator before starting the application:
 
 ```powershell
 docker compose build
