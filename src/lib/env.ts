@@ -61,15 +61,13 @@ const DATABASE_SSL: "disable" | "require" | "verify-full" =
 
 const rawSameSite = optional("AUTH_COOKIE_SAMESITE")?.toLowerCase();
 const AUTH_COOKIE_SAMESITE: "lax" | "strict" | "none" =
-  rawSameSite === "strict"
-    ? "strict"
-    : rawSameSite === "none"
-      ? "none"
-      : rawSameSite === "lax"
-        ? "lax"
-        : process.env.K_SERVICE
-          ? "none"
-          : "lax";
+  process.env.K_SERVICE
+    ? "none"
+    : rawSameSite === "strict"
+      ? "strict"
+      : rawSameSite === "none"
+        ? "none"
+        : "lax";
 
 const ERROR_WEBHOOK_URL = optional("ERROR_WEBHOOK_URL");
 

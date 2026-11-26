@@ -41,10 +41,11 @@ export default auth((req) => {
     return NextResponse.redirect(new URL(`/${redirectLocale}${rest}${search}`, req.url));
   }
 
+  if (req.headers.get("next-action")) {
+    return NextResponse.next();
+  }
+
   if (!isLoggedIn && !isLoginRoute) {
-    // Let Server Actions execute and return a structured RSC ActionResult (e.g. SESSION_EXPIRED)
-    // rather than returning a raw non-RSC 401 that triggers fetchServerAction crashes.
-    if (req.headers.get("next-action")) return NextResponse.next();
     const back = pathname === `/${locale}` || pathname === `/${locale}/` ? "" : `?next=${encodeURIComponent(pathname)}`;
     return NextResponse.redirect(new URL(`/${locale}/login${back}`, nextUrl));
   }
