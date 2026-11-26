@@ -34,7 +34,8 @@ export async function loginWithCredentials(
 
   const safeLocale = isLocale(rawLocale) ? rawLocale : "am";
   const safeReturnTo =
-    rawReturnTo.startsWith(`/${safeLocale}/`) && !rawReturnTo.startsWith("//")
+    rawReturnTo === "/console" ||
+    (rawReturnTo.startsWith(`/${safeLocale}/`) && !rawReturnTo.startsWith("//"))
       ? rawReturnTo
       : `/${safeLocale}/reports`;
 

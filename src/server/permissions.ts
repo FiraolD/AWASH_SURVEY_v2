@@ -15,12 +15,22 @@ export async function getActiveSession() {
   const session = await auth();
   if (!session?.user?.id) return null;
   const [u] = await db
-    .select({ isActive: users.isActive, role: users.role, branchId: users.branchId })
+    .select({
+      isActive: users.isActive,
+      role: users.role,
+      branchId: users.branchId,
+      mustChangePassword: users.mustChangePassword,
+    })
     .from(users)
     .where(eq(users.id, session.user.id))
     .limit(1);
   if (!u || !u.isActive) return null;
-  return { ...session.user, role: u.role, branchId: u.branchId ?? session.user.branchId };
+  return {
+    ...session.user,
+    role: u.role,
+    branchId: u.branchId ?? session.user.branchId,
+    mustChangePassword: u.mustChangePassword,
+  };
 }
 
 export async function requireUser() {

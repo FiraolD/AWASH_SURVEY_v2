@@ -26,7 +26,23 @@ export default auth((req) => {
   const isLoginRoute = pathname === `/${locale}/login` || pathname === "/login";
   const isChangePasswordRoute = pathname.includes("/change-password");
 
-    if (pathname.startsWith("/console")) {
+  if (pathname.startsWith("/console")) {
+    if (req.headers.get("next-action")) {
+      return NextResponse.next();
+    }
+    const cookieLocale = req.cookies.get("locale")?.value;
+    const authLocale = cookieLocale && isLocale(cookieLocale) ? cookieLocale : DEFAULT_LOCALE;
+    if (!isLoggedIn) {
+      return NextResponse.redirect(
+        new URL(`/${authLocale}/login?next=${encodeURIComponent(pathname)}`, nextUrl),
+      );
+    }
+    if (req.auth?.user?.mustChangePassword) {
+      return NextResponse.redirect(new URL(`/${authLocale}/change-password`, nextUrl));
+    }
+    if (req.auth?.user?.role !== "admin") {
+      return NextResponse.redirect(new URL(`/${authLocale}/reports`, nextUrl));
+    }
     return NextResponse.next();
   }
 
@@ -55,6 +71,14 @@ export default auth((req) => {
   }
 
   if (isLoggedIn && !req.auth?.user?.mustChangePassword && isChangePasswordRoute) {
+    return NextResponse.redirect(new URL(`/${locale}/reports`, nextUrl));
+  }
+
+  if (
+    isLoggedIn &&
+    pathname.startsWith(`/${locale}/admin`) &&
+    req.auth?.user?.role !== "admin"
+  ) {
     return NextResponse.redirect(new URL(`/${locale}/reports`, nextUrl));
   }
 

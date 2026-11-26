@@ -69,6 +69,10 @@ export type SqlRunResult = {
 /* ------------------------------------------------------------------ */
 
 export async function analyzeSql(text: string) {
+  if (!env.ALLOW_SQL_CONSOLE) {
+    throw new Error("SQL console is disabled on this server");
+  }
+  await requireRole("admin");
   const info = inspectSql(text);
   return {
     destructive: info.destructive,

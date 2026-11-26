@@ -1,9 +1,12 @@
+import { redirect } from "next/navigation";
 import { AlertTriangle, Lock } from "lucide-react";
 import { isLocale, type Locale } from "@/lib/i18n";
-import { requireRole } from "@/server/permissions";
+import { getActiveSession } from "@/server/permissions";
 import { env } from "@/lib/env";
 import { listMigrationStatus } from "@/server/actions/sql";
 import { SqlConsole } from "@/components/SqlConsole";
+
+export const dynamic = "force-dynamic";
 
 export default async function SqlPage({
   params,
@@ -11,9 +14,19 @@ export default async function SqlPage({
   params: Promise<{ locale: string }>;
 }) {
   const { locale } = await params;
-  await requireRole("admin");
-
   const currentLocale: Locale = isLocale(locale) ? locale : "am";
+
+  const user = await getActiveSession();
+  if (!user) {
+    redirect(`/${currentLocale}/login?next=${encodeURIComponent(`/${currentLocale}/admin/sql`)}`);
+  }
+  if (user.mustChangePassword) {
+    redirect(`/${currentLocale}/change-password`);
+  }
+  if (user.role !== "admin") {
+    redirect(`/${currentLocale}/reports`);
+  }
+
   const tr = (am: string, en: string) => (currentLocale === "am" ? am : en);
 
   if (!env.ALLOW_SQL_CONSOLE) {

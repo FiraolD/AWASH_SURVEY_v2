@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft, Database, Lock } from "lucide-react";
-import { auth } from "@/server/auth";
+import { getActiveSession } from "@/server/permissions";
 import { env } from "@/lib/env";
 import { SqlConsole } from "@/components/SqlConsole";
 import { SignOutButton } from "@/components/SignOutButton";
 import { listMigrationStatus } from "@/server/actions/sql";
+
+export const dynamic = "force-dynamic";
 
 export const metadata = {
   title: "System Console",
@@ -13,13 +15,17 @@ export const metadata = {
 };
 
 export default async function ConsolePage() {
-  const session = await auth();
+  const user = await getActiveSession();
 
-  if (!session?.user?.id) {
-    redirect("/am/login");
+  if (!user) {
+    redirect("/am/login?next=%2Fconsole");
   }
 
-  if (session.user.role !== "admin") {
+  if (user.mustChangePassword) {
+    redirect("/am/change-password");
+  }
+
+  if (user.role !== "admin") {
     redirect("/am/reports");
   }
 
