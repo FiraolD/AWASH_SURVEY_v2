@@ -12,7 +12,9 @@ export type CustomPartRow = {
   en: string | null;
   am: string | null;
   timesUsed: number;
+  dateAdded: string | null;
   lastUsed: string | null;
+  surveyorName: string | null;
 };
 
 export function CustomPartsTable({
@@ -58,6 +60,12 @@ export function CustomPartsTable({
             <tr>
               <th className="px-4 py-3 whitespace-nowrap">English</th>
               <th className="px-4 py-3 whitespace-nowrap">አማርኛ</th>
+              <th className="px-4 py-3 whitespace-nowrap">
+                {tr("ሰርቬየር", "Surveyor")}
+              </th>
+              <th className="px-4 py-3 whitespace-nowrap">
+                {tr("የተጨመረበት ቀን", "Date added")}
+              </th>
               <th className="px-4 py-3 text-right whitespace-nowrap">
                 {tr("ብዛት", "Times used")}
               </th>
@@ -72,7 +80,7 @@ export function CustomPartsTable({
           <tbody className="divide-y divide-[color:var(--line)]">
             {rows.length === 0 && (
               <tr>
-                <td colSpan={5} className="px-4 py-14 text-center">
+                <td colSpan={7} className="px-4 py-14 text-center">
                   <div className="mx-auto flex max-w-sm flex-col items-center space-y-2">
                     <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-[color:var(--line)] bg-[color:var(--surface-subtle)] text-[color:var(--mut)]">
                       <PackagePlus className="h-5 w-5" />
@@ -106,6 +114,16 @@ export function CustomPartsTable({
                   </td>
                   <td className="px-4 py-3 font-ethiopic text-[color:var(--ink-2)]">
                     {r.am || "—"}
+                  </td>
+                  <td className="px-4 py-3 text-[color:var(--ink-2)] whitespace-nowrap">
+                    {r.surveyorName || "—"}
+                  </td>
+                  <td className="px-4 py-3 font-mono text-xs tabular-nums text-[color:var(--mut)] whitespace-nowrap">
+                    {r.dateAdded
+                      ? new Date(r.dateAdded).toLocaleDateString(
+                          locale === "am" ? "am-ET" : "en-GB",
+                        )
+                      : "—"}
                   </td>
                   <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-[color:var(--ink-2)]">
                     {r.timesUsed}

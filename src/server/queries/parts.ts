@@ -65,7 +65,9 @@ export async function listUnmatchedCustomParts() {
     en: string | null;
     am: string | null;
     times_used: number;
+    date_added: string | null;
     last_used: string | null;
+    surveyor_name: string | null;
   };
 
   try {
@@ -75,8 +77,12 @@ export async function listUnmatchedCustomParts() {
         nullif(btrim(ri.names->>'en'), '') AS en,
         nullif(btrim(ri.names->>'am'), '') AS am,
         count(*)::int AS times_used,
-        max(ri.created_at)::text AS last_used
+        min(ri.created_at)::text AS date_added,
+        max(ri.created_at)::text AS last_used,
+        (array_agg(u.full_name ORDER BY ri.created_at ASC) FILTER (WHERE u.full_name IS NOT NULL))[1] AS surveyor_name
       FROM report_items ri
+      LEFT JOIN survey_reports sr ON sr.id = ri.report_id
+      LEFT JOIN users u ON u.id = sr.surveyor_id
       WHERE ri.part_id IS NULL
         AND (coalesce(btrim(ri.names->>'en'), '') <> '' OR coalesce(btrim(ri.names->>'am'), '') <> '')
         AND NOT EXISTS (
@@ -91,7 +97,12 @@ export async function listUnmatchedCustomParts() {
     `);
 
     return rows.rows.map((r) => ({
-      en: r.en, am: r.am, timesUsed: r.times_used, lastUsed: r.last_used,
+      en: r.en,
+      am: r.am,
+      timesUsed: r.times_used,
+      dateAdded: r.date_added,
+      lastUsed: r.last_used,
+      surveyorName: r.surveyor_name,
     }));
   } catch (error) {
     console.warn("Failed to fetch unmatched custom parts:", error);

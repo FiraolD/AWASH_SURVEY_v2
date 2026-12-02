@@ -14,6 +14,11 @@ import { extractClientIp } from "../src/lib/http/client-ip";
 import { inspectSql, splitSqlStatements } from "../src/server/sql-guard";
 import { createExportJob, getExportJobForUser } from "../src/server/export/jobQueue";
 import type { ExportResult } from "../src/server/queries/reports";
+import {
+  exportMockStoreSnapshot,
+  restoreMockStoreSnapshot,
+} from "../db/mock";
+import { listUnmatchedCustomParts } from "../src/server/queries/parts";
 
 test("Error log buffer records, filters, summarizes, and clears entries", () => {
   clearErrorLogs();
@@ -313,4 +318,66 @@ test("Async export job queue isolates jobs by user and completes Excel export", 
   assert.ok(resolved);
   assert.equal(resolved.status, "ready");
   assert.ok(resolved.bytes && resolved.bytes.byteLength > 1000);
+});
+
+test("listUnmatchedCustomParts returns surveyorName and dateAdded for custom items", async () => {
+  const baseline = exportMockStoreSnapshot();
+  try {
+    const edited = exportMockStoreSnapshot();
+    const surveyor = edited.users[0]!;
+    const reportId = "77777777-0000-4000-8000-000000000077";
+    const addedAt = "2026-06-15T09:30:00.000Z";
+
+    edited.survey_reports.push({
+      id: reportId,
+      reportNo: "HQ-2026-7777",
+      claimRef: "CLM-CUSTOM-77",
+      status: "draft",
+      branchId: edited.branches[0]!.id,
+      surveyorId: surveyor.id,
+      coverage: "comprehensive",
+      reportDate: "2026-06-15",
+      vehicleType: "Automobile",
+      plateNo: "AA-2-C77777",
+      manufactureYear: 2023,
+      engineNo: "ENG-77",
+      chassisNo: "CHS-CUSTOM-7777",
+      model: "Toyota Yaris",
+      printLang: "en",
+      remarks: null,
+      revisionOf: null,
+      revisionNo: 1,
+      finalizedAt: null,
+      finalizedBy: null,
+      voidReason: null,
+      createdAt: addedAt,
+      updatedAt: addedAt,
+    });
+
+    edited.report_items.push({
+      id: "66666666-0000-4000-8000-000000000066",
+      reportId,
+      itemType: "replace",
+      position: 1,
+      partId: null,
+      names: { en: "Custom Headlamp Trim", am: "ልዩ የፊት መብራት" },
+      condition: "new",
+      origin: "genuine",
+      quantity: 1,
+      remark: null,
+      createdAt: addedAt,
+    });
+
+    restoreMockStoreSnapshot(edited);
+    const rows = await listUnmatchedCustomParts();
+    const match = rows.find((r) => r.en === "Custom Headlamp Trim");
+
+    assert.ok(match);
+    assert.equal(match.am, "ልዩ የፊት መብራት");
+    assert.equal(match.surveyorName, surveyor.fullName);
+    assert.equal(match.dateAdded, addedAt);
+    assert.equal(match.timesUsed, 1);
+  } finally {
+    restoreMockStoreSnapshot(baseline);
+  }
 });

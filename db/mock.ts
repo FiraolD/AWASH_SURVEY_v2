@@ -1189,22 +1189,65 @@ function createDbInstance(store: MockStore, actor: ActorContext) {
 
       // 4. v_custom_items_unmatched
       if (qLower.includes("v_custom_items_unmatched")) {
-        const grouped = new Map<string, { en: string | null; am: string | null; times_used: number; last_used: string | null }>();
+        const knownNames = new Set(
+          store.part_translations
+            .map((pt) => String(pt.nameNorm ?? pt.name ?? "").trim().toLowerCase())
+            .filter(Boolean),
+        );
+        const reportById = new Map(store.survey_reports.map((r) => [r.id, r]));
+        const userById = new Map(store.users.map((u) => [u.id, u]));
+        const grouped = new Map<
+          string,
+          {
+            en: string | null;
+            am: string | null;
+            times_used: number;
+            date_added: string | null;
+            last_used: string | null;
+            surveyor_name: string | null;
+          }
+        >();
         for (const it of store.report_items) {
           if (it.partId) continue;
-          const en = it.names?.en ?? null;
-          const am = it.names?.am ?? null;
+          const en = it.names?.en ? String(it.names.en).trim() || null : null;
+          const am = it.names?.am ? String(it.names.am).trim() || null : null;
+          if (!en && !am) continue;
+          const lookupName = (en || am || "").toLowerCase();
+          if (knownNames.has(lookupName)) continue;
+
+          const report = reportById.get(it.reportId);
+          const surveyor = report ? userById.get(report.surveyorId) : undefined;
+          const surveyorName = surveyor?.fullName ? String(surveyor.fullName) : null;
           const key = `${en ?? ""}::${am ?? ""}`;
           const prev = grouped.get(key);
           const ts = it.createdAt instanceof Date ? it.createdAt.toISOString() : String(it.createdAt ?? "");
           if (!prev) {
-            grouped.set(key, { en, am, times_used: 1, last_used: ts });
+            grouped.set(key, {
+              en,
+              am,
+              times_used: 1,
+              date_added: ts || null,
+              last_used: ts || null,
+              surveyor_name: surveyorName,
+            });
           } else {
             prev.times_used += 1;
-            if (ts > (prev.last_used ?? "")) prev.last_used = ts;
+            if (ts && (!prev.date_added || ts < prev.date_added)) {
+              prev.date_added = ts;
+              if (surveyorName) prev.surveyor_name = surveyorName;
+            }
+            if (ts && (!prev.last_used || ts > prev.last_used)) {
+              prev.last_used = ts;
+            }
+            if (!prev.surveyor_name && surveyorName) {
+              prev.surveyor_name = surveyorName;
+            }
           }
         }
-        return { rows: Array.from(grouped.values()).slice(0, 500) };
+        const sorted = Array.from(grouped.values()).sort(
+          (a, b) => b.times_used - a.times_used || (b.last_used ?? "").localeCompare(a.last_used ?? ""),
+        );
+        return { rows: sorted.slice(0, 500) };
       }
 
       // 5a. getBranchReportsCountThisMonth (aggregate)
