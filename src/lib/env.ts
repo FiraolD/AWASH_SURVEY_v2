@@ -41,6 +41,13 @@ const SQL_CONSOLE_DATABASE_URL = optional("SQL_CONSOLE_DATABASE_URL");
 const ALLOW_SQL_CONSOLE = optional("ALLOW_SQL_CONSOLE") === "true";
 const ALLOW_MOCK_DB_IN_PROD = optional("ALLOW_MOCK_DB_IN_PROD") === "true";
 const TRUST_PROXY_HEADERS = optional("TRUST_PROXY_HEADERS") === "true";
+const rawSessionHours = optional("SESSION_HOURS");
+const parsedSessionHours = Number(rawSessionHours ?? 12);
+const isValidSessionHours =
+  Number.isFinite(parsedSessionHours) &&
+  parsedSessionHours > 0 &&
+  parsedSessionHours <= 720;
+const SESSION_HOURS = isValidSessionHours ? parsedSessionHours : 12;
 const NODE_ENV = (process.env.NODE_ENV ?? "development") as
   | "development"
   | "test"
@@ -91,6 +98,9 @@ export function assertProductionSecurityConfig(): void {
       "AUTH_SECRET must be set to a random value >= 32 characters in production.",
     );
   }
+  if (!isValidSessionHours) {
+    problems.push("SESSION_HOURS must be a positive number no greater than 720.");
+  }
   if (!DATABASE_URL) {
     problems.push("DATABASE_URL must be configured in production.");
   }
@@ -124,6 +134,7 @@ export const env = {
   APP_URL,
   AUTH_TRUST_HOST: optional("AUTH_TRUST_HOST") ?? "true",
   AUTH_COOKIE_SAMESITE,
+  SESSION_HOURS,
   TRUST_PROXY_HEADERS,
   NODE_ENV,
   NEXT_PUBLIC_APP_NAME: optional("NEXT_PUBLIC_APP_NAME") ?? "Awash Survey",

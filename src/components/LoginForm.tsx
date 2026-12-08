@@ -107,6 +107,7 @@ export function LoginForm({
                 name="username"
                 type="text"
                 required
+                maxLength={255}
                 autoComplete="username"
                 autoFocus
                 defaultValue={state.username ?? ""}
@@ -132,6 +133,7 @@ export function LoginForm({
                 name="password"
                 type={showPassword ? "text" : "password"}
                 required
+                maxLength={128}
                 autoComplete="current-password"
                 placeholder="••••••••"
                 className="h-10 w-full rounded-[var(--r)] border border-[color:var(--line-2)] bg-[color:var(--card)] pl-10 pr-11 text-sm text-[color:var(--ink)] placeholder:text-[color:var(--mut)] focus:border-[color:var(--acc-ink)] focus:outline-none focus:ring-2 focus:ring-[color:var(--acc-ring)] dark:bg-[#0b1120] transition-shadow"

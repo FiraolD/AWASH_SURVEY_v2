@@ -1,19 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/server/auth";
+import { getAuthorizedSession } from "@/server/permissions";
 import { getExportJobForUser } from "@/server/export/jobQueue";
 
 export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ jobId: string }> },
 ) {
-  const session = await auth();
-  if (!session?.user?.id) {
+  const user = await getAuthorizedSession();
+  if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   const { jobId } = await params;
   const download = req.nextUrl.searchParams.get("download") === "1";
-  const job = await getExportJobForUser(jobId, session.user.id, download);
+  const job = await getExportJobForUser(jobId, user.id, download);
   if (!job) {
     return NextResponse.json(
       { error: "Export job not found or expired." },

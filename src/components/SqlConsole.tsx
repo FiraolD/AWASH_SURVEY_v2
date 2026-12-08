@@ -98,7 +98,11 @@ export function SqlConsole({
     setRunning(true);
     start(async () => {
       try {
-        await runPendingMigration(name);
+        const result = await runPendingMigration(name);
+        if (!result.ok) {
+          toast.error(result.error);
+          return;
+        }
         toast.success(tr(`"${name}" ተጠቅሟል`, `"${name}" applied`));
         router.refresh();
       } catch (err) {
@@ -109,7 +113,7 @@ export function SqlConsole({
     });
   };
 
-  const pending = migrations.filter((m) => !m.applied);
+  const pending = migrations.filter((m) => !m.applied && !m.blockedReason);
 
   return (
     <div className="space-y-6">
@@ -141,11 +145,21 @@ export function SqlConsole({
             <li key={m.name} className="flex items-center gap-3 py-2.5 text-sm">
               {m.applied ? (
                 <CheckCircle2 className="h-4 w-4 shrink-0 text-[color:var(--success)]" />
+              ) : m.blockedReason ? (
+                <AlertCircle className="h-4 w-4 shrink-0 text-[color:var(--warn)]" />
               ) : (
                 <Clock className="h-4 w-4 shrink-0 text-[color:var(--warn)]" />
               )}
               <span className="flex-1 font-mono text-xs text-[color:var(--ink)]">
                 {m.name}
+                {m.blockedReason && (
+                  <span className="mt-1 block font-sans text-xs text-[color:var(--warn)]">
+                    {tr(
+                      "መሠረታዊ ስኪማው አስቀድሞ አለ፤ ይህን ማይግሬሽን እንደገና አያስኪዱ። የማይግሬሽን ታሪክና ስኪማው መመሳሰል አለባቸው።",
+                      "Baseline schema objects already exist. Do not replay this migration; reconcile the migration history and schema first.",
+                    )}
+                  </span>
+                )}
               </span>
               {m.applied ? (
                 <span className="font-mono text-xs tabular-nums text-[color:var(--mut)]">
@@ -154,6 +168,10 @@ export function SqlConsole({
                         locale === "am" ? "am-ET" : "en-GB",
                       )
                     : tr("ተጠቅሟል", "Applied")}
+                </span>
+              ) : m.blockedReason ? (
+                <span className="text-xs font-medium text-[color:var(--warn)]">
+                  {tr("የታገደ", "Blocked")}
                 </span>
               ) : (
                 <Button

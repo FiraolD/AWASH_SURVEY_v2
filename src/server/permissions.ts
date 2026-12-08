@@ -4,12 +4,13 @@ import { eq } from "drizzle-orm";
 import { db } from "~db/index";
 import { users } from "~db/schema";
 import { can, type Capability, type Role } from "@/lib/permissions";
+import { isSessionVersionCurrent } from "./session-version";
 
 export { can, type Capability, type Role };
 
 /**
- * The signed-in user, re-checked against the database: a deactivated or deleted account loses access
- * immediately (the JWT alone stays valid until it expires), and role/branch changes apply at once.
+ * The signed-in user, re-checked against the database so account changes and token
+ * revocations take effect without waiting for the JWT to expire.
  */
 export async function getActiveSession() {
   const session = await auth();
@@ -20,11 +21,18 @@ export async function getActiveSession() {
       role: users.role,
       branchId: users.branchId,
       mustChangePassword: users.mustChangePassword,
+      sessionVersion: users.sessionVersion,
     })
     .from(users)
     .where(eq(users.id, session.user.id))
     .limit(1);
-  if (!u || !u.isActive) return null;
+  if (
+    !u ||
+    !u.isActive ||
+    !isSessionVersionCurrent(session.user.sessionVersion, u.sessionVersion)
+  ) {
+    return null;
+  }
   return {
     ...session.user,
     role: u.role,
@@ -33,11 +41,19 @@ export async function getActiveSession() {
   };
 }
 
+export async function getAuthorizedSession() {
+  const user = await getActiveSession();
+  return user && !user.mustChangePassword ? user : null;
+}
+
 export async function requireUser() {
   const live = await getActiveSession();
 
   if (!live) {
     throw new Error("UNAUTHORIZED");
+  }
+  if (live.mustChangePassword) {
+    throw new Error("PASSWORD_CHANGE_REQUIRED");
   }
 
   return live;

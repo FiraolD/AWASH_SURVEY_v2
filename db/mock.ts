@@ -144,6 +144,7 @@ function createInitialStore(): MockStore {
       preferredLang: "am",
       isActive: true,
       mustChangePassword: false,
+      sessionVersion: 0,
       lastLoginAt: null,
       createdAt: now,
     },
@@ -959,6 +960,7 @@ function createDbInstance(store: MockStore, actor: ActorContext) {
               row.preferredLang = row.preferredLang ?? "am";
               row.isActive = row.isActive ?? true;
               row.mustChangePassword = row.mustChangePassword ?? false;
+              row.sessionVersion = row.sessionVersion ?? 0;
               row.lastLoginAt = row.lastLoginAt ?? null;
               row.createdAt = row.createdAt ?? now;
             }

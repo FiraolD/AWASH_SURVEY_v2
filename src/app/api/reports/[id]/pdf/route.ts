@@ -2,7 +2,7 @@ import { renderToBuffer } from "@react-pdf/renderer";
 import { NextRequest } from "next/server";
 import { getReport } from "@/server/queries/reports";
 import { SurveyReportPdf } from "@/pdf/SurveyReportPdf";
-import { getActiveSession } from "@/server/permissions";
+import { getAuthorizedSession } from "@/server/permissions";
 import { getMessages } from "@/lib/i18n";
 import type { Locale } from "@/lib/zod";
 
@@ -10,7 +10,7 @@ export async function GET(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const user = await getActiveSession();
+  const user = await getAuthorizedSession();
   if (!user) {
     return new Response("Unauthorized", { status: 401 });
   }

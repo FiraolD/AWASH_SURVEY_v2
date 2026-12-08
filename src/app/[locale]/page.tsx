@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { auth } from "@/server/auth";
+import { getActiveSession } from "@/server/permissions";
 
 export default async function LocaleIndex({
   params,
@@ -7,6 +7,6 @@ export default async function LocaleIndex({
   params: Promise<{ locale: string }>;
 }) {
   const { locale } = await params;
-  const session = await auth();
-  redirect(session?.user ? `/${locale}/reports` : `/${locale}/login`);
+  const session = await getActiveSession();
+  redirect(session ? `/${locale}/reports` : `/${locale}/login`);
 }

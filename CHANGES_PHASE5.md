@@ -18,11 +18,13 @@ Paths for `auth.ts`, `auth.config.ts`, `middleware.ts` and the login page were i
 
 ## 3. Sign-in protection
 - **5 failed attempts in 10 minutes lock that account for 5 minutes** (message with the minutes left on the login screen). An admin password reset lifts the lock.
-- The lock is kept in server memory (resets on restart). Behind a proxy that sends `X-Forwarded-For` it is per account *and* address; on direct LAN access it is per account – so someone could briefly lock a colleague out by guessing; the lock is short for that reason.
+- In production, the lock is persisted in PostgreSQL and shared across app instances; local/preview mock mode uses server memory. Behind a trusted proxy that sends `X-Forwarded-For` it is per account *and* address; on direct LAN access it is per account – so someone could briefly lock a colleague out by guessing; the lock is short for that reason.
 - After login you return to the page you were on (`next=`, same-site paths only).
 
 ## 4. Sessions
 - **Deactivated or deleted users lose access immediately** (before, their token stayed valid until it expired); role and branch changes apply at once to server actions and the layout.
+- Password resets, deactivation/reactivation, and authorization-identity changes revoke existing tokens; the user must sign in again.
+- Apply migration `0010_session_version.sql` before deploying this session-revocation behavior.
 - Sessions now last **12 hours** (`SESSION_HOURS` in `.env`, default 12; before NextAuth's default of 30 days).
 - When a session ends mid-work the app says so and **takes the user to sign-in, returning them to where they were** (checked every 2 minutes, when the tab becomes visible, and on any action). Unsaved header edits are autosaved; parts are saved as added.
 
@@ -30,7 +32,7 @@ Paths for `auth.ts`, `auth.config.ts`, `middleware.ts` and the login page were i
 - Empty drafts untouched for 14 days are removed (a few at a time, whenever someone starts a new report).
 
 ## New / changed settings
-`SESSION_HOURS=12` (optional).
+`SESSION_HOURS=12` (optional; must be positive and no more than 720).
 
 ## Test checklist
 - [ ] `npm run typecheck`

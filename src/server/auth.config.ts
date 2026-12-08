@@ -71,7 +71,7 @@ export const authConfig = {
     },
   },
   // sessions end after SESSION_HOURS (default 12) so a lost phone or a deactivated account cannot linger
-  session: { strategy: "jwt", maxAge: Number(process.env.SESSION_HOURS ?? 12) * 3600 },
+  session: { strategy: "jwt", maxAge: env.SESSION_HOURS * 3600 },
   callbacks: {
     async jwt({ token, user }) {
       if (user) {
@@ -80,6 +80,7 @@ export const authConfig = {
         token.branchId = user.branchId;
         token.username = user.username;
         token.mustChangePassword = user.mustChangePassword;
+        token.sessionVersion = user.sessionVersion;
       }
       return token;
     },
@@ -90,6 +91,7 @@ export const authConfig = {
         session.user.branchId = token.branchId as number;
         session.user.username = token.username as string;
         session.user.mustChangePassword = token.mustChangePassword as boolean;
+        session.user.sessionVersion = token.sessionVersion ?? 0;
       }
       return session;
     },

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { renderToBuffer } from "@react-pdf/renderer";
-import { auth } from "@/server/auth";
+import { getAuthorizedSession } from "@/server/permissions";
 import { listBranches } from "@/server/queries/branches";
 import { listUsers } from "@/server/queries/users";
 import {
@@ -215,19 +215,19 @@ async function prepareExportPayload(
 }
 
 export async function GET(req: NextRequest) {
-  const session = await auth();
-  if (!session?.user?.id) {
+  const user = await getAuthorizedSession();
+  if (!user) {
     return new Response("Unauthorized", { status: 401 });
   }
 
   const sp = req.nextUrl.searchParams;
   const format = (sp.get("format") ?? "preview").toLowerCase();
   const locale: "en" | "am" = sp.get("locale") === "am" ? "am" : "en";
-  const isSurveyor = session.user.role === "surveyor";
+  const isSurveyor = user.role === "surveyor";
 
   if (format === "preview") {
     const rl = await checkRateLimit({
-      key: `export-preview:${session.user.id}`,
+      key: `export-preview:${user.id}`,
       max: EXPORT_LIMITS.RATE_LIMIT_PREVIEW_MAX,
       windowMs: EXPORT_LIMITS.RATE_LIMIT_PREVIEW_WINDOW_MS,
     });
@@ -240,7 +240,7 @@ export async function GET(req: NextRequest) {
 
     const { filters } = buildFiltersFromSearchParams(
       sp,
-      session.user.id,
+      user.id,
       isSurveyor,
       format,
     );
@@ -258,7 +258,7 @@ export async function GET(req: NextRequest) {
   }
 
   const rl = await checkRateLimit({
-    key: `export-download:${session.user.id}`,
+    key: `export-download:${user.id}`,
     max: EXPORT_LIMITS.RATE_LIMIT_EXPORT_MAX,
     windowMs: EXPORT_LIMITS.RATE_LIMIT_EXPORT_WINDOW_MS,
   });
@@ -275,12 +275,12 @@ export async function GET(req: NextRequest) {
 
   const { exportType, filters } = buildFiltersFromSearchParams(
     sp,
-    session.user.id,
+    user.id,
     isSurveyor,
     format,
   );
   const prepared = await prepareExportPayload(
-    session.user,
+    user,
     filters,
     exportType,
     locale,
@@ -340,13 +340,13 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const session = await auth();
-  if (!session?.user?.id) {
+  const user = await getAuthorizedSession();
+  if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   const rl = await checkRateLimit({
-    key: `export-download:${session.user.id}`,
+    key: `export-download:${user.id}`,
     max: EXPORT_LIMITS.RATE_LIMIT_EXPORT_MAX,
     windowMs: EXPORT_LIMITS.RATE_LIMIT_EXPORT_WINDOW_MS,
   });
@@ -371,16 +371,16 @@ export async function POST(req: NextRequest) {
   }
   const normalizedFmt: "xlsx" | "pdf" = formatRaw === "pdf" ? "pdf" : "xlsx";
   const locale: "en" | "am" = sp.get("locale") === "am" ? "am" : "en";
-  const isSurveyor = session.user.role === "surveyor";
+  const isSurveyor = user.role === "surveyor";
 
   const { exportType, filters } = buildFiltersFromSearchParams(
     sp,
-    session.user.id,
+    user.id,
     isSurveyor,
     normalizedFmt,
   );
   const prepared = await prepareExportPayload(
-    session.user,
+    user,
     filters,
     exportType,
     locale,
@@ -401,7 +401,7 @@ export async function POST(req: NextRequest) {
 
   const filename = `${prepared.fileBase}-${prepared.today}.${normalizedFmt}`;
   const job = await createExportJob({
-    userId: session.user.id,
+    userId: user.id,
     format: normalizedFmt,
     filename,
     data: prepared.data,

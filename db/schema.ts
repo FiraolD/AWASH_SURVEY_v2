@@ -56,6 +56,7 @@ export const users = pgTable("users", {
   preferredLang: varchar("preferred_lang", { length: 10 }).notNull().default("am"),
   isActive: boolean("is_active").notNull().default(true),
   mustChangePassword: boolean("must_change_password").notNull().default(false), // <-- NEW
+  sessionVersion: integer("session_version").notNull().default(0),
   lastLoginAt: timestamp("last_login_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });

@@ -1,6 +1,6 @@
 "use client";
 import { useEffect } from "react";
-import { toast } from "@/components/ui/Toast";
+import { signOut } from "next-auth/react";
 
 /** Checks every 2 minutes (and when the tab becomes visible again) that the user is still signed in and active. */
 export function SessionGuard() {
@@ -9,9 +9,22 @@ export function SessionGuard() {
     const check = async () => {
       try {
         const r = await fetch("/api/session", { cache: "no-store" });
-        if (r.status === 401 && !stopped) toast.error("SESSION_EXPIRED");
+        if (r.status === 401 && !stopped) {
+          const routeLocale = window.location.pathname.split("/")[1];
+          const locale = ["am", "en", "om"].includes(routeLocale)
+            ? routeLocale
+            : "am";
+          const next = `${window.location.pathname}${window.location.search}`;
+          try {
+            await signOut({ redirect: false });
+          } finally {
+            window.location.assign(
+              `/${locale}/login?expired=1&next=${encodeURIComponent(next)}`,
+            );
+          }
+        }
       } catch {
-        /* offline: try again next time */
+        // A temporary network error is retried on the next heartbeat.
       }
     };
     const onVisible = () => {

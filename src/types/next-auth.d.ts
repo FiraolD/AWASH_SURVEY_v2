@@ -9,6 +9,7 @@ declare module "next-auth" {
       branchId: number;
       username: string;
       mustChangePassword: boolean;
+      sessionVersion: number;
     } & DefaultSession["user"];
   }
 
@@ -17,6 +18,7 @@ declare module "next-auth" {
     branchId: number;
     username: string;
     mustChangePassword: boolean;
+    sessionVersion: number;
   }
 }
 
@@ -27,5 +29,6 @@ declare module "next-auth/jwt" {
     branchId: number;
     username: string;
     mustChangePassword: boolean;
+    sessionVersion: number;
   }
 }

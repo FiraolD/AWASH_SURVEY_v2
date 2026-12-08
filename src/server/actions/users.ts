@@ -90,9 +90,20 @@ export async function updateUser(data: UserPayload & { id: string }): Promise<Ac
           throw new UserError("At least one active admin is required.");
       }
 
+      const revokeSessions =
+        target.role !== v.role ||
+        target.branchId !== v.branchId ||
+        target.username !== v.username ||
+        target.email !== v.email;
       await tx
         .update(users)
-        .set({ ...v, phone: v.phone || null })
+        .set({
+          ...v,
+          phone: v.phone || null,
+          ...(revokeSessions
+            ? { sessionVersion: target.sessionVersion + 1 }
+            : {}),
+        })
         .where(eq(users.id, id));
     });
     refresh();
@@ -105,13 +116,20 @@ export async function setUserActive(id: string, isActive: boolean): Promise<Acti
     z.string().uuid().parse(id);
 
     await withActor({ id: actor.id, email: actor.email ?? "" }, async (tx) => {
+      const [target] = await tx.select().from(users).where(eq(users.id, id)).limit(1);
+      if (!target) throw new UserError("User not found.");
       if (!isActive) {
         if (id === actor.id) throw new UserError("You can't deactivate your own account.");
-        const [target] = await tx.select().from(users).where(eq(users.id, id)).limit(1);
         if (target?.role === "admin" && (await otherActiveAdmins(tx, id)) < 1)
           throw new UserError("At least one active admin is required.");
       }
-      await tx.update(users).set({ isActive }).where(eq(users.id, id));
+      await tx
+        .update(users)
+        .set({
+          isActive,
+          sessionVersion: target.sessionVersion + 1,
+        })
+        .where(eq(users.id, id));
     });
     refresh();
   });
@@ -128,7 +146,16 @@ export async function resetUserPassword(
     const passwordHash = await bcrypt.hash(parsedPassword, 10);
 
     await withActor({ id: actor.id, email: actor.email ?? "" }, async (tx) => {
-      await tx.update(users).set({ passwordHash, mustChangePassword: true }).where(eq(users.id, id));
+      const [target] = await tx.select().from(users).where(eq(users.id, id)).limit(1);
+      if (!target) throw new UserError("User not found.");
+      await tx
+        .update(users)
+        .set({
+          passwordHash,
+          mustChangePassword: true,
+          sessionVersion: target.sessionVersion + 1,
+        })
+        .where(eq(users.id, id));
       const [u] = await tx.select({ username: users.username }).from(users).where(eq(users.id, id)).limit(1);
       if (u) await clearUserLock(u.username); // a reset also lifts a sign-in lock
     });

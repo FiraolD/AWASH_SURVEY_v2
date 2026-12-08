@@ -3,7 +3,6 @@ import { requireRole } from "@/server/permissions";
 import { listUsersPaged } from "@/server/queries/users";
 import { listBranches } from "@/server/queries/branches";
 import { AdminUsersTable } from "@/components/AdminUsersTable";
-import { auth } from "@/server/auth";
 
 export default async function AdminUsersPage({
   params,
@@ -19,13 +18,12 @@ export default async function AdminUsersPage({
   }>;
 }) {
   const { locale } = await params;
-  await requireRole("admin");
+  const administrator = await requireRole("admin");
   const sp = await searchParams;
 
   const currentLocale: Locale = isLocale(locale) ? locale : "am";
   const messages = getMessages(currentLocale);
 
-  const session = await auth();
   const branches = await listBranches();
 
   const { rows, total, page, pageSize } = await listUsersPaged({
@@ -57,7 +55,7 @@ export default async function AdminUsersPage({
         page={page}
         pageSize={pageSize}
         branches={branches}
-        currentUserId={session!.user.id}
+        currentUserId={administrator.id}
         locale={currentLocale}
       />
     </section>

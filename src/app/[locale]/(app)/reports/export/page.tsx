@@ -1,5 +1,5 @@
-import { auth } from "@/server/auth";
 import { isLocale } from "@/lib/i18n";
+import { requireUser } from "@/server/permissions";
 import { listBranches } from "@/server/queries/branches";
 import { listUsers } from "@/server/queries/users";
 import { listFinalizedReportsForExport } from "@/server/queries/reports";
@@ -14,14 +14,14 @@ export default async function ReportsExportPage({
   const currentLocale: "en" | "am" =
     isLocale(locale) && locale === "am" ? "am" : "en";
 
-  const session = await auth();
-  const isSurveyor = session?.user?.role === "surveyor";
+  const user = await requireUser();
+  const isSurveyor = user.role === "surveyor";
 
   const [branches, allUsers, initialData] = await Promise.all([
     listBranches(),
     !isSurveyor ? listUsers() : Promise.resolve([]),
     listFinalizedReportsForExport({
-      surveyorId: isSurveyor ? session?.user?.id : undefined,
+      surveyorId: isSurveyor ? user.id : undefined,
       includeItems: false,
       sortBy: "date_desc",
     }),

@@ -18,6 +18,7 @@ export default async function AppLayout({
   // re-checked against the database: deactivated users are signed out at once
   const user = await getActiveSession();
   if (!user) redirect(`/${locale}/login`);
+  if (user.mustChangePassword) redirect(`/${locale}/change-password`);
 
   const currentLocale = locale as Locale;
   const messages = getMessages(currentLocale);

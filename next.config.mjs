@@ -24,7 +24,7 @@ const nextConfig = {
       bodySizeLimit: "4mb",
       allowedOrigins: [
         ...(isDevelopment
-          ? ["localhost:3000", "127.0.0.1:3000", "localhost:3099", "127.0.0.1:3099"]
+          ? ["localhost:3099", "10.1.12.21:3099", "localhost:3099", "127.0.0.1:3099"]
           : []),
         ...(process.env.K_SERVICE ? ["*.run.app", "*.*.run.app"] : []),
         ...(appHost ? [appHost] : []),

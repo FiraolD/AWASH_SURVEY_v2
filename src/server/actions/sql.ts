@@ -5,7 +5,6 @@ import { Pool } from "pg";
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { revalidatePath } from "next/cache";
-import { sql as drizzleSql } from "drizzle-orm";
 import { db, isUsingMockDb } from "~db/index";
 import { auditLog } from "~db/schema";
 import { requireRole } from "@/server/permissions";
@@ -224,7 +223,25 @@ export type MigrationFile = {
   name: string;
   applied: boolean;
   appliedAt: string | null;
+  blockedReason: string | null;
 };
+
+const BASELINE_MIGRATION = "0000_orange_chamber.sql";
+const BASELINE_REPLAY_WARNING =
+  "The baseline schema already has objects in this database, but this migration is not recorded. Do not replay it; reconcile the migration history and schema first.";
+
+async function hasExistingBaselineObjects(
+  client: import("pg").PoolClient,
+): Promise<boolean> {
+  const { rows } = await client.query<{ baseline_objects_exist: boolean }>(`
+    SELECT
+      to_regclass('users') IS NOT NULL
+      OR to_regclass('audit_log') IS NOT NULL
+      OR to_regclass('audit_log_id_seq') IS NOT NULL
+      OR to_regclass('survey_reports') IS NOT NULL AS baseline_objects_exist
+  `);
+  return rows[0]?.baseline_objects_exist === true;
+}
 
 export async function listMigrationStatus(): Promise<MigrationFile[]> {
   if (!env.ALLOW_SQL_CONSOLE) throw new Error("SQL console is disabled");
@@ -236,19 +253,39 @@ export async function listMigrationStatus(): Promise<MigrationFile[]> {
     : [];
 
   const applied = new Map<string, string>();
-  try {
-    const { rows } = await db.execute<{ name: string; applied_at: string }>(
-      drizzleSql`SELECT name, applied_at FROM _migrations`,
-    );
-    for (const r of rows) applied.set(r.name, r.applied_at);
-  } catch {
-    // _migrations doesn't exist yet — no applied migrations
-  }
+  let baselineObjectsExist = false;
+  await withConnection(async (client) => {
+    try {
+      const { rows } = await client.query<{ name: string; applied_at: Date | string }>(
+        "SELECT name, applied_at FROM _migrations",
+      );
+      for (const row of rows) {
+        applied.set(
+          row.name,
+          row.applied_at instanceof Date
+            ? row.applied_at.toISOString()
+            : row.applied_at,
+        );
+      }
+    } catch (error) {
+      if ((error as { code?: string }).code !== "42P01") throw error;
+    }
+
+    if (files.includes(BASELINE_MIGRATION) && !applied.has(BASELINE_MIGRATION)) {
+      baselineObjectsExist = await hasExistingBaselineObjects(client);
+    }
+  });
 
   return files.map((name) => ({
     name,
     applied: applied.has(name),
     appliedAt: applied.get(name) ?? null,
+    blockedReason:
+      name === BASELINE_MIGRATION &&
+      !applied.has(name) &&
+      baselineObjectsExist
+        ? BASELINE_REPLAY_WARNING
+        : null,
   }));
 }
 
@@ -266,6 +303,7 @@ export async function listMigrations(): Promise<MigrationFile[]> {
       name,
       applied: false, // Since we don't track applied status here, we default to false
       appliedAt: null,
+      blockedReason: null,
     }));
   } catch (error) {
     console.error("Failed to read migrations folder", error);
@@ -291,6 +329,22 @@ export async function runPendingMigration(name: string) {
   const start = Date.now();
   try {
     await withConnection(async (client) => {
+      const { rows: alreadyApplied } = await client.query<{
+        migration_exists: boolean;
+      }>(
+        "SELECT EXISTS (SELECT 1 FROM _migrations WHERE name = $1) AS migration_exists",
+        [name],
+      );
+      if (alreadyApplied[0]?.migration_exists) {
+        throw new Error(`Migration ${name} is already recorded as applied.`);
+      }
+
+      if (name === BASELINE_MIGRATION) {
+        if (await hasExistingBaselineObjects(client)) {
+          throw new Error(BASELINE_REPLAY_WARNING);
+        }
+      }
+
       await client.query("BEGIN");
       try {
         await client.query(body);
@@ -305,6 +359,8 @@ export async function runPendingMigration(name: string) {
       }
     });
   } catch (err) {
+    const errorMessage =
+      err instanceof Error ? err.message : "Migration failed.";
     await db.insert(auditLog).values({
       actorId: user.id,
       actorEmail: user.email,
@@ -312,11 +368,14 @@ export async function runPendingMigration(name: string) {
       entityId: name,
       action: "FAILED",
       diff: {
-        error: { from: null, to: (err as Error).message.slice(0, 500) },
+        error: { from: null, to: errorMessage.slice(0, 500) },
       },
       rowPk: { id: name },
     });
-    throw err;
+    return {
+      ok: false as const,
+      error: errorMessage,
+    };
   }
 
   await db.insert(auditLog).values({

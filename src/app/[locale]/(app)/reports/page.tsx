@@ -15,7 +15,7 @@ import {
   getMonthlyBranchReportStats,
 } from "@/server/queries/reports";
 import { listBranches } from "@/server/queries/branches";
-import { auth } from "@/server/auth";
+import { requireUser } from "@/server/permissions";
 import { Button } from "@/components/ui/Button";
 import { Pagination } from "@/components/ui/Pagination";
 import { StatusTag, type StatusTone } from "@/components/ui/StatusTag";
@@ -35,12 +35,12 @@ export default async function ReportsPage({
   const sp = await searchParams;
   const currentLocale: Locale = isLocale(locale) ? locale : "am";
   const messages = getMessages(currentLocale);
-  const session = await auth();
+  const user = await requireUser();
   const branches = await listBranches();
 
   const tr = (am: string, en: string) => (currentLocale === "am" ? am : en);
 
-  const role = session?.user?.role;
+  const role = user.role;
   const showSurveyor = role === "admin" || role === "supervisor";
   const canSeeStats = role === "admin" || role === "supervisor";
 
@@ -55,7 +55,7 @@ export default async function ReportsPage({
     branchId: sp.branch ? Number(sp.branch) : undefined,
     dateFrom: sp.from,
     dateTo: sp.to,
-    surveyorId: role === "surveyor" ? session?.user?.id : undefined,
+    surveyorId: role === "surveyor" ? user.id : undefined,
     page: sp.page ? Number(sp.page) : 1,
     pageSize,
   });

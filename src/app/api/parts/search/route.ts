@@ -1,16 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { listTopParts, searchParts } from "@/server/queries/parts";
-import { auth } from "@/server/auth";
+import { getAuthorizedSession } from "@/server/permissions";
 import { checkRateLimit } from "@/server/rate-limit";
 
 export async function GET(req: NextRequest) {
-  const session = await auth();
-  if (!session?.user) {
+  const user = await getAuthorizedSession();
+  if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   const rl = await checkRateLimit({
-    key: `parts-search:${session.user.id}`,
+    key: `parts-search:${user.id}`,
     max: 120,
     windowMs: 60_000,
   });
