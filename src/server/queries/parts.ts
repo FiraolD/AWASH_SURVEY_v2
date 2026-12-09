@@ -2,12 +2,25 @@ import "server-only";
 import { sql, eq, desc } from "drizzle-orm";
 import { db } from "~db/index";
 import { parts, partTranslations } from "~db/schema";
+import {
+  getAutoPromoteSettings,
+  type AutoPromoteSettings,
+} from "@/server/parts/autoPromote";
+
+export { getAutoPromoteSettings, type AutoPromoteSettings };
 
 export type PartHit = {
   id: string;
   names: Record<string, string>;
   usageCount: number;
 };
+
+const PARTS_CACHE_TTL_MS = 60_000;
+const topPartsCache = new Map<number, { rows: PartHit[]; expiresAt: number }>();
+
+export function invalidatePartsCache() {
+  topPartsCache.clear();
+}
 
 export async function searchParts(q: string, limit = 40): Promise<PartHit[]> {
   const rows = await db.execute<{ part_id: string; names: Record<string, string>; usage_count: number }>(
@@ -16,8 +29,14 @@ export async function searchParts(q: string, limit = 40): Promise<PartHit[]> {
   return rows.rows.map((r) => ({ id: r.part_id, names: r.names, usageCount: r.usage_count }));
 }
 
-// ADDED: Fetch top used parts for the empty search state
+// ADDED: Fetch top used parts for the empty search state (cached for 60s)
 export async function listTopParts(limit: number = 24): Promise<PartHit[]> {
+  const now = Date.now();
+  const cached = topPartsCache.get(limit);
+  if (cached && cached.expiresAt > now) {
+    return cached.rows;
+  }
+
   const rows = await db.execute<{
     part_id: string;
     names: Record<string, string>;
@@ -35,11 +54,13 @@ export async function listTopParts(limit: number = 24): Promise<PartHit[]> {
     LIMIT ${limit}
   `);
 
-  return rows.rows.map((r) => ({
+  const mapped = rows.rows.map((r) => ({
     id: r.part_id,
     names: r.names,
     usageCount: r.usage_count,
   }));
+  topPartsCache.set(limit, { rows: mapped, expiresAt: now + PARTS_CACHE_TTL_MS });
+  return mapped;
 }
 
 export async function listPartsAdmin(limit = 200) {

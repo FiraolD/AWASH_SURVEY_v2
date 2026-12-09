@@ -7,18 +7,20 @@ declare module "next-auth" {
       id: string;
       role: string;
       branchId: number;
+      branchScope: "all" | "branch";
       username: string;
       mustChangePassword: boolean;
-      sessionVersion: number;
+      tokenVersion: number;
     } & DefaultSession["user"];
   }
 
   interface User {
     role: string;
     branchId: number;
+    branchScope: "all" | "branch";
     username: string;
     mustChangePassword: boolean;
-    sessionVersion: number;
+    tokenVersion: number;
   }
 }
 
@@ -27,8 +29,9 @@ declare module "next-auth/jwt" {
     id: string;
     role: string;
     branchId: number;
+    branchScope: "all" | "branch";
     username: string;
     mustChangePassword: boolean;
-    sessionVersion: number;
+    tokenVersion: number;
   }
 }

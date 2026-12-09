@@ -5,15 +5,24 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { reportItems, surveyReports } from "~db/schema";
 import { UserError } from "@/lib/action-result";
 import { safe } from "@/server/action-utils";
-import { requireUser } from "@/server/permissions";
+import { getSupervisorBranchRestriction, requireUser } from "@/server/permissions";
 import { withActor, type Tx } from "@/server/audit";
+import { invalidatePartsCache } from "@/server/queries/parts";
+import { maybeAutoPromoteOnItemInsert, normalizePartLabel } from "@/server/parts/autoPromote";
 import { newItemSchema } from "@/lib/zod";
 
-async function ensureEditable(tx: Tx, reportId: string, user: Awaited<ReturnType<typeof requireUser>>) {
+async function ensureEditable(
+  tx: Tx,
+  reportId: string,
+  user: Awaited<ReturnType<typeof requireUser>>,
+  bumpVersion = true,
+) {
   const [r] = await tx
     .select({
       status: surveyReports.status,
       surveyorId: surveyReports.surveyorId,
+      branchId: surveyReports.branchId,
+      version: surveyReports.version,
     })
     .from(surveyReports)
     .where(eq(surveyReports.id, reportId))
@@ -21,6 +30,16 @@ async function ensureEditable(tx: Tx, reportId: string, user: Awaited<ReturnType
   if (!r) throw new UserError("Report not found");
   if (r.status !== "draft") throw new UserError("Report is not editable");
   if (user.role === "surveyor" && r.surveyorId !== user.id) throw new UserError("Forbidden");
+  const restrictedBranchId = getSupervisorBranchRestriction(user);
+  if (restrictedBranchId != null && r.branchId !== restrictedBranchId) {
+    throw new UserError("You can only modify reports in your assigned branch.");
+  }
+  if (bumpVersion) {
+    await tx
+      .update(surveyReports)
+      .set({ version: Number(r.version ?? 1) + 1 })
+      .where(eq(surveyReports.id, reportId));
+  }
   return r;
 }
 
@@ -50,7 +69,16 @@ export async function addItem(input: unknown) {
     const user = await requireUser();
     const data = newItemSchema.parse(input);
 
-    const row = await withActor(
+    const normalizedNames: Record<string, string> =
+      data.partId === null
+        ? Object.fromEntries(
+            Object.entries(data.names)
+              .map(([k, v]) => [k, normalizePartLabel(v)] as const)
+              .filter(([, v]) => v.length > 0),
+          )
+        : data.names;
+
+    const { row, autoPromoted } = await withActor(
       { id: user.id, email: user.email },
       async (tx) => {
         await ensureEditable(tx, data.reportId, user);
@@ -73,7 +101,7 @@ export async function addItem(input: unknown) {
             action: data.action,
             position: nextPos,
             partId: data.partId,
-            names: data.names,
+            names: normalizedNames,
             isRecovery: data.action === "replace" ? data.isRecovery : false,
             quantity: data.quantity,
             remark: data.remark ?? null,
@@ -82,10 +110,28 @@ export async function addItem(input: unknown) {
           })
           .returning();
 
-        return inserted;
+        let promoted = false;
+        let resolvedPartId = inserted.partId;
+        if (data.partId === null) {
+          const auto = await maybeAutoPromoteOnItemInsert(tx, user.id, normalizedNames);
+          if (auto.promoted && auto.partId) {
+            promoted = true;
+            resolvedPartId = auto.partId;
+          }
+        }
+
+        return {
+          row: { ...inserted, partId: resolvedPartId },
+          autoPromoted: promoted,
+        };
       },
     );
 
+    if (autoPromoted) {
+      invalidatePartsCache();
+      revalidatePath("/[locale]/admin/parts", "page");
+      revalidatePath("/[locale]/admin/custom-parts", "page");
+    }
     revalidatePath(`/reports/${data.reportId}`);
     return row;
   });

@@ -12,8 +12,7 @@ import { env } from "@/lib/env";
 import { extractClientIp } from "@/lib/http/client-ip";
 import { isLocale } from "@/lib/i18n";
 import { safe } from "@/server/action-utils";
-import { signIn, signOut } from "@/server/auth";
-import { getActiveSession } from "@/server/permissions";
+import { auth, signIn, signOut } from "@/server/auth";
 import { withActor } from "@/server/audit";
 import { loginKey, loginLock } from "@/server/login-throttle";
 
@@ -32,9 +31,6 @@ export async function loginWithCredentials(
   const rawLocale = String(formData.get("locale") ?? "am");
   const rawReturnTo = String(formData.get("returnTo") ?? "");
   const trimmedUsername = username.trim();
-  if (trimmedUsername.length > 255 || password.length > 128) {
-    return { invalid: true, username };
-  }
 
   const safeLocale = isLocale(rawLocale) ? rawLocale : "am";
   const safeReturnTo =
@@ -70,8 +66,8 @@ export async function loginWithCredentials(
 }
 
 async function changePasswordImpl(newPassword: string) {
-  const session = await getActiveSession();
-  if (!session?.id) throw new UserError("Your session has expired. Please sign in again.");
+  const session = await auth();
+  if (!session?.user?.id) throw new UserError("Your session has expired. Please sign in again.");
 
   if (typeof newPassword !== "string" || newPassword.length < 12)
     throw new UserError("Password must be at least 12 characters.");
@@ -80,15 +76,21 @@ async function changePasswordImpl(newPassword: string) {
   const passwordHash = await bcrypt.hash(newPassword, 10);
 
   // withActor: the change is attributed to this user in the audit log
-  await withActor({ id: session.id, email: session.email ?? "" }, async (tx) => {
+  await withActor({ id: session.user.id, email: session.user.email ?? "" }, async (tx) => {
+    const [cur] = await tx
+      .select({ tokenVersion: users.tokenVersion })
+      .from(users)
+      .where(eq(users.id, session.user.id))
+      .limit(1);
+    const nextTokenVersion = Number(cur?.tokenVersion ?? 0) + 1;
     await tx
       .update(users)
       .set({
         passwordHash,
         mustChangePassword: false,
-        sessionVersion: session.sessionVersion + 1,
+        tokenVersion: nextTokenVersion,
       })
-      .where(eq(users.id, session.id));
+      .where(eq(users.id, session.user.id));
   });
 
   revalidatePath("/", "layout");

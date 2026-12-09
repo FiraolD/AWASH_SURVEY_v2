@@ -17,21 +17,30 @@ import {
   Calendar,
   ChevronDown,
   ChevronUp,
+  Clock,
   FileCheck2,
   FileEdit,
   Layers,
+  RotateCcw,
+  Wrench,
 } from "lucide-react";
 import type {
   DashboardBranchStatsData,
   PeriodBranchSummary,
+  SurveySlaStats,
 } from "@/server/queries/reports";
 
 export type BranchReportsChartProps = {
   data: DashboardBranchStatsData;
+  slaStats?: SurveySlaStats | null;
   locale: string;
 };
 
-export function BranchReportsChart({ data, locale }: BranchReportsChartProps) {
+export function BranchReportsChart({
+  data,
+  slaStats,
+  locale,
+}: BranchReportsChartProps) {
   const [isExpanded, setIsExpanded] = useState(true);
   const [periodScope, setPeriodScope] = useState<"month" | "all">("all");
   const [filterMode, setFilterMode] = useState<"top" | "all">("top");
@@ -289,6 +298,58 @@ export function BranchReportsChart({ data, locale }: BranchReportsChartProps) {
               </div>
             </div>
           </div>
+
+          {slaStats && (
+            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[color:var(--line)] bg-[color:var(--card)] px-5 py-3 text-xs">
+              <div className="flex flex-wrap items-center gap-5">
+                <div className="flex items-center gap-2">
+                  <Clock className="h-3.5 w-3.5 text-[color:var(--acc-ink)]" />
+                  <span className="text-[color:var(--mut)]">
+                    {tr("አማካይ የማጠናቀቂያ ጊዜ", "Avg turnaround")}:
+                  </span>
+                  <span className="font-mono font-bold tabular-nums text-[color:var(--ink)]">
+                    {slaStats.avgTurnaroundHours}h
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <RotateCcw className="h-3.5 w-3.5 text-[color:var(--warn)]" />
+                  <span className="text-[color:var(--mut)]">
+                    {tr("እንደገና የመከፈት መጠን", "Reopen rate")}:
+                  </span>
+                  <span className="font-mono font-bold tabular-nums text-[color:var(--ink)]">
+                    {slaStats.reopenRatePct}%
+                  </span>
+                  {slaStats.reopenedCount > 0 && (
+                    <span className="font-mono text-[11px] text-[color:var(--mut)]">
+                      ({slaStats.reopenedCount})
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {slaStats.topParts.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="inline-flex items-center gap-1 text-[color:var(--mut)]">
+                    <Wrench className="h-3 w-3" />
+                    <span>{tr("ብዙ የተለወጡ እቃዎች", "Top replaced")}:</span>
+                  </span>
+                  {slaStats.topParts.slice(0, 4).map((p, idx) => (
+                    <span
+                      key={`${p.nameEn}-${idx}`}
+                      className="inline-flex items-center gap-1 rounded-[var(--r-sm)] border border-[color:var(--line)] bg-[color:var(--surface-subtle)] px-2 py-0.5 text-[11px] text-[color:var(--ink-2)]"
+                    >
+                      <span className="max-w-[140px] truncate font-medium">
+                        {locale === "am" ? p.nameAm || p.nameEn : p.nameEn || p.nameAm}
+                      </span>
+                      <span className="font-mono font-semibold text-[color:var(--acc-ink)]">
+                        {p.count}×
+                      </span>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Open chart viewport */}
           <div className="p-5">

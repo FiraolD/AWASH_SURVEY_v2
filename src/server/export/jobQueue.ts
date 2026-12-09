@@ -47,10 +47,22 @@ function pruneExpiredMemoryJobs(store: Map<string, ExportJobRecord>) {
   }
 }
 
+const STALE_JOB_TIMEOUT_MS = 5 * 60 * 1000;
+const STALE_JOB_ERROR = "Export job timed out before completion.";
+
 async function persistInitialJob(job: ExportJobRecord, expiresAt: Date): Promise<boolean> {
   if (isUsingMockDb()) return false;
   try {
     await pool.query("DELETE FROM export_jobs WHERE expires_at < now()");
+    await pool.query(
+      `UPDATE export_jobs
+       SET status = 'failed',
+           error = COALESCE(error, $1),
+           completed_at = COALESCE(completed_at, now())
+       WHERE status IN ('queued', 'running')
+         AND created_at < now() - interval '5 minutes'`,
+      [STALE_JOB_ERROR],
+    );
     await pool.query(
       `INSERT INTO export_jobs (
         id, user_id, format, status, total_reports, filename, mime_type, expires_at
@@ -215,6 +227,34 @@ export async function getExportJobForUser(
       );
       const r = rows[0];
       if (r) {
+        const createdAt = new Date(r.created_at).getTime();
+        if (
+          (r.status === "queued" || r.status === "running") &&
+          Date.now() - createdAt > STALE_JOB_TIMEOUT_MS
+        ) {
+          const completedAt = Date.now();
+          await pool
+            .query(
+              `UPDATE export_jobs
+               SET status = 'failed', error = $2, completed_at = $3
+               WHERE id = $1 AND status IN ('queued', 'running')`,
+              [r.id, STALE_JOB_ERROR, new Date(completedAt)],
+            )
+            .catch(() => {});
+          return {
+            id: r.id,
+            userId: r.user_id,
+            format: r.format,
+            status: "failed",
+            totalReports: Number(r.total_reports ?? 0),
+            filename: r.filename,
+            mimeType: r.mime_type,
+            bytes: null,
+            error: STALE_JOB_ERROR,
+            createdAt,
+            completedAt,
+          };
+        }
         return {
           id: r.id,
           userId: r.user_id,
@@ -225,7 +265,7 @@ export async function getExportJobForUser(
           mimeType: r.mime_type,
           bytes: r.payload_bytes ? new Uint8Array(r.payload_bytes) : null,
           error: r.error,
-          createdAt: new Date(r.created_at).getTime(),
+          createdAt,
           completedAt: r.completed_at ? new Date(r.completed_at).getTime() : null,
         };
       }
@@ -238,5 +278,13 @@ export async function getExportJobForUser(
   pruneExpiredMemoryJobs(store);
   const job = store.get(jobId);
   if (!job || job.userId !== userId) return null;
+  if (
+    (job.status === "queued" || job.status === "running") &&
+    Date.now() - job.createdAt > STALE_JOB_TIMEOUT_MS
+  ) {
+    job.status = "failed";
+    job.error = STALE_JOB_ERROR;
+    job.completedAt = Date.now();
+  }
   return job;
 }

@@ -11,22 +11,38 @@ import {
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
+  AlertTriangle,
   Check,
   ChevronDown,
   ChevronUp,
   Download,
+  ExternalLink,
   GripVertical,
   History,
   MessageSquarePlus,
   Pencil,
+  RefreshCw,
   Trash2,
+  WifiOff,
   X,
 } from "lucide-react";
 import type { Messages } from "@/lib/i18n";
 import { unwrap } from "@/lib/action-result";
 import { missingHeaderFields } from "@/lib/zod";
 import type { ReportItem, SurveyReport } from "~db/schema";
-import type { ReportRevisionEntry } from "@/server/queries/reports";
+import type {
+  DuplicateVehicleMatch,
+  ReportRevisionEntry,
+} from "@/server/queries/reports";
+import {
+  clearPendingHeader,
+  getPendingHeader,
+  queuePendingHeader,
+} from "@/lib/offline/draftQueue";
+import {
+  ReportPhotosPanel,
+  type ReportPhotoMeta,
+} from "@/components/ReportPhotosPanel";
 import { Button } from "@/components/ui/Button";
 import { Field, Input, Select } from "@/components/ui/Input";
 import { ConfirmDialog, Modal } from "@/components/ui/Modal";
@@ -74,6 +90,7 @@ export function ReportForm({
   report,
   items: initialItems,
   revisions = [],
+  initialPhotos = [],
   branches,
   readonly,
   canVoid = false,
@@ -83,6 +100,7 @@ export function ReportForm({
   report: SurveyReport;
   items: ReportItem[];
   revisions?: ReportRevisionEntry[];
+  initialPhotos?: ReportPhotoMeta[];
   branches: { id: number; code: string; names: Record<string, string> }[];
   readonly: boolean;
   canVoid?: boolean;
@@ -111,7 +129,14 @@ export function ReportForm({
   });
   const [headerErrors, setHeaderErrors] = useState<Record<string, string>>({});
   const [headerDirty, setHeaderDirty] = useState(false);
-  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "offline" | "error">("idle");
+  const [reportVersion, setReportVersion] = useState<number>(() =>
+    Number((report as SurveyReport & { version?: number }).version ?? 1),
+  );
+  const [versionConflict, setVersionConflict] = useState(false);
+  const [isOnline, setIsOnline] = useState(true);
+  const [duplicateMatches, setDuplicateMatches] = useState<DuplicateVehicleMatch[]>([]);
+  const [dismissedDupKey, setDismissedDupKey] = useState<string>("");
 
   const [items, setItems] = useState<LocalItem[]>(initialItems);
   const [selection, setSelection] = useState<Set<string>>(new Set());
@@ -358,7 +383,11 @@ export function ReportForm({
           }));
           pendingIdsRef.current.set(optimistic.id, saved.id);
           setItems((prev) =>
-            prev.map((it) => (it.id === optimistic.id ? { ...it, id: saved.id } : it)),
+            prev.map((it) =>
+              it.id === optimistic.id
+                ? { ...it, id: saved.id, partId: saved.partId ?? it.partId }
+                : it,
+            ),
           );
           toast.success(
             tr(
@@ -704,31 +733,56 @@ export function ReportForm({
     });
   };
 
+  const reportVersionRef = useRef(reportVersion);
+  reportVersionRef.current = reportVersion;
+
+  const buildHeaderPayload = useCallback(() => {
+    const h = headerRef.current;
+    return {
+      coverage: (h.coverage || null) as "comprehensive" | "third_party" | null,
+      reportDate: h.reportDate || undefined,
+      branchId: h.branchId ? Number(h.branchId) : null,
+      vehicleType: h.vehicleType,
+      plateNo: h.plateNo,
+      engineNo: h.engineNo,
+      chassisNo: h.chassisNo,
+      model: h.model,
+      manufactureYear:
+        h.manufactureYear === ""
+          ? null
+          : h.manufactureYear.length === 4
+            ? Number(h.manufactureYear)
+            : undefined,
+      printLang: h.printLang as "en" | "am" | "om",
+      remarks: h.remarks,
+      claimRef: h.claimRef,
+      expectedVersion: reportVersionRef.current,
+    };
+  }, []);
+
   const saveHeaderNow = useCallback(async (): Promise<boolean> => {
     if (readonly) return true;
     const version = editVersion.current;
     const seq = ++saveSeq.current;
+    const payload = buildHeaderPayload();
+
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      await queuePendingHeader(report.id, payload);
+      if (seq === saveSeq.current) {
+        setIsOnline(false);
+        setSaveState("offline");
+      }
+      return false;
+    }
+
     setSaveState("saving");
     try {
-      const h = headerRef.current;
-      unwrap(
-        await saveReportHeader(report.id, {
-          coverage: (h.coverage || null) as "comprehensive" | "third_party" | null,
-          reportDate: h.reportDate || undefined,
-          branchId: h.branchId ? Number(h.branchId) : null,
-          vehicleType: h.vehicleType,
-          plateNo: h.plateNo,
-          engineNo: h.engineNo,
-          chassisNo: h.chassisNo,
-          model: h.model,
-          // only send a year once it is complete (4 digits) or deliberately cleared
-          manufactureYear:
-            h.manufactureYear === "" ? null : h.manufactureYear.length === 4 ? Number(h.manufactureYear) : undefined,
-          printLang: h.printLang as "en" | "am" | "om",
-          remarks: h.remarks,
-          claimRef: h.claimRef,
-        }),
-      );
+      const saved = unwrap(await saveReportHeader(report.id, payload));
+      await clearPendingHeader(report.id);
+      if (saved && typeof saved === "object" && "version" in saved && typeof saved.version === "number") {
+        setReportVersion(saved.version);
+      }
+      setVersionConflict(false);
       if (seq === saveSeq.current) {
         setSaveState("saved");
         // keep "dirty" if the user typed again while this save was in flight
@@ -736,11 +790,108 @@ export function ReportForm({
       }
       return true;
     } catch (err) {
+      const msg = err instanceof Error ? err.message : "Save failed";
+      if (msg.toLowerCase().includes("updated elsewhere")) {
+        setVersionConflict(true);
+        if (seq === saveSeq.current) setSaveState("error");
+        toast.error(msg);
+        return false;
+      }
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        await queuePendingHeader(report.id, payload);
+        if (seq === saveSeq.current) setSaveState("offline");
+        return false;
+      }
+      // Also queue locally as a safety net for transient network drops
+      await queuePendingHeader(report.id, payload);
       if (seq === saveSeq.current) setSaveState("error");
-      toast.error(err instanceof Error ? err.message : "Save failed");
+      toast.error(msg);
       return false;
     }
-  }, [report.id, readonly]);
+  }, [report.id, readonly, buildHeaderPayload]);
+
+  // Network online/offline listeners + auto-flush queued offline header draft
+  useEffect(() => {
+    if (readonly || typeof window === "undefined") return;
+    setIsOnline(typeof navigator === "undefined" ? true : navigator.onLine);
+
+    const flushQueued = async () => {
+      const pending = await getPendingHeader(report.id);
+      if (!pending) return;
+      try {
+        const saved = unwrap(
+          await saveReportHeader(report.id, {
+            ...pending.payload,
+            expectedVersion: reportVersionRef.current,
+          }),
+        );
+        await clearPendingHeader(report.id);
+        if (saved && typeof saved === "object" && "version" in saved && typeof saved.version === "number") {
+          setReportVersion(saved.version);
+        }
+        setHeaderDirty(false);
+        setSaveState("saved");
+        toast.success(
+          tr("ከመስመር ውጭ የተቀመጠው ለውጥ ተመሳስሏል", "Offline draft synced to server"),
+        );
+      } catch {
+        // Leave in IndexedDB for next retry
+      }
+    };
+
+    const onOnline = () => {
+      setIsOnline(true);
+      void flushQueued();
+    };
+    const onOffline = () => {
+      setIsOnline(false);
+    };
+
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    if (navigator.onLine) {
+      void flushQueued();
+    }
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+    };
+  }, [readonly, report.id, tr]);
+
+  // Debounced duplicate vehicle / claim check (90-day lookback)
+  useEffect(() => {
+    if (readonly) return;
+    const plate = header.plateNo.trim();
+    const chassis = header.chassisNo.trim();
+    const claim = header.claimRef.trim();
+    if (plate.length < 3 && chassis.length < 3 && claim.length < 3) {
+      setDuplicateMatches([]);
+      return;
+    }
+    const ctl = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const qs = new URLSearchParams({
+          reportId: report.id,
+          plateNo: plate,
+          chassisNo: chassis,
+          claimRef: claim,
+        });
+        const res = await fetch(`/api/reports/duplicates?${qs.toString()}`, {
+          signal: ctl.signal,
+        });
+        if (!res.ok) return;
+        const json = await res.json();
+        setDuplicateMatches(Array.isArray(json.matches) ? json.matches : []);
+      } catch {
+        // ignore abort/offline
+      }
+    }, 600);
+    return () => {
+      clearTimeout(timer);
+      ctl.abort();
+    };
+  }, [readonly, report.id, header.plateNo, header.chassisNo, header.claimRef]);
 
   // autosave ~1.2 s after the last keystroke
   useEffect(() => {
@@ -773,6 +924,11 @@ export function ReportForm({
 
   const saveBadge = readonly ? null : saveState === "saving" ? (
     <span className="text-xs text-[color:var(--mut)]">{messages.form.saving}</span>
+  ) : saveState === "offline" || !isOnline ? (
+    <span className="inline-flex items-center gap-1 rounded-[var(--r-sm)] bg-[color:var(--warn-2)] px-2 py-0.5 text-xs font-medium text-[color:var(--warn)]">
+      <WifiOff className="h-3 w-3" />
+      <span>{tr("ከመስመር ውጭ — በመሳሪያ ተቀምጧል", "Offline — saved locally")}</span>
+    </span>
   ) : saveState === "error" ? (
     <button type="button" onClick={() => void saveHeaderNow()} className="text-xs font-medium text-[color:var(--rep)] underline">
       {tr("አልተቀመጠም — እንደገና ሞክር", "Couldn't save — retry")}
@@ -1218,6 +1374,74 @@ export function ReportForm({
             </Field>
           </div>
 
+          {versionConflict && (
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-[var(--r)] border border-[color:var(--danger-border)] bg-[color:var(--danger-soft)] px-3 py-2 text-xs text-[color:var(--danger)]">
+              <span className="font-medium">
+                {tr(
+                  "ይህ ሪፖርት በሌላ ቦታ ተሻሽሏል። የቅርብ ጊዜውን ረቂቅ ለመጫን ገጹን ያድሱ።",
+                  "This report was updated elsewhere. Refresh to load the latest draft.",
+                )}
+              </span>
+              <Button
+                type="button"
+                variant="secondary"
+                size="xs"
+                icon={<RefreshCw className="h-3 w-3" />}
+                onClick={() => window.location.reload()}
+              >
+                {tr("ገጹን አድስ", "Refresh draft")}
+              </Button>
+            </div>
+          )}
+
+          {duplicateMatches.length > 0 &&
+            dismissedDupKey !== duplicateMatches.map((m) => m.id).join(",") && (
+              <div className="mb-3 rounded-[var(--r)] border border-[color:var(--warn-line)] bg-[color:var(--warn-2)] p-3 text-xs">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-start gap-2">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[color:var(--warn)]" />
+                    <div>
+                      <div className="font-semibold text-[color:var(--ink)]">
+                        {tr(
+                          `ባለፉት 90 ቀናት ውስጥ ተመሳሳይ ተሽከርካሪ/መለያ ተገኝቷል (${duplicateMatches.length})`,
+                          `Similar plate, chassis, or claim found in the last 90 days (${duplicateMatches.length})`,
+                        )}
+                      </div>
+                      <ul className="mt-1.5 space-y-1">
+                        {duplicateMatches.map((m) => (
+                          <li key={m.id} className="flex flex-wrap items-center gap-2">
+                            <a
+                              href={`/${locale}/reports/${m.id}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 font-mono font-semibold text-[color:var(--acc-ink)] underline"
+                            >
+                              <span>{m.reportNo ?? tr("ረቂቅ", "Draft")}</span>
+                              <ExternalLink className="h-3 w-3" />
+                            </a>
+                            <span className="text-[color:var(--ink-2)]">
+                              · {m.branchCode} · {m.reportDate} · {m.status}
+                              {m.plateNo ? ` · ${m.plateNo}` : ""}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDismissedDupKey(duplicateMatches.map((m) => m.id).join(","))
+                    }
+                    aria-label="Dismiss alert"
+                    className="rounded p-0.5 text-[color:var(--mut)] hover:text-[color:var(--ink)]"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
+
           {!readonly && (
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs text-[color:var(--mut)]">
@@ -1249,6 +1473,15 @@ export function ReportForm({
           )}
             </>
           )}
+        </div>
+
+        <div className={hideUnless("details")}>
+          <ReportPhotosPanel
+            reportId={report.id}
+            initialPhotos={initialPhotos}
+            readonly={readonly}
+            locale={locale}
+          />
         </div>
 
         {!readonly && (

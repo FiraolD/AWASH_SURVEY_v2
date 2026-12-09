@@ -1,13 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { listTopParts, searchParts } from "@/server/queries/parts";
-import { getAuthorizedSession } from "@/server/permissions";
+import { requireApiSession } from "@/server/permissions";
 import { checkRateLimit } from "@/server/rate-limit";
 
 export async function GET(req: NextRequest) {
-  const user = await getAuthorizedSession();
-  if (!user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const guard = await requireApiSession();
+  if (guard.response) return guard.response;
+  const user = guard.user;
 
   const rl = await checkRateLimit({
     key: `parts-search:${user.id}`,

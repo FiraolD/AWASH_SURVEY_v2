@@ -53,10 +53,11 @@ export const users = pgTable("users", {
   phone: varchar("phone", { length: 20 }),
   role: varchar("role", { length: 20 }).notNull().default("surveyor"),
   branchId: integer("branch_id").references(() => branches.id),
+  branchScope: varchar("branch_scope", { length: 16 }).notNull().default("all"),
   preferredLang: varchar("preferred_lang", { length: 10 }).notNull().default("am"),
   isActive: boolean("is_active").notNull().default(true),
   mustChangePassword: boolean("must_change_password").notNull().default(false), // <-- NEW
-  sessionVersion: integer("session_version").notNull().default(0),
+  tokenVersion: integer("token_version").notNull().default(0),
   lastLoginAt: timestamp("last_login_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
@@ -110,6 +111,7 @@ export const users = pgTable("users", {
     remarks:         text("remarks"),
     revisionOf:      uuid("revision_of"),
     revisionNo:      integer("revision_no").notNull().default(0),
+    version:         integer("version").notNull().default(1),
     finalizedAt:     timestamp("finalized_at", { withTimezone: true }),
     finalizedBy:     uuid("finalized_by").references(() => users.id),
     voidReason:      text("void_reason"),
@@ -235,9 +237,39 @@ export const exportJobs = pgTable(
   }),
 );
 
+export const reportPhotos = pgTable(
+  "report_photos",
+  {
+    id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
+    reportId: uuid("report_id")
+      .notNull()
+      .references(() => surveyReports.id, { onDelete: "cascade" }),
+    category: text("category").notNull().default("damage"),
+    caption: text("caption"),
+    mimeType: text("mime_type").notNull(),
+    fileName: text("file_name").notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    dataBytes: bytea("data_bytes"),
+    uploadedBy: uuid("uploaded_by").references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => ({
+    reportIdx: index("report_photos_report_idx").on(t.reportId, t.createdAt),
+  }),
+);
+
+export const appSettings = pgTable("app_settings", {
+  key: text("key").primaryKey(),
+  value: jsonb("value").$type<Record<string, unknown>>().notNull(),
+  updatedBy: uuid("updated_by").references(() => users.id),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export type AuditEntry = typeof auditLog.$inferSelect;
 export type ReportItem = InferSelectModel<typeof reportItems>;
 export type SurveyReport = InferSelectModel<typeof surveyReports>;
 export type ReportRevision = InferSelectModel<typeof reportRevisions>;
+export type ReportPhoto = InferSelectModel<typeof reportPhotos>;
 export type ExportJob = InferSelectModel<typeof exportJobs>;
 export type User = InferSelectModel<typeof users>;
+export type AppSetting = InferSelectModel<typeof appSettings>;

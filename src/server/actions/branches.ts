@@ -8,6 +8,7 @@ import { UserError, type ActionResult } from "@/lib/action-result";
 import { safe } from "@/server/action-utils";
 import { withActor } from "@/server/audit";
 import { requireRole } from "@/server/permissions";
+import { invalidateBranchesCache } from "@/server/queries/branches";
 
 const input = z.object({
   code: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{2,8}$/, "Code must be 2–8 letters or digits"),
@@ -15,7 +16,10 @@ const input = z.object({
   am: z.string().trim().min(1, "Enter the Amharic name").max(120),
 });
 
-const refresh = () => revalidatePath("/[locale]/admin/branches", "page");
+const refresh = () => {
+  invalidateBranchesCache();
+  revalidatePath("/[locale]/admin/branches", "page");
+};
 
 export async function createBranch(data: { code: string; en: string; am: string }): Promise<ActionResult> {
   return safe(async () => {

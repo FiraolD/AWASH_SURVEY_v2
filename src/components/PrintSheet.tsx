@@ -11,6 +11,7 @@ export function PrintSheet({
   report,
   branchName,
   items,
+  verification,
 }: {
   locale: string;
   messages: Messages;
@@ -18,6 +19,7 @@ export function PrintSheet({
   branchName?: string | null;
   items: ReportItem[];
   finalizedByName?: string | null;
+  verification?: { qrDataUrl: string; verifyUrl: string; sig: string } | null;
 }) {
   const replaces = items.filter((i) => i.action === "replace");
   const repairs = items.filter((i) => i.action === "repair");
@@ -412,6 +414,39 @@ export function PrintSheet({
                   </li>
                   <li>{messages.notes.n5}</li>
                 </ol>
+              </div>
+            )}
+
+            {isLast && verification?.qrDataUrl && (
+              <div
+                className="mt-[2mm] flex items-center justify-between gap-3 border-t border-[#cbd5e1] pt-[1.5mm]"
+                style={{ breakInside: "avoid", pageBreakInside: "avoid" }}
+              >
+                <div className="flex items-center gap-2.5">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={verification.qrDataUrl}
+                    alt="Report authenticity QR"
+                    className="h-[13mm] w-[13mm] shrink-0 rounded-[0.8mm] border border-[#cbd5e1] bg-white p-[0.4mm]"
+                  />
+                  <div className="text-[7pt] leading-tight text-[#334155]">
+                    <div className="font-bold text-[#05379a]">
+                      Awash Insurance S.C. · Digital Authenticity Verification
+                    </div>
+                    <div className="mt-0.5 font-mono text-[6.5pt] text-[#475569]">
+                      Ref: {report.reportNo ?? report.id.slice(0, 8)} · Sig:{" "}
+                      {verification.sig.slice(0, 12).toUpperCase()}
+                    </div>
+                  </div>
+                </div>
+                <a
+                  href={verification.verifyUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="no-print font-mono text-[7pt] font-semibold text-[#05379a] underline"
+                >
+                  {isAm ? "ትክክለኛነትን ያረጋግጡ" : "Verify online"}
+                </a>
               </div>
             )}
 

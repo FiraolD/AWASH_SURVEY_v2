@@ -195,6 +195,20 @@ export function describeAudit(r: AuditRowLike, locale: string): { text: string; 
 
     case "sql_migration":
       return { text: a === "FAILED" ? tr(`ማይግሬሽን አልተሳካም ${r.entity_id}`, `migration failed ${r.entity_id}`) : tr(`ማይግሬሽን ተጠቀመ ${r.entity_id}`, `applied migration ${r.entity_id}`) };
+
+    case "app_settings": {
+      const auto = (rec?.value ?? {}) as { enabled?: boolean; threshold?: number };
+      const threshold = Number(auto.threshold ?? 3);
+      const stateText = auto.enabled
+        ? tr(`ነቅቷል (ገደብ: ${threshold}×)`, `enabled (threshold: ${threshold}×)`)
+        : tr(`ተሰናክሏል (ገደብ: ${threshold}×)`, `disabled (threshold: ${threshold}×)`);
+      return {
+        text: tr(
+          `የእቃዎች ራስ-ሰር ማሳደጊያ ቅንብር አዘመነ — ${stateText}`,
+          `updated custom parts auto-promote setting — ${stateText}`,
+        ),
+      };
+    }
   }
   return { text: `${a.toLowerCase()} ${r.entity}` };
 }

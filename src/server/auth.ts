@@ -21,14 +21,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       async authorize(credentials, request) {
         const rawUsername = String(credentials?.username ?? "").trim();
         const rawPassword = String(credentials?.password ?? "");
-        if (
-          !rawUsername ||
-          rawUsername.length > 255 ||
-          !rawPassword ||
-          rawPassword.length > 128
-        ) {
-          return null;
-        }
+        if (!rawUsername || !rawPassword) return null;
 
         const ip = extractClientIp(request?.headers, env.TRUST_PROXY_HEADERS);
         const key = loginKey(rawUsername, ip);
@@ -61,7 +54,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           return null;
         }
 
-        const isValid = await bcrypt.compare(rawPassword, user.passwordHash);
+        const isValid = await bcrypt.compare(
+          credentials.password as string,
+          user.passwordHash
+        );
 
         if (!isValid) {
           await registerLoginFailure(key);
@@ -87,8 +83,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           username: user.username,
           role: user.role,
           branchId: user.branchId!,
+          branchScope: user.branchScope === "branch" ? "branch" : "all",
           mustChangePassword: user.mustChangePassword,
-          sessionVersion: user.sessionVersion,
+          tokenVersion: Number(user.tokenVersion ?? 0),
         };
       },
     }),

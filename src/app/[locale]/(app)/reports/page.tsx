@@ -13,9 +13,13 @@ import { getMessages, isLocale, type Locale } from "@/lib/i18n";
 import {
   listReportsPaged,
   getMonthlyBranchReportStats,
+  getSurveySlaStats,
 } from "@/server/queries/reports";
 import { listBranches } from "@/server/queries/branches";
-import { requireUser } from "@/server/permissions";
+import {
+  getActiveSession,
+  getSupervisorBranchRestriction,
+} from "@/server/permissions";
 import { Button } from "@/components/ui/Button";
 import { Pagination } from "@/components/ui/Pagination";
 import { StatusTag, type StatusTone } from "@/components/ui/StatusTag";
@@ -35,16 +39,26 @@ export default async function ReportsPage({
   const sp = await searchParams;
   const currentLocale: Locale = isLocale(locale) ? locale : "am";
   const messages = getMessages(currentLocale);
-  const user = await requireUser();
+  const user = await getActiveSession();
   const branches = await listBranches();
 
   const tr = (am: string, en: string) => (currentLocale === "am" ? am : en);
 
-  const role = user.role;
+  const role = user?.role;
+  const restrictedBranchId = user ? getSupervisorBranchRestriction(user) : undefined;
+  const visibleBranches =
+    restrictedBranchId != null
+      ? branches.filter((b) => b.id === restrictedBranchId)
+      : branches;
   const showSurveyor = role === "admin" || role === "supervisor";
   const canSeeStats = role === "admin" || role === "supervisor";
 
-  const monthlyStats = canSeeStats ? await getMonthlyBranchReportStats() : null;
+  const [monthlyStats, slaStats] = canSeeStats
+    ? await Promise.all([
+        getMonthlyBranchReportStats(),
+        getSurveySlaStats(restrictedBranchId),
+      ])
+    : [null, null];
 
   const pageSize = sp.size ? Number(sp.size) : 10;
 
@@ -52,10 +66,11 @@ export default async function ReportsPage({
     plate: sp.plate,
     chassis: sp.chassis,
     status: (sp.status as "draft" | "finalized" | "void" | undefined) || undefined,
-    branchId: sp.branch ? Number(sp.branch) : undefined,
+    branchId:
+      restrictedBranchId ?? (sp.branch ? Number(sp.branch) : undefined),
     dateFrom: sp.from,
     dateTo: sp.to,
-    surveyorId: role === "surveyor" ? user.id : undefined,
+    surveyorId: role === "surveyor" ? user?.id : undefined,
     page: sp.page ? Number(sp.page) : 1,
     pageSize,
   });
@@ -126,10 +141,14 @@ export default async function ReportsPage({
       </header>
 
       {canSeeStats && monthlyStats && (
-        <BranchReportsChart data={monthlyStats} locale={currentLocale} />
+        <BranchReportsChart
+          data={monthlyStats}
+          slaStats={slaStats}
+          locale={currentLocale}
+        />
       )}
 
-      <ReportsFilterBar branches={branches} messages={messages} />
+      <ReportsFilterBar branches={visibleBranches} messages={messages} />
 
       <div className="overflow-hidden rounded-[var(--r-lg)] border border-[color:var(--line)] bg-[color:var(--card)] shadow-[var(--shadow-xs)]">
         <div className="overflow-x-auto">

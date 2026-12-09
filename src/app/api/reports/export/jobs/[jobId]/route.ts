@@ -1,15 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAuthorizedSession } from "@/server/permissions";
+import { requireApiSession } from "@/server/permissions";
 import { getExportJobForUser } from "@/server/export/jobQueue";
 
 export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ jobId: string }> },
 ) {
-  const user = await getAuthorizedSession();
-  if (!user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const guard = await requireApiSession();
+  if (guard.response) return guard.response;
+  const user = guard.user;
 
   const { jobId } = await params;
   const download = req.nextUrl.searchParams.get("download") === "1";

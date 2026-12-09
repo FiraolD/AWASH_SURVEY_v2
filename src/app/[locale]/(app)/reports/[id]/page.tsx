@@ -4,12 +4,17 @@ import { getMessages } from "@/lib/i18n";
 import type { Locale } from "@/lib/zod";
 import { ReportForm } from "@/components/ReportForm";
 import { getBranch, listBranches } from "@/server/queries/branches";
-import { can, requireUser } from "@/server/permissions";
+import {
+  can,
+  getActiveSession,
+  getSupervisorBranchRestriction,
+} from "@/server/permissions";
 
 export default async function ReportPage({ params }: { params: Promise<{ locale: string; id: string }> }) {
-  const { locale, id } = await params; 
-  
-  const user = await requireUser();
+  const { locale, id } = await params;
+
+  const user = await getActiveSession();
+  if (!user) return notFound();
 
   // Fetch report and branches in parallel
   const [data, branches] = await Promise.all([
@@ -18,7 +23,13 @@ export default async function ReportPage({ params }: { params: Promise<{ locale:
   ]);
 
   if (!data) return notFound();
-  if (user.role === "surveyor" && data.report.surveyorId !== user.id) return notFound();
+  const restrictedBranchId = getSupervisorBranchRestriction(user);
+  if (
+    (user.role === "surveyor" && data.report.surveyorId !== user.id) ||
+    (restrictedBranchId != null && data.report.branchId !== restrictedBranchId)
+  ) {
+    return notFound();
+  }
 
   // a report keeps working even if its branch was deactivated later
   let branchList = branches;
@@ -56,6 +67,7 @@ export default async function ReportPage({ params }: { params: Promise<{ locale:
         report={data.report}
         items={data.items}
         revisions={data.revisions}
+        initialPhotos={data.photos}
         branches={branchList}
         canVoid={can(user.role, "reports.void")}
         readonly={readonly}

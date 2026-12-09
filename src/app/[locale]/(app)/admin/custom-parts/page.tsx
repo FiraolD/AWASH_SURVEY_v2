@@ -2,7 +2,8 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { isLocale, type Locale } from "@/lib/i18n";
 import { requireCapability } from "@/server/permissions";
-import { listUnmatchedCustomParts } from "@/server/queries/parts";
+import { getAutoPromoteSettings, listUnmatchedCustomParts } from "@/server/queries/parts";
+import { AutoPromotePanel } from "@/components/AutoPromotePanel";
 import { CustomPartsTable } from "@/components/CustomPartsTable";
 
 export default async function CustomParts({
@@ -15,7 +16,13 @@ export default async function CustomParts({
 
   const currentLocale: Locale = isLocale(locale) ? locale : "am";
   const tr = (am: string, en: string) => (currentLocale === "am" ? am : en);
-  const rows = await listUnmatchedCustomParts();
+  const [rows, autoPromoteSettings] = await Promise.all([
+    listUnmatchedCustomParts(),
+    getAutoPromoteSettings(),
+  ]);
+  const qualifyingCount = rows.filter(
+    (r) => r.timesUsed >= autoPromoteSettings.threshold,
+  ).length;
 
   return (
     <section className="space-y-6">
@@ -41,7 +48,18 @@ export default async function CustomParts({
         </Link>
       </header>
 
-      <CustomPartsTable rows={rows} locale={currentLocale} />
+      <AutoPromotePanel
+        initialEnabled={autoPromoteSettings.enabled}
+        initialThreshold={autoPromoteSettings.threshold}
+        qualifyingCount={qualifyingCount}
+        locale={currentLocale}
+      />
+
+      <CustomPartsTable
+        rows={rows}
+        locale={currentLocale}
+        autoPromoteThreshold={autoPromoteSettings.threshold}
+      />
     </section>
   );
 }

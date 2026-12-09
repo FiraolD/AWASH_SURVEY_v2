@@ -148,7 +148,86 @@ export function recordErrorLog(input: {
     // ignore sink dispatch failures
   }
 
+  if (entry.level === "error") {
+    void dispatchErrorWebhook(entry);
+  }
+
   return entry;
+}
+
+const WEBHOOK_COOLDOWN_MS = 15_000;
+const gWebhook = globalThis as unknown as {
+  __awashWebhookSentAt?: Map<string, number>;
+};
+
+export function isAllowedWebhookUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      return false;
+    }
+    const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+    if (
+      host === "localhost" ||
+      host === "127.0.0.1" ||
+      host === "::1" ||
+      host === "0.0.0.0" ||
+      host.startsWith("10.") ||
+      host.startsWith("192.168.") ||
+      host.startsWith("169.254.") ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
+      host.startsWith("fe80:") ||
+      host.startsWith("fc") ||
+      host.startsWith("fd") ||
+      host.endsWith(".internal") ||
+      host.endsWith(".local")
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function dispatchErrorWebhook(entry: ErrorLogEntry): Promise<void> {
+  const url = process.env.ERROR_WEBHOOK_URL?.trim();
+  if (!url || !isAllowedWebhookUrl(url)) return;
+
+  if (!gWebhook.__awashWebhookSentAt) {
+    gWebhook.__awashWebhookSentAt = new Map();
+  }
+  const sig = `${entry.source}:${entry.message.slice(0, 80)}`;
+  const now = Date.now();
+  const prev = gWebhook.__awashWebhookSentAt.get(sig) ?? 0;
+  if (now - prev < WEBHOOK_COOLDOWN_MS) return;
+
+  gWebhook.__awashWebhookSentAt.set(sig, now);
+  if (gWebhook.__awashWebhookSentAt.size > 100) {
+    const firstKey = gWebhook.__awashWebhookSentAt.keys().next().value;
+    if (firstKey) gWebhook.__awashWebhookSentAt.delete(firstKey);
+  }
+
+  try {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 3_000);
+    await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        event: "awash_survey_error",
+        id: entry.id,
+        at: entry.timestamp,
+        level: entry.level,
+        source: entry.source,
+        route: entry.route,
+        message: entry.message,
+      }),
+      signal: ctl.signal,
+    }).finally(() => clearTimeout(timer));
+  } catch {
+    // Do not recurse into error logging if webhook delivery fails
+  }
 }
 
 export function getErrorLogs(opts?: {

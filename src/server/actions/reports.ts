@@ -6,7 +6,7 @@ import { isUsingMockDb } from "~db/index";
 import { reportItems, reportRevisions, surveyReports, users } from "~db/schema";
 import { UserError } from "@/lib/action-result";
 import { safe } from "@/server/action-utils";
-import { can, requireUser } from "@/server/permissions";
+import { can, getSupervisorBranchRestriction, requireUser } from "@/server/permissions";
 import { withActor } from "@/server/audit";
 import { formatErrorDetails, recordErrorLog } from "@/lib/system/errorLog";
 import {
@@ -97,9 +97,10 @@ export async function createDraftReport() {
 export async function saveReportHeader(reportId: string, input: unknown) {
   return safe(async () => {
     const user = await requireUser();
+    const restrictedBranchId = getSupervisorBranchRestriction(user);
     const parsed = draftHeaderSchema.parse(input);
 
-    await withActor(
+    const savedVersion = await withActor(
       { id: user.id, email: user.email },
       async (tx) => {
         const [existing] = await tx
@@ -114,6 +115,16 @@ export async function saveReportHeader(reportId: string, input: unknown) {
         }
         if (existing.surveyorId !== user.id && user.role === "surveyor") {
           throw new UserError("You don't have permission to change this report.");
+        }
+        if (restrictedBranchId != null && existing.branchId !== restrictedBranchId) {
+          throw new UserError("You can only modify reports in your assigned branch.");
+        }
+
+        const currentVersion = Number(existing.version ?? 1);
+        if (parsed.expectedVersion != null && parsed.expectedVersion !== currentVersion) {
+          throw new UserError(
+            "This report was updated elsewhere. Refresh to load the latest draft.",
+          );
         }
 
         const t = (v: string | null | undefined) => (v === undefined ? undefined : v || null);
@@ -135,22 +146,26 @@ export async function saveReportHeader(reportId: string, input: unknown) {
           Object.entries(patch).filter(([, v]) => v !== undefined),
         );
         if (Object.keys(set).length > 0) {
+          const nextVersion = currentVersion + 1;
           await tx
             .update(surveyReports)
-            .set(set)
+            .set({ ...set, version: nextVersion })
             .where(eq(surveyReports.id, reportId));
+          return nextVersion;
         }
+        return currentVersion;
       },
     );
 
     revalidateReportPaths(reportId);
-    return { ok: true as const };
+    return { ok: true as const, version: savedVersion };
   });
 }
 
 export async function deleteDraftReport(reportId: string) {
   return safe(async () => {
     const user = await requireUser();
+    const restrictedBranchId = getSupervisorBranchRestriction(user);
 
     await withActor(
       { id: user.id, email: user.email },
@@ -168,6 +183,9 @@ export async function deleteDraftReport(reportId: string) {
         if (user.role === "surveyor" && r.surveyorId !== user.id) {
           throw new UserError("You don't have permission to delete this report.");
         }
+        if (restrictedBranchId != null && r.branchId !== restrictedBranchId) {
+          throw new UserError("You can only delete reports in your assigned branch.");
+        }
 
         await tx.delete(surveyReports).where(eq(surveyReports.id, reportId));
       },
@@ -181,6 +199,7 @@ export async function deleteDraftReport(reportId: string) {
 export async function finalizeReport(reportId: string) {
   return safe(async () => {
     const user = await requireUser();
+    const restrictedBranchId = getSupervisorBranchRestriction(user);
 
     await withActor(
       { id: user.id, email: user.email },
@@ -195,6 +214,9 @@ export async function finalizeReport(reportId: string) {
         if (r.status !== "draft") throw new UserError("This report is not a draft.");
         if (user.role === "surveyor" && r.surveyorId !== user.id) {
           throw new UserError("You don't have permission to change this report.");
+        }
+        if (restrictedBranchId != null && r.branchId !== restrictedBranchId) {
+          throw new UserError("You can only finalize reports in your assigned branch.");
         }
 
         const missing = missingHeaderFields(r);
@@ -222,6 +244,7 @@ export async function voidReport(reportId: string, reason: string) {
     if (!can(user.role, "reports.void")) {
       throw new UserError("Only supervisors and admins can void a report.");
     }
+    const restrictedBranchId = getSupervisorBranchRestriction(user);
 
     const why = String(reason ?? "").replace(/\s+/g, " ").trim();
     if (why.length < 3) {
@@ -238,6 +261,9 @@ export async function voidReport(reportId: string, reason: string) {
         .where(eq(surveyReports.id, reportId))
         .limit(1);
       if (!r) throw new UserError("Report not found");
+      if (restrictedBranchId != null && r.branchId !== restrictedBranchId) {
+        throw new UserError("You can only void reports in your assigned branch.");
+      }
       if (r.status === "void") throw new UserError("This report is already void.");
       if (r.status !== "finalized") {
         throw new UserError(
@@ -246,7 +272,7 @@ export async function voidReport(reportId: string, reason: string) {
       }
       await tx
         .update(surveyReports)
-        .set({ status: "void", voidReason: why })
+        .set({ status: "void", voidReason: why, version: Number(r.version ?? 1) + 1 })
         .where(eq(surveyReports.id, reportId));
     });
 
@@ -261,6 +287,7 @@ export async function reopenReport(reportId: string, reason?: string) {
     if (!can(user.role, "reports.reopen")) {
       throw new UserError("You don't have permission to reopen reports.");
     }
+    const restrictedBranchId = getSupervisorBranchRestriction(user);
 
     const cleanReason =
       typeof reason === "string"
@@ -282,6 +309,9 @@ export async function reopenReport(reportId: string, reason?: string) {
         }
         if (user.role === "surveyor" && r.surveyorId !== user.id) {
           throw new UserError("You can only reopen your own reports");
+        }
+        if (restrictedBranchId != null && r.branchId !== restrictedBranchId) {
+          throw new UserError("You can only reopen reports in your assigned branch.");
         }
 
         const currentItems = await tx

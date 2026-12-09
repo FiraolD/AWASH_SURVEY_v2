@@ -6,6 +6,11 @@ import { partTranslations, parts } from "~db/schema";
 import { withActor } from "@/server/audit";
 import { z } from "zod";
 import { requireCapability } from "@/server/permissions";
+import { invalidatePartsCache } from "@/server/queries/parts";
+import {
+  promoteCustomPartInTx,
+  saveAutoPromoteSettingsInTx,
+} from "@/server/parts/autoPromote";
 import { UserError } from "@/lib/action-result";
 import { safe } from "@/server/action-utils";
 
@@ -58,6 +63,7 @@ async function upsertPartImpl(raw: unknown) {
     return { id: partId };
   });
 
+  invalidatePartsCache();
   revalidatePath("/[locale]/admin/parts", "page");
   return result;
 }
@@ -69,6 +75,7 @@ async function setPartActiveImpl(id: string, active: boolean) {
     await tx.update(parts).set({ isActive: active }).where(eq(parts.id, id));
   });
 
+  invalidatePartsCache();
   revalidatePath("/[locale]/admin/parts", "page");
   return { ok: true as const };
 }
@@ -80,35 +87,83 @@ async function deletePartImpl(id: string) {
     await tx.update(parts).set({ isActive: false }).where(eq(parts.id, id));
   });
 
+  invalidatePartsCache();
   revalidatePath("/[locale]/admin/parts", "page");
   return { ok: true as const };
 }
 
 async function promoteCustomPartImpl(en: string, am: string) {
   const user = await requireCapability("parts.edit");
-  en = (en ?? "").replace(/\s+/g, " ").trim();
-  am = (am ?? "").replace(/\s+/g, " ").trim();
-  if (!en || !am) throw new UserError("Please provide both the English and the Amharic name.");
 
   const result = await withActor({ id: user.id, email: user.email }, async (tx) => {
-    const dup = await tx.execute<{ part_id: string }>(
-      sql`select part_id from part_translations where name_norm = fold_text(${en}) or name_norm = fold_text(${am}) limit 1`,
-    );
-    if (dup.rows.length) throw new UserError("A part with this name already exists in the catalogue.");
-
-    const [p] = await tx
-      .insert(parts)
-      .values({ source: "promoted_custom", createdBy: user.id })
-      .returning({ id: parts.id });
-
-    await tx.insert(partTranslations).values([
-      { partId: p.id, lang: "en", name: en },
-      { partId: p.id, lang: "am", name: am },
-    ]);
-
-    return { id: p.id };
+    return promoteCustomPartInTx(tx, user.id, en, am, { mode: "manual" });
   });
 
+  invalidatePartsCache();
+  revalidatePath("/[locale]/admin/custom-parts", "page");
+  revalidatePath("/[locale]/admin/parts", "page");
+  return result;
+}
+
+async function updateAutoPromoteSettingsImpl(raw: unknown) {
+  const user = await requireCapability("parts.edit");
+
+  const result = await withActor({ id: user.id, email: user.email }, async (tx) => {
+    return saveAutoPromoteSettingsInTx(tx, { id: user.id, email: user.email }, raw);
+  });
+
+  invalidatePartsCache();
+  revalidatePath("/[locale]/admin/custom-parts", "page");
+  revalidatePath("/[locale]/admin/parts", "page");
+  return result;
+}
+
+const mergeCustomSchema = z.object({
+  en: z.string().trim().max(200).nullable().optional(),
+  am: z.string().trim().max(200).nullable().optional(),
+  targetPartId: z.string().uuid("Select a valid catalogue part"),
+});
+
+async function mergeCustomPartImpl(en: string | null, am: string | null, targetPartId: string) {
+  const user = await requireCapability("parts.edit");
+  const parsed = mergeCustomSchema.parse({ en, am, targetPartId });
+  const cleanEn = (parsed.en ?? "").replace(/\s+/g, " ").trim();
+  const cleanAm = (parsed.am ?? "").replace(/\s+/g, " ").trim();
+  if (!cleanEn && !cleanAm) {
+    throw new UserError("Custom part must have an English or Amharic label to merge.");
+  }
+
+  const result = await withActor({ id: user.id, email: user.email }, async (tx) => {
+    const [target] = await tx
+      .select({ id: parts.id, usageCount: parts.usageCount })
+      .from(parts)
+      .where(eq(parts.id, parsed.targetPartId))
+      .limit(1);
+    if (!target) throw new UserError("Target catalogue part was not found.");
+
+    const res = await tx.execute<{ linked: number }>(sql`
+      /* merge_custom_part */
+      WITH updated AS (
+        UPDATE report_items ri
+        SET part_id = ${parsed.targetPartId}::uuid
+        WHERE ri.part_id IS NULL
+          AND (${cleanEn} = '' OR coalesce(btrim(ri.names->>'en'), '') = ${cleanEn})
+          AND (${cleanAm} = '' OR coalesce(btrim(ri.names->>'am'), '') = ${cleanAm})
+        RETURNING 1
+      ),
+      bump AS (
+        UPDATE parts
+        SET usage_count = usage_count + (SELECT count(*)::int FROM updated)
+        WHERE id = ${parsed.targetPartId}::uuid
+      )
+      SELECT count(*)::int AS linked FROM updated
+    `);
+
+    const linked = Number(res.rows[0]?.linked ?? 0);
+    return { linked, targetPartId: parsed.targetPartId };
+  });
+
+  invalidatePartsCache();
   revalidatePath("/[locale]/admin/custom-parts", "page");
   revalidatePath("/[locale]/admin/parts", "page");
   return result;
@@ -129,4 +184,14 @@ export async function deletePart(...args: Parameters<typeof deletePartImpl>) {
 
 export async function promoteCustomPart(...args: Parameters<typeof promoteCustomPartImpl>) {
   return safe(() => promoteCustomPartImpl(...args));
+}
+
+export async function mergeCustomPart(...args: Parameters<typeof mergeCustomPartImpl>) {
+  return safe(() => mergeCustomPartImpl(...args));
+}
+
+export async function updateAutoPromoteSettings(
+  ...args: Parameters<typeof updateAutoPromoteSettingsImpl>
+) {
+  return safe(() => updateAutoPromoteSettingsImpl(...args));
 }

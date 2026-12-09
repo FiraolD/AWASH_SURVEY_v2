@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { renderToBuffer } from "@react-pdf/renderer";
-import { getAuthorizedSession } from "@/server/permissions";
+import {
+  getSupervisorBranchRestriction,
+  requireApiSession,
+} from "@/server/permissions";
 import { listBranches } from "@/server/queries/branches";
 import { listUsers } from "@/server/queries/users";
 import {
@@ -39,6 +42,7 @@ function buildFiltersFromSearchParams(
   userId: string,
   isSurveyor: boolean,
   format: string,
+  forcedBranchId?: number,
 ): { exportType: ExportReportType; filters: ExportFilters } {
   const coverageRaw = sp.get("coverage");
   const hasSalvageRaw = sp.get("hasSalvage");
@@ -63,7 +67,7 @@ function buildFiltersFromSearchParams(
   const filters: ExportFilters = {
     dateFrom: sp.get("dateFrom") || undefined,
     dateTo: sp.get("dateTo") || undefined,
-    branchId: parseIntOpt(sp.get("branchId")),
+    branchId: forcedBranchId ?? parseIntOpt(sp.get("branchId")),
     surveyorId: isSurveyor ? userId : sp.get("surveyorId") || undefined,
     coverage:
       coverageRaw === "comprehensive" || coverageRaw === "third_party"
@@ -215,15 +219,15 @@ async function prepareExportPayload(
 }
 
 export async function GET(req: NextRequest) {
-  const user = await getAuthorizedSession();
-  if (!user) {
-    return new Response("Unauthorized", { status: 401 });
-  }
+  const guard = await requireApiSession();
+  if (guard.response) return guard.response;
+  const user = guard.user;
 
   const sp = req.nextUrl.searchParams;
   const format = (sp.get("format") ?? "preview").toLowerCase();
   const locale: "en" | "am" = sp.get("locale") === "am" ? "am" : "en";
   const isSurveyor = user.role === "surveyor";
+  const forcedBranchId = getSupervisorBranchRestriction(user);
 
   if (format === "preview") {
     const rl = await checkRateLimit({
@@ -243,6 +247,7 @@ export async function GET(req: NextRequest) {
       user.id,
       isSurveyor,
       format,
+      forcedBranchId,
     );
     const data = await listFinalizedReportsForExport(filters);
     return NextResponse.json(data, {
@@ -278,6 +283,7 @@ export async function GET(req: NextRequest) {
     user.id,
     isSurveyor,
     format,
+    forcedBranchId,
   );
   const prepared = await prepareExportPayload(
     user,
@@ -340,10 +346,9 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const user = await getAuthorizedSession();
-  if (!user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const guard = await requireApiSession();
+  if (guard.response) return guard.response;
+  const user = guard.user;
 
   const rl = await checkRateLimit({
     key: `export-download:${user.id}`,
@@ -372,12 +377,14 @@ export async function POST(req: NextRequest) {
   const normalizedFmt: "xlsx" | "pdf" = formatRaw === "pdf" ? "pdf" : "xlsx";
   const locale: "en" | "am" = sp.get("locale") === "am" ? "am" : "en";
   const isSurveyor = user.role === "surveyor";
+  const forcedBranchId = getSupervisorBranchRestriction(user);
 
   const { exportType, filters } = buildFiltersFromSearchParams(
     sp,
     user.id,
     isSurveyor,
     normalizedFmt,
+    forcedBranchId,
   );
   const prepared = await prepareExportPayload(
     user,

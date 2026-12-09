@@ -22,7 +22,9 @@ interface MockStore {
   survey_reports: Row[];
   report_items: Row[];
   report_revisions: Row[];
+  report_photos: Row[];
   audit_log: Row[];
+  app_settings: Row[];
   seq: {
     branchId: number;
     translationId: number;
@@ -42,7 +44,9 @@ const TABLE_MAP: Record<string, any> = {
   survey_reports: schema.surveyReports,
   report_items: schema.reportItems,
   report_revisions: schema.reportRevisions,
+  report_photos: schema.reportPhotos,
   audit_log: schema.auditLog,
+  app_settings: schema.appSettings,
 };
 
 const COL_TO_JS: Record<string, Record<string, string>> = {};
@@ -141,10 +145,11 @@ function createInitialStore(): MockStore {
       phone: null,
       role: "admin",
       branchId: 1,
+      branchScope: "all",
       preferredLang: "am",
       isActive: true,
       mustChangePassword: false,
-      sessionVersion: 0,
+      tokenVersion: 0,
       lastLoginAt: null,
       createdAt: now,
     },
@@ -225,6 +230,7 @@ function createInitialStore(): MockStore {
       remarks: null,
       revisionOf: null,
       revisionNo: 0,
+      version: 1,
       finalizedAt: now,
       finalizedBy: adminId,
       voidReason: null,
@@ -250,6 +256,7 @@ function createInitialStore(): MockStore {
       remarks: null,
       revisionOf: null,
       revisionNo: 0,
+      version: 1,
       finalizedAt: now,
       finalizedBy: adminId,
       voidReason: null,
@@ -275,6 +282,7 @@ function createInitialStore(): MockStore {
       remarks: null,
       revisionOf: null,
       revisionNo: 0,
+      version: 1,
       finalizedAt: now,
       finalizedBy: adminId,
       voidReason: null,
@@ -300,6 +308,7 @@ function createInitialStore(): MockStore {
       remarks: null,
       revisionOf: null,
       revisionNo: 0,
+      version: 1,
       finalizedAt: null,
       finalizedBy: null,
       voidReason: null,
@@ -325,6 +334,7 @@ function createInitialStore(): MockStore {
       remarks: null,
       revisionOf: null,
       revisionNo: 0,
+      version: 1,
       finalizedAt: now,
       finalizedBy: adminId,
       voidReason: null,
@@ -394,7 +404,16 @@ function createInitialStore(): MockStore {
     survey_reports,
     report_items,
     report_revisions: [],
+    report_photos: [],
     audit_log,
+    app_settings: [
+      {
+        key: "parts_auto_promote",
+        value: { enabled: false, threshold: 3 },
+        updatedBy: adminId,
+        updatedAt: now,
+      },
+    ],
     seq: {
       branchId: branches.length + 1,
       translationId,
@@ -412,7 +431,10 @@ function getStore(): MockStore {
 }
 
 function getRowsForTable(store: MockStore, tableName: string): Row[] {
-  return (store as any)[tableName] ?? [];
+  if (!Array.isArray((store as any)[tableName])) {
+    (store as any)[tableName] = [];
+  }
+  return (store as any)[tableName];
 }
 
 function getColValue(ctx: Record<string, Row | null>, tableName: string, colName: string): any {
@@ -613,7 +635,7 @@ function recordAudit(
   oldRow: Row | null,
   newRow: Row | null,
 ) {
-  const tracked = ["parts", "part_translations", "survey_reports", "report_items", "users", "branches"];
+  const tracked = ["parts", "part_translations", "survey_reports", "report_items", "users", "branches", "app_settings"];
   if (!tracked.includes(entity)) return;
 
   const sanitize = (r: Row | null) => {
@@ -868,6 +890,8 @@ function createDbInstance(store: MockStore, actor: ActorContext) {
               conflictRow = tableRows.find(
                 (r) => r.username === row.username || r.email === row.email,
               );
+            } else if (tableName === "app_settings" && row.key) {
+              conflictRow = tableRows.find((r) => r.key === row.key);
             }
 
             if (conflictRow) {
@@ -884,11 +908,14 @@ function createDbInstance(store: MockStore, actor: ActorContext) {
                 if (tableName === "part_translations" && conflictRow.name) {
                   conflictRow.nameNorm = String(conflictRow.name).toLowerCase();
                 }
+                if ("updatedAt" in conflictRow) {
+                  conflictRow.updatedAt = now;
+                }
                 recordAudit(
                   store,
                   actor,
                   tableName,
-                  String(conflictRow.id ?? conflictRow.code ?? ""),
+                  String(conflictRow.id ?? conflictRow.key ?? conflictRow.code ?? ""),
                   "UPDATE",
                   oldCopy,
                   conflictRow,
@@ -936,6 +963,7 @@ function createDbInstance(store: MockStore, actor: ActorContext) {
               row.remarks = row.remarks ?? null;
               row.revisionOf = row.revisionOf ?? null;
               row.revisionNo = row.revisionNo ?? 0;
+              row.version = row.version ?? 1;
               row.finalizedAt = row.finalizedAt ?? null;
               row.finalizedBy = row.finalizedBy ?? null;
               row.voidReason = row.voidReason ?? null;
@@ -953,16 +981,24 @@ function createDbInstance(store: MockStore, actor: ActorContext) {
             } else if (tableName === "report_revisions") {
               row.id = row.id ?? randomUUID();
               row.reopenedAt = row.reopenedAt ?? now;
+            } else if (tableName === "report_photos") {
+              row.id = row.id ?? randomUUID();
+              row.category = row.category ?? "damage";
+              row.caption = row.caption ?? null;
+              row.createdAt = row.createdAt ?? now;
             } else if (tableName === "users") {
               row.id = row.id ?? randomUUID();
               row.phone = row.phone ?? null;
               row.role = row.role ?? "surveyor";
+              row.branchScope = row.branchScope ?? "all";
               row.preferredLang = row.preferredLang ?? "am";
               row.isActive = row.isActive ?? true;
               row.mustChangePassword = row.mustChangePassword ?? false;
-              row.sessionVersion = row.sessionVersion ?? 0;
+              row.tokenVersion = row.tokenVersion ?? 0;
               row.lastLoginAt = row.lastLoginAt ?? null;
               row.createdAt = row.createdAt ?? now;
+            } else if (tableName === "app_settings") {
+              row.updatedAt = row.updatedAt ?? now;
             }
 
             tableRows.push(row);
@@ -970,7 +1006,7 @@ function createDbInstance(store: MockStore, actor: ActorContext) {
               store,
               actor,
               tableName,
-              String(row.id ?? row.code ?? ""),
+              String(row.id ?? row.key ?? row.code ?? ""),
               "INSERT",
               null,
               row,
@@ -1002,6 +1038,7 @@ function createDbInstance(store: MockStore, actor: ActorContext) {
       const tableName = resolveTableName(table);
       let patch: Record<string, any> = {};
       let whereExpr: any = null;
+      let returningFields: Record<string, any> | true | null = null;
 
       const builder: any = {
         set(vals: Record<string, any>) {
@@ -1012,12 +1049,17 @@ function createDbInstance(store: MockStore, actor: ActorContext) {
           whereExpr = expr;
           return builder;
         },
+        returning(fields?: Record<string, any>) {
+          returningFields = fields ?? true;
+          return builder;
+        },
         async execute() {
           const tableRows = getRowsForTable(store, tableName);
           const wq = whereExpr
             ? dialect.sqlToQuery(whereExpr.getSQL ? whereExpr.getSQL() : whereExpr)
             : null;
           const now = new Date();
+          const updatedRows: Row[] = [];
 
           for (const row of tableRows) {
             if (wq && !evalPredicate(wq.sql, wq.params, { [tableName]: row })) continue;
@@ -1035,8 +1077,20 @@ function createDbInstance(store: MockStore, actor: ActorContext) {
               oldCopy,
               row,
             );
+            updatedRows.push(row);
           }
-          return [];
+
+          if (!returningFields) return [];
+          if (returningFields === true) return updatedRows.map((r) => ({ ...r }));
+          return updatedRows.map((r) => {
+            const proj: Row = {};
+            for (const [alias, col] of Object.entries(returningFields as Record<string, any>)) {
+              const colName = col?.name;
+              const jsKey = COL_TO_JS[tableName]?.[colName] ?? colName ?? alias;
+              proj[alias] = r[jsKey];
+            }
+            return proj;
+          });
         },
         then(resolve: any, reject: any) {
           return builder.execute().then(resolve, reject);
@@ -1290,6 +1344,215 @@ function createDbInstance(store: MockStore, actor: ActorContext) {
         return { rows };
       }
 
+      // 4a. listBranchesAdmin SQL aggregation
+      if (qLower.includes("branches_admin_counts")) {
+        const userCounts = new Map<number, number>();
+        for (const u of store.users) {
+          if (u.branchId != null) {
+            userCounts.set(u.branchId, (userCounts.get(u.branchId) ?? 0) + 1);
+          }
+        }
+        const reportCounts = new Map<number, number>();
+        for (const r of store.survey_reports) {
+          if (r.branchId != null) {
+            reportCounts.set(r.branchId, (reportCounts.get(r.branchId) ?? 0) + 1);
+          }
+        }
+        const rows = [...store.branches]
+          .sort((a, b) => String(a.code).localeCompare(String(b.code)))
+          .map((b) => ({
+            id: b.id,
+            code: b.code,
+            names: b.names,
+            is_active: Boolean(b.isActive),
+            user_count: userCounts.get(b.id) ?? 0,
+            report_count: reportCounts.get(b.id) ?? 0,
+          }));
+        return { rows };
+      }
+
+      // 4b. duplicate_vehicle_check
+      if (qLower.includes("duplicate_vehicle_check")) {
+        const excludeId = String(params[0] ?? "");
+        const plate = String(params[1] ?? "").trim().toUpperCase();
+        const chassis = String(params[2] ?? "").trim().toUpperCase();
+        const claim = String(params[3] ?? "").trim().toUpperCase();
+        const cutoff = Date.now() - 90 * 24 * 60 * 60 * 1000;
+
+        const matches = store.survey_reports
+          .filter((r) => {
+            if (r.id === excludeId || r.status === "void") return false;
+            const createdMs = new Date(r.createdAt).getTime();
+            if (Number.isFinite(createdMs) && createdMs < cutoff) return false;
+            const pMatch = plate && (r.plateNo ?? "").trim().toUpperCase() === plate;
+            const cMatch = chassis && (r.chassisNo ?? "").trim().toUpperCase() === chassis;
+            const clMatch = claim && (r.claimRef ?? "").trim().toUpperCase() === claim;
+            return Boolean(pMatch || cMatch || clMatch);
+          })
+          .sort((a, b) => compareValues(a.createdAt, b.createdAt, true))
+          .slice(0, 5)
+          .map((r) => {
+            const b = store.branches.find((x) => x.id === r.branchId);
+            return {
+              id: r.id,
+              report_no: r.reportNo,
+              status: r.status,
+              report_date: r.reportDate,
+              plate_no: r.plateNo,
+              chassis_no: r.chassisNo,
+              claim_ref: r.claimRef,
+              branch_code: b?.code ?? "HQ",
+            };
+          });
+        return { rows: matches };
+      }
+
+      // 4c. survey_sla_stats
+      if (qLower.includes("survey_sla_stats")) {
+        const finalized = store.survey_reports.filter((r) => r.status === "finalized" && r.finalizedAt);
+        let totalHours = 0;
+        let reopenedCount = 0;
+        for (const r of finalized) {
+          const diffMs = Math.max(0, new Date(r.finalizedAt).getTime() - new Date(r.createdAt).getTime());
+          totalHours += diffMs / 3_600_000;
+          if (Number(r.revisionNo ?? 0) > 0) reopenedCount++;
+        }
+        const totalReports = store.survey_reports.length;
+        const avgTurnaroundHours = finalized.length > 0 ? Number((totalHours / finalized.length).toFixed(1)) : 0;
+        const reopenRatePct = finalized.length > 0 ? Number(((reopenedCount / finalized.length) * 100).toFixed(1)) : 0;
+
+        const partCounts = new Map<string, { nameEn: string; nameAm: string; count: number }>();
+        for (const it of store.report_items) {
+          if (it.action !== "replace") continue;
+          const en = it.names?.en ? String(it.names.en) : "";
+          const am = it.names?.am ? String(it.names.am) : "";
+          const key = (en || am).toLowerCase();
+          if (!key) continue;
+          const cur = partCounts.get(key) ?? { nameEn: en || am, nameAm: am || en, count: 0 };
+          cur.count += Number(it.quantity ?? 1);
+          partCounts.set(key, cur);
+        }
+        const topParts = Array.from(partCounts.values())
+          .sort((a, b) => b.count - a.count)
+          .slice(0, 5);
+
+        return {
+          rows: [
+            {
+              total_reports: totalReports,
+              finalized_count: finalized.length,
+              avg_turnaround_hours: avgTurnaroundHours,
+              reopened_count: reopenedCount,
+              reopen_rate_pct: reopenRatePct,
+              top_parts: topParts,
+            },
+          ],
+        };
+      }
+
+      // 4d. merge_custom_part
+      if (qLower.includes("merge_custom_part")) {
+        const targetPartId = String(params[0] ?? "");
+        const en = String(params[1] ?? "").trim();
+        const am = String(params[2] ?? "").trim();
+        let linked = 0;
+        for (const it of store.report_items) {
+          if (it.partId) continue;
+          const itEn = it.names?.en ? String(it.names.en).trim() : "";
+          const itAm = it.names?.am ? String(it.names.am).trim() : "";
+          const enMatches = !en || itEn.toLowerCase() === en.toLowerCase();
+          const amMatches = !am || itAm.toLowerCase() === am.toLowerCase();
+          if (enMatches && amMatches && (itEn || itAm)) {
+            it.partId = targetPartId;
+            linked++;
+          }
+        }
+        if (linked > 0) {
+          const targetPart = store.parts.find((p) => p.id === targetPartId);
+          if (targetPart) {
+            targetPart.usageCount = Number(targetPart.usageCount ?? 0) + linked;
+          }
+        }
+        return { rows: [{ linked }] };
+      }
+
+      // 4e. find_part_by_norm
+      if (qLower.includes("find_part_by_norm")) {
+        const cleanEn = String(params[0] ?? "").trim().toLowerCase();
+        const cleanAm = String(params[2] ?? "").trim().toLowerCase();
+        const onlyActive = qLower.includes("p.is_active = true");
+        const activeIds = onlyActive
+          ? new Set(store.parts.filter((p) => p.isActive === true).map((p) => p.id))
+          : null;
+        const match = store.part_translations.find((t) => {
+          if (activeIds && !activeIds.has(t.partId)) return false;
+          const norm = String(t.nameNorm ?? t.name ?? "").trim().toLowerCase();
+          return (cleanEn && norm === cleanEn) || (cleanAm && norm === cleanAm);
+        });
+        return { rows: match ? [{ part_id: match.partId }] : [] };
+      }
+
+      // 4f. link_custom_part_items
+      if (qLower.includes("link_custom_part_items")) {
+        const partId = String(params[0] ?? "");
+        const cleanEn = String(params[1] ?? "").trim();
+        const cleanAm = String(params[2] ?? "").trim();
+        let linked = 0;
+        for (const it of store.report_items) {
+          if (it.partId) continue;
+          const itEn = it.names?.en ? String(it.names.en).trim() : "";
+          const itAm = it.names?.am ? String(it.names.am).trim() : "";
+          if (itEn === cleanEn && itAm === cleanAm) {
+            const oldCopy = { ...it };
+            it.partId = partId;
+            recordAudit(store, actor, "report_items", String(it.id), "UPDATE", oldCopy, it);
+            linked++;
+          }
+        }
+        if (linked > 0) {
+          const p = store.parts.find((x) => x.id === partId);
+          if (p) {
+            p.usageCount = Number(p.usageCount ?? 0) + linked;
+            p.updatedAt = new Date();
+          }
+        }
+        return { rows: [{ linked }] };
+      }
+
+      // 4g. count_custom_part_uses
+      if (qLower.includes("count_custom_part_uses")) {
+        const cleanEn = String(params[0] ?? "").trim();
+        const cleanAm = String(params[1] ?? "").trim();
+        let cnt = 0;
+        for (const it of store.report_items) {
+          if (it.partId) continue;
+          const itEn = it.names?.en ? String(it.names.en).trim() : "";
+          const itAm = it.names?.am ? String(it.names.am).trim() : "";
+          if (itEn === cleanEn && itAm === cleanAm) cnt++;
+        }
+        return { rows: [{ cnt }] };
+      }
+
+      // 4h. qualifying_custom_parts
+      if (qLower.includes("qualifying_custom_parts")) {
+        const threshold = Math.max(1, Number(params[0] ?? 3));
+        const grouped = new Map<string, { en: string | null; am: string | null; times_used: number }>();
+        for (const it of store.report_items) {
+          if (it.partId) continue;
+          const en = it.names?.en ? String(it.names.en).trim() || null : null;
+          const am = it.names?.am ? String(it.names.am).trim() || null : null;
+          if (!en && !am) continue;
+          const key = `${en ?? ""}::${am ?? ""}`;
+          const prev = grouped.get(key);
+          if (!prev) grouped.set(key, { en, am, times_used: 1 });
+          else prev.times_used += 1;
+        }
+        const rows = Array.from(grouped.values())
+          .filter((g) => g.times_used >= threshold)
+          .sort((a, b) => b.times_used - a.times_used);
+        return { rows };
+      }
+
       // 5. listReportsPaged (rows or count)
       if (qLower.includes("from survey_reports r")) {
         let filtered = [...store.survey_reports];
@@ -1483,6 +1746,7 @@ function createDbInstance(store: MockStore, actor: ActorContext) {
             phone: u.phone,
             role: u.role,
             branch_id: u.branchId,
+            branch_scope: u.branchScope ?? "all",
             branch_code: b?.code ?? null,
             branch_names: b?.names ?? null,
             preferred_lang: u.preferredLang,
@@ -1610,7 +1874,9 @@ export type MockStoreSnapshot = {
   survey_reports: Row[];
   report_items: Row[];
   report_revisions?: Row[];
+  report_photos?: Row[];
   audit_log: Row[];
+  app_settings?: Row[];
 };
 
 export function exportMockStoreSnapshot(): MockStoreSnapshot {
@@ -1626,7 +1892,9 @@ export function exportMockStoreSnapshot(): MockStoreSnapshot {
     survey_reports: clone(store.survey_reports),
     report_items: clone(store.report_items),
     report_revisions: clone(store.report_revisions),
+    report_photos: clone(store.report_photos),
     audit_log: clone(store.audit_log),
+    app_settings: clone(store.app_settings),
   };
 }
 
@@ -1648,6 +1916,8 @@ export function restoreMockStoreSnapshot(snapshot: MockStoreSnapshot): void {
   }));
   store.users = snapshot.users.map((r) => ({
     ...r,
+    branchScope: r.branchScope ?? "all",
+    tokenVersion: Number(r.tokenVersion ?? 0),
     lastLoginAt: toDate(r.lastLoginAt),
     createdAt: toDate(r.createdAt) ?? new Date(),
   }));
@@ -1663,6 +1933,7 @@ export function restoreMockStoreSnapshot(snapshot: MockStoreSnapshot): void {
   store.report_counters = snapshot.report_counters.map((r) => ({ ...r }));
   store.survey_reports = snapshot.survey_reports.map((r) => ({
     ...r,
+    version: Number(r.version ?? 1),
     finalizedAt: toDate(r.finalizedAt),
     createdAt: toDate(r.createdAt) ?? new Date(),
     updatedAt: toDate(r.updatedAt) ?? new Date(),
@@ -1677,10 +1948,29 @@ export function restoreMockStoreSnapshot(snapshot: MockStoreSnapshot): void {
         reopenedAt: toDate(r.reopenedAt) ?? new Date(),
       }))
     : [];
+  store.report_photos = Array.isArray(snapshot.report_photos)
+    ? snapshot.report_photos.map((r) => ({
+        ...r,
+        createdAt: toDate(r.createdAt) ?? new Date(),
+      }))
+    : [];
   store.audit_log = snapshot.audit_log.map((r) => ({
     ...r,
     at: toDate(r.at) ?? new Date(),
   }));
+  store.app_settings = Array.isArray(snapshot.app_settings)
+    ? snapshot.app_settings.map((r) => ({
+        ...r,
+        updatedAt: toDate(r.updatedAt) ?? new Date(),
+      }))
+    : [
+        {
+          key: "parts_auto_promote",
+          value: { enabled: false, threshold: 3 },
+          updatedBy: null,
+          updatedAt: new Date(),
+        },
+      ];
 
   const maxId = (rows: Row[]) =>
     rows.reduce((m, r) => Math.max(m, Number(r.id) || 0), 0);

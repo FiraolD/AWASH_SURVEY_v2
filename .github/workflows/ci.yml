@@ -28,6 +28,14 @@ jobs:
       - name: Run automated test suite
         run: npm test
 
+      - name: Dependency security audit
+        run: |
+          if [ -f package-lock.json ]; then
+            npm audit --audit-level=high
+          else
+            echo "No package-lock.json found; skipping npm audit."
+          fi
+
       - name: Production build check
         env:
           SKIP_ENV_VALIDATION: "true"

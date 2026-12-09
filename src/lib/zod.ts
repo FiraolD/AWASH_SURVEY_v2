@@ -90,6 +90,7 @@ export const draftHeaderSchema = z.object({
     emptyToNull,
     z.string().trim().max(64).nullable().optional(),
   ),
+  expectedVersion: z.coerce.number().int().positive().optional(),
 });
 export type DraftHeader = z.infer<typeof draftHeaderSchema>;
 
@@ -202,3 +203,13 @@ export const newItemSchema = z
     { message: "Repair items cannot carry condition or origin", path: ["condition"] },
   );
 export type NewItem = z.infer<typeof newItemSchema>;
+
+export const autoPromoteSettingsSchema = z.object({
+  enabled: z.boolean(),
+  threshold: z.coerce
+    .number()
+    .int("Threshold must be a whole number")
+    .min(1, "Threshold must be at least 1")
+    .max(100, "Threshold cannot exceed 100"),
+});
+export type AutoPromoteSettingsInput = z.infer<typeof autoPromoteSettingsSchema>;

@@ -25,6 +25,7 @@ export type UserRow = {
   phone: string | null;
   role: "admin" | "supervisor" | "surveyor";
   branchId: number | null;
+  branchScope: "all" | "branch";
   branchCode: string | null;
   branchNames: Record<string, string> | null;
   preferredLang: string;
@@ -73,6 +74,7 @@ export async function listUsersPaged(opts: {
     phone: string | null;
     role: "admin" | "supervisor" | "surveyor";
     branch_id: number | null;
+    branch_scope: "all" | "branch" | null;
     branch_code: string | null;
     branch_names: Record<string, string> | null;
     preferred_lang: string;
@@ -82,7 +84,7 @@ export async function listUsersPaged(opts: {
   }>(sql`
     select
       u.id, u.username, u.email, u.full_name, u.phone, u.role,
-      u.branch_id, u.preferred_lang, u.is_active,
+      u.branch_id, u.branch_scope, u.preferred_lang, u.is_active,
       u.last_login_at, u.created_at,
       b.code as branch_code,
       b.names as branch_names
@@ -108,6 +110,7 @@ export async function listUsersPaged(opts: {
       phone: r.phone,
       role: r.role,
       branchId: r.branch_id,
+      branchScope: r.branch_scope === "branch" ? "branch" : "all",
       branchCode: r.branch_code,
       branchNames: r.branch_names,
       preferredLang: r.preferred_lang,

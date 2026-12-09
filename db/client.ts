@@ -305,11 +305,18 @@ if (!url) {
   try {
     if (!globalForDb.pool) {
       const ssl = buildPgSslConfig(url);
+      const statementTimeoutMs = Math.max(
+        3_000,
+        Number(process.env.PG_STATEMENT_TIMEOUT_MS ?? 15_000) || 15_000,
+      );
       const createdPool = new Pool({
         connectionString: url,
-        max: 10,
+        max: Number(process.env.PG_POOL_MAX ?? 15) || 15,
         idleTimeoutMillis: 30_000,
         connectionTimeoutMillis: 3_000,
+        statement_timeout: statementTimeoutMs,
+        idle_in_transaction_session_timeout: 15_000,
+        options: "-c lock_timeout=5000",
         ...(ssl ? { ssl } : {}),
       });
       createdPool.on("error", (err) => {

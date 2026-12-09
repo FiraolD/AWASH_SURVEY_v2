@@ -46,3 +46,18 @@ export function can(role: Role | string | undefined, cap: Capability): boolean {
   if (!role) return false;
   return ROLE_CAPABILITIES[role as Role]?.includes(cap) ?? false;
 }
+
+/**
+ * Returns the forced branchId filter for supervisors restricted to their own branch,
+ * or undefined when the caller can view all branches.
+ */
+export function getSupervisorBranchRestriction(user: {
+  role: string;
+  branchId: number;
+  branchScope?: "all" | "branch";
+}): number | undefined {
+  if (user.role === "supervisor" && user.branchScope === "branch") {
+    return user.branchId;
+  }
+  return undefined;
+}

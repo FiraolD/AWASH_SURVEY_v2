@@ -288,11 +288,18 @@ export function AdminUsersTable({
                       </StatusTag>
                     </td>
                     <td className="hidden px-4 py-3 text-xs text-[color:var(--ink-2)] lg:table-cell">
-                      {r.branchNames
-                        ? locale === "am"
-                          ? r.branchNames.am ?? r.branchNames.en
-                          : r.branchNames.en ?? r.branchCode
-                        : "—"}
+                      <div>
+                        {r.branchNames
+                          ? locale === "am"
+                            ? r.branchNames.am ?? r.branchNames.en
+                            : r.branchNames.en ?? r.branchCode
+                          : "—"}
+                      </div>
+                      {r.role === "supervisor" && r.branchScope === "branch" && (
+                        <span className="mt-0.5 inline-block rounded bg-[color:var(--surface-subtle)] px-1.5 py-0.5 text-[10px] font-medium text-[color:var(--mut)]">
+                          {tr("የራሱ ቅርንጫፍ ብቻ", "Own branch only")}
+                        </span>
+                      )}
                     </td>
                     <td className="hidden px-4 py-3 font-mono text-xs tabular-nums text-[color:var(--mut)] xl:table-cell whitespace-nowrap">
                       {r.lastLoginAt
@@ -444,6 +451,9 @@ function UserFormModal({
   const [branchId, setBranchId] = useState(
     initial?.branchId ? String(initial.branchId) : String(branches[0]?.id ?? ""),
   );
+  const [branchScope, setBranchScope] = useState<"all" | "branch">(
+    initial?.branchScope ?? "all",
+  );
   const [preferredLang, setPreferredLang] = useState<"en" | "am" | "om">(
     (initial?.preferredLang as "en" | "am" | "om") ?? "am",
   );
@@ -462,6 +472,7 @@ function UserFormModal({
         ? String(initial.branchId)
         : String(branches[0]?.id ?? ""),
     );
+    setBranchScope(initial?.branchScope ?? "all");
     setPreferredLang(
       (initial?.preferredLang as "en" | "am" | "om") ?? "am",
     );
@@ -489,6 +500,7 @@ function UserFormModal({
           phone,
           role,
           branchId: Number(branchId),
+          branchScope: role === "supervisor" ? branchScope : "all",
           preferredLang,
         }));
         toast.success("User updated");
@@ -500,6 +512,7 @@ function UserFormModal({
           phone,
           role,
           branchId: Number(branchId),
+          branchScope: role === "supervisor" ? branchScope : "all",
           preferredLang,
         }, temporaryPassword));
         toast.success(
@@ -607,6 +620,29 @@ function UserFormModal({
             ))}
           </Select>
         </Field>
+        {role === "supervisor" && (
+          <Field
+            label={tr("የሱፐርቫይዘር ወሰን", "Supervisor visibility")}
+            hint={tr(
+              "የራሱን ቅርንጫፍ ብቻ ወይም ሁሉንም ቅርንጫፎች እንዲያይ ይወስኑ",
+              "Restrict to assigned branch or allow all branches",
+            )}
+          >
+            <Select
+              value={branchScope}
+              onChange={(e) =>
+                setBranchScope(e.target.value as "all" | "branch")
+              }
+            >
+              <option value="all">
+                {tr("ሁሉም ቅርንጫፎች", "All branches")}
+              </option>
+              <option value="branch">
+                {tr("የተመደበው ቅርንጫፍ ብቻ", "Assigned branch only")}
+              </option>
+            </Select>
+          </Field>
+        )}
         <Field label={tr("ተመራጭ ቋንቋ", "Preferred language")} required>
           <Select
             value={preferredLang}

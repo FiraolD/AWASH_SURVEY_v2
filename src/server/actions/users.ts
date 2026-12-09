@@ -23,6 +23,7 @@ type UserPayload = {
   phone: string;
   role: string;
   branchId: number;
+  branchScope?: "all" | "branch";
   preferredLang: string;
 };
 
@@ -38,6 +39,7 @@ const userInput = z.object({
   phone: z.string().trim().max(20, "Phone is too long"),
   role: z.enum(["admin", "supervisor", "surveyor"], { error: "Choose a role" }),
   branchId: z.number({ error: "Choose a branch" }).int().positive("Choose a branch"),
+  branchScope: z.enum(["all", "branch"]).default("all"),
   preferredLang: z.enum(["am", "en", "om"]),
 });
 
@@ -64,9 +66,11 @@ export async function createUser(
     await withActor({ id: actor.id, email: actor.email ?? "" }, async (tx) => {
       await tx.insert(users).values({
         ...v,
+        branchScope: v.role === "supervisor" ? v.branchScope : "all",
         phone: v.phone || null,
         passwordHash,
         mustChangePassword: true, // force change on first login
+        tokenVersion: 0,
         isActive: true,
       });
     });
@@ -90,18 +94,20 @@ export async function updateUser(data: UserPayload & { id: string }): Promise<Ac
           throw new UserError("At least one active admin is required.");
       }
 
-      const revokeSessions =
+      const nextScope = v.role === "supervisor" ? v.branchScope : "all";
+      const accessChanged =
         target.role !== v.role ||
         target.branchId !== v.branchId ||
-        target.username !== v.username ||
-        target.email !== v.email;
+        (target.branchScope ?? "all") !== nextScope;
+
       await tx
         .update(users)
         .set({
           ...v,
+          branchScope: nextScope,
           phone: v.phone || null,
-          ...(revokeSessions
-            ? { sessionVersion: target.sessionVersion + 1 }
+          ...(accessChanged
+            ? { tokenVersion: Number(target.tokenVersion ?? 0) + 1 }
             : {}),
         })
         .where(eq(users.id, id));
@@ -118,16 +124,18 @@ export async function setUserActive(id: string, isActive: boolean): Promise<Acti
     await withActor({ id: actor.id, email: actor.email ?? "" }, async (tx) => {
       const [target] = await tx.select().from(users).where(eq(users.id, id)).limit(1);
       if (!target) throw new UserError("User not found.");
+
       if (!isActive) {
         if (id === actor.id) throw new UserError("You can't deactivate your own account.");
-        if (target?.role === "admin" && (await otherActiveAdmins(tx, id)) < 1)
+        if (target.role === "admin" && (await otherActiveAdmins(tx, id)) < 1)
           throw new UserError("At least one active admin is required.");
       }
+
       await tx
         .update(users)
         .set({
           isActive,
-          sessionVersion: target.sessionVersion + 1,
+          tokenVersion: Number(target.tokenVersion ?? 0) + 1,
         })
         .where(eq(users.id, id));
     });
@@ -146,18 +154,23 @@ export async function resetUserPassword(
     const passwordHash = await bcrypt.hash(parsedPassword, 10);
 
     await withActor({ id: actor.id, email: actor.email ?? "" }, async (tx) => {
-      const [target] = await tx.select().from(users).where(eq(users.id, id)).limit(1);
+      const [target] = await tx
+        .select({ username: users.username, tokenVersion: users.tokenVersion })
+        .from(users)
+        .where(eq(users.id, id))
+        .limit(1);
       if (!target) throw new UserError("User not found.");
+
       await tx
         .update(users)
         .set({
           passwordHash,
           mustChangePassword: true,
-          sessionVersion: target.sessionVersion + 1,
+          tokenVersion: Number(target.tokenVersion ?? 0) + 1,
         })
         .where(eq(users.id, id));
-      const [u] = await tx.select({ username: users.username }).from(users).where(eq(users.id, id)).limit(1);
-      if (u) await clearUserLock(u.username); // a reset also lifts a sign-in lock
+
+      await clearUserLock(target.username); // a reset also lifts a sign-in lock
     });
     refresh();
   });

@@ -2,8 +2,13 @@ import Link from "next/link";
 import { PackagePlus } from "lucide-react";
 import { isLocale, type Locale } from "@/lib/i18n";
 import { can, requireCapability } from "@/server/permissions";
-import { listPartsPaged, listUnmatchedCustomParts } from "@/server/queries/parts";
+import {
+  getAutoPromoteSettings,
+  listPartsPaged,
+  listUnmatchedCustomParts,
+} from "@/server/queries/parts";
 import { AdminPartsTable } from "@/components/AdminPartsTable";
+import { AutoPromotePanel } from "@/components/AutoPromotePanel";
 
 export default async function AdminPartsPage({
   params,
@@ -22,9 +27,14 @@ export default async function AdminPartsPage({
   const tr = (am: string, en: string) => (currentLocale === "am" ? am : en);
 
   const user = await requireCapability("parts.view");
+  const canEdit = can(user.role, "parts.edit");
   const sp = await searchParams;
-  const waiting = can(user.role, "parts.edit")
-    ? (await listUnmatchedCustomParts()).length
+  const [unmatched, autoPromoteSettings] = canEdit
+    ? await Promise.all([listUnmatchedCustomParts(), getAutoPromoteSettings()])
+    : [[], null];
+  const waiting = unmatched.length;
+  const qualifyingWaiting = autoPromoteSettings
+    ? unmatched.filter((u) => u.timesUsed >= autoPromoteSettings.threshold).length
     : 0;
 
   const { rows, total, page, pageSize } = await listPartsPaged({
@@ -59,6 +69,15 @@ export default async function AdminPartsPage({
           </Link>
         )}
       </header>
+
+      {canEdit && autoPromoteSettings && (
+        <AutoPromotePanel
+          initialEnabled={autoPromoteSettings.enabled}
+          initialThreshold={autoPromoteSettings.threshold}
+          qualifyingCount={qualifyingWaiting}
+          locale={currentLocale}
+        />
+      )}
 
       {waiting > 0 && (
         <Link

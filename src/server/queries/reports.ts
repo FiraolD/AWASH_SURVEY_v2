@@ -4,6 +4,7 @@ import { db } from "~db/index";
 import {
   branches,
   reportItems,
+  reportPhotos,
   reportRevisions,
   surveyReports,
   users,
@@ -142,6 +143,44 @@ export async function getReport(id: string) {
     revisions = [];
   }
 
+  let photos: Array<{
+    id: string;
+    category: string;
+    caption: string | null;
+    mimeType: string;
+    fileName: string;
+    sizeBytes: number;
+    createdAt: string;
+  }> = [];
+  try {
+    const photoRows = await db
+      .select({
+        id: reportPhotos.id,
+        category: reportPhotos.category,
+        caption: reportPhotos.caption,
+        mimeType: reportPhotos.mimeType,
+        fileName: reportPhotos.fileName,
+        sizeBytes: reportPhotos.sizeBytes,
+        createdAt: reportPhotos.createdAt,
+      })
+      .from(reportPhotos)
+      .where(eq(reportPhotos.reportId, id))
+      .orderBy(asc(reportPhotos.createdAt));
+
+    photos = photoRows.map((p) => ({
+      id: p.id,
+      category: p.category,
+      caption: p.caption ?? null,
+      mimeType: p.mimeType,
+      fileName: p.fileName,
+      sizeBytes: Number(p.sizeBytes ?? 0),
+      createdAt:
+        p.createdAt instanceof Date ? p.createdAt.toISOString() : String(p.createdAt ?? ""),
+    }));
+  } catch {
+    photos = [];
+  }
+
   return {
     report: result.report,
     branchName:
@@ -150,7 +189,182 @@ export async function getReport(id: string) {
         : null,
     items,
     revisions,
+    photos,
   };
+}
+
+export type DuplicateVehicleMatch = {
+  id: string;
+  reportNo: string | null;
+  status: string;
+  reportDate: string;
+  plateNo: string | null;
+  chassisNo: string | null;
+  claimRef: string | null;
+  branchCode: string;
+};
+
+export async function findDuplicateVehicleReports(opts: {
+  excludeReportId?: string;
+  plateNo?: string | null;
+  chassisNo?: string | null;
+  claimRef?: string | null;
+}): Promise<DuplicateVehicleMatch[]> {
+  const plate = (opts.plateNo ?? "").trim().toUpperCase();
+  const chassis = (opts.chassisNo ?? "").trim().toUpperCase();
+  const claim = (opts.claimRef ?? "").trim().toUpperCase();
+
+  if (!plate && !chassis && !claim) return [];
+
+  const excludeId = opts.excludeReportId ?? "";
+  try {
+    const rows = await db.execute<{
+      id: string;
+      report_no: string | null;
+      status: string;
+      report_date: string;
+      plate_no: string | null;
+      chassis_no: string | null;
+      claim_ref: string | null;
+      branch_code: string;
+    }>(sql`
+      /* duplicate_vehicle_check */
+      WITH input AS (
+        SELECT
+          ${excludeId}::text AS exclude_id,
+          ${plate}::text AS plate,
+          ${chassis}::text AS chassis,
+          ${claim}::text AS claim
+      )
+      SELECT
+        r.id,
+        r.report_no,
+        r.status,
+        r.report_date::text AS report_date,
+        r.plate_no,
+        r.chassis_no,
+        r.claim_ref,
+        coalesce(b.code, 'HQ') AS branch_code
+      FROM survey_reports r
+      JOIN branches b ON b.id = r.branch_id
+      CROSS JOIN input i
+      WHERE r.status <> 'void'
+        AND r.created_at >= now() - interval '90 days'
+        AND (i.exclude_id = '' OR r.id::text <> i.exclude_id)
+        AND (
+          (i.plate <> '' AND upper(btrim(coalesce(r.plate_no, ''))) = i.plate)
+          OR (i.chassis <> '' AND upper(btrim(coalesce(r.chassis_no, ''))) = i.chassis)
+          OR (i.claim <> '' AND upper(btrim(coalesce(r.claim_ref, ''))) = i.claim)
+        )
+      ORDER BY r.created_at DESC
+      LIMIT 5
+    `);
+
+    return rows.rows.map((r) => ({
+      id: r.id,
+      reportNo: r.report_no ?? null,
+      status: r.status,
+      reportDate: r.report_date,
+      plateNo: r.plate_no ?? null,
+      chassisNo: r.chassis_no ?? null,
+      claimRef: r.claim_ref ?? null,
+      branchCode: r.branch_code,
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export type SurveySlaStats = {
+  totalReports: number;
+  finalizedCount: number;
+  avgTurnaroundHours: number;
+  reopenedCount: number;
+  reopenRatePct: number;
+  topParts: Array<{ nameEn: string; nameAm: string; count: number }>;
+};
+
+export async function getSurveySlaStats(branchId?: number): Promise<SurveySlaStats> {
+  try {
+    const rows = await db.execute<{
+      total_reports: number;
+      finalized_count: number;
+      avg_turnaround_hours: number;
+      reopened_count: number;
+      reopen_rate_pct: number;
+      top_parts: Array<{ nameEn: string; nameAm: string; count: number }> | null;
+    }>(sql`
+      /* survey_sla_stats */
+      WITH scoped AS (
+        SELECT id, status, created_at, finalized_at, revision_no
+        FROM survey_reports
+        WHERE (${branchId ?? null}::int IS NULL OR branch_id = ${branchId ?? null}::int)
+      ),
+      agg AS (
+        SELECT
+          count(*)::int AS total_reports,
+          count(*) FILTER (WHERE status = 'finalized' AND finalized_at IS NOT NULL)::int AS finalized_count,
+          coalesce(round(avg(GREATEST(0, EXTRACT(EPOCH FROM (finalized_at - created_at)) / 3600.0)) FILTER (WHERE status = 'finalized' AND finalized_at IS NOT NULL)::numeric, 1), 0)::float8 AS avg_turnaround_hours,
+          count(*) FILTER (WHERE status = 'finalized' AND coalesce(revision_no, 0) > 0)::int AS reopened_count
+        FROM scoped
+      ),
+      top_parts AS (
+        SELECT coalesce(jsonb_agg(row_to_json(t)), '[]'::jsonb) AS items
+        FROM (
+          SELECT
+            coalesce(nullif(btrim(ri.names->>'en'), ''), nullif(btrim(ri.names->>'am'), '')) AS "nameEn",
+            coalesce(nullif(btrim(ri.names->>'am'), ''), nullif(btrim(ri.names->>'en'), '')) AS "nameAm",
+            sum(coalesce(ri.quantity, 1))::int AS count
+          FROM report_items ri
+          JOIN scoped s ON s.id = ri.report_id
+          WHERE ri.action = 'replace'
+            AND (coalesce(btrim(ri.names->>'en'), '') <> '' OR coalesce(btrim(ri.names->>'am'), '') <> '')
+          GROUP BY 1, 2
+          ORDER BY count DESC
+          LIMIT 5
+        ) t
+      )
+      SELECT
+        a.total_reports,
+        a.finalized_count,
+        a.avg_turnaround_hours,
+        a.reopened_count,
+        CASE WHEN a.finalized_count > 0
+          THEN round((a.reopened_count::numeric / a.finalized_count::numeric) * 100, 1)::float8
+          ELSE 0
+        END AS reopen_rate_pct,
+        tp.items AS top_parts
+      FROM agg a, top_parts tp
+    `);
+    const r = rows.rows[0];
+    if (!r) {
+      return {
+        totalReports: 0,
+        finalizedCount: 0,
+        avgTurnaroundHours: 0,
+        reopenedCount: 0,
+        reopenRatePct: 0,
+        topParts: [],
+      };
+    }
+    return {
+      totalReports: Number(r.total_reports ?? 0),
+      finalizedCount: Number(r.finalized_count ?? 0),
+      avgTurnaroundHours: Number(r.avg_turnaround_hours ?? 0),
+      reopenedCount: Number(r.reopened_count ?? 0),
+      reopenRatePct: Number(r.reopen_rate_pct ?? 0),
+      topParts: Array.isArray(r.top_parts) ? r.top_parts : [],
+    };
+  } catch {
+    return {
+      totalReports: 0,
+      finalizedCount: 0,
+      avgTurnaroundHours: 0,
+      reopenedCount: 0,
+      reopenRatePct: 0,
+      topParts: [],
+    };
+  }
 }
 
 export type BranchReportStat = {
