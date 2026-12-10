@@ -27,7 +27,7 @@ test("isAllowedWebhookUrl blocks internal/loopback hosts and allows public HTTPS
   assert.equal(isAllowedWebhookUrl("https://hooks.example.com/awash"), true);
   assert.equal(isAllowedWebhookUrl("http://alerts.awash-ops.org/hook"), true);
 
-  assert.equal(isAllowedWebhookUrl("http://localhost:3000/hook"), false);
+  assert.equal(isAllowedWebhookUrl("http://localhost:3099/hook"), false);
   assert.equal(isAllowedWebhookUrl("http://127.0.0.1:8080/hook"), false);
   assert.equal(isAllowedWebhookUrl("http://[::1]:8080/hook"), false);
   assert.equal(isAllowedWebhookUrl("http://169.254.169.254/latest/meta-data"), false);

@@ -12,9 +12,12 @@ const nextConfig = {
   // ---------------------------------------------------------------
   reactStrictMode: true,
   output: "standalone",
-  distDir: process.env.NEXT_BUILD_DIR ?? ".next",
+  distDir:
+    process.env.NEXT_BUILD_DIR ??
+    (isDevelopment ? ".next-dev" : ".next"),
   poweredByHeader: false,
   compress: true,
+  allowedDevOrigins: ["10.1.12.21"],
 
   // ---------------------------------------------------------------
   // Experiments (Windows Stability & Proxy Server Actions)
