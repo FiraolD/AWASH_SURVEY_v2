@@ -14,6 +14,11 @@ import { join } from "node:path";
 import type { Messages } from "@/lib/i18n";
 import type { ReportItem, SurveyReport } from "~db/schema";
 import { formatDate } from "@/lib/format";
+import {
+  REPORT_STAMP_SPEC,
+  formatItemConditionMeta,
+  pairReportItems,
+} from "@/lib/report-pagination";
 
 const FONT_REGULAR = join(
   process.cwd(),
@@ -85,12 +90,10 @@ const STAMP_DATA_URL: string | null =
     join(process.cwd(), "public", "stamp.png"),
   ]));
 
-const ROWS = 22;
-
 const S = StyleSheet.create({
   page: {
     paddingTop: "9mm",
-    paddingBottom: "8mm",
+    paddingBottom: "11mm",
     paddingHorizontal: "11mm",
     fontSize: 9,
     fontFamily: "Ethiopic",
@@ -161,13 +164,14 @@ const S = StyleSheet.create({
     fontSize: 8.5,
   },
   table: {
-    borderWidth: 0.5,
-    borderColor: "#000",
     flexDirection: "column",
   },
   thead: {
     flexDirection: "row",
+    borderTopWidth: 0.5,
     borderBottomWidth: 0.5,
+    borderLeftWidth: 0.5,
+    borderRightWidth: 0.5,
     borderColor: "#000",
     backgroundColor: "#f3f3f3",
   },
@@ -192,9 +196,14 @@ const S = StyleSheet.create({
   },
   tbodyRow: {
     flexDirection: "row",
-    borderBottomWidth: 0.3,
+    borderLeftWidth: 0.5,
+    borderRightWidth: 0.5,
+    borderBottomWidth: 0.35,
     borderColor: "#000",
     minHeight: "7.05mm",
+  },
+  tbodyRowLast: {
+    borderBottomWidth: 0.5,
   },
   tdNo: {
     width: "10mm",
@@ -236,15 +245,15 @@ const S = StyleSheet.create({
   },
   tdEn: {
     fontSize: 8.5,
-    color: "#000", // FIX: Black text
-    fontWeight: 700, // FIX: Bold text
+    color: "#000",
+    fontWeight: 700,
     paddingBottom: 0.8,
   },
   tdRemark: {
-    fontSize: 7, // Slightly smaller to fit
+    fontSize: 7,
     color: "#000",
     marginTop: 1,
-    flexWrap: "wrap", // Allow wrapping
+    flexWrap: "wrap",
   },
   tdMeta: {
     fontSize: 6.5,
@@ -275,27 +284,36 @@ const S = StyleSheet.create({
   noteBody: {
     flex: 1,
   },
+  footerLeft: {
+    position: "absolute",
+    bottom: "4.5mm",
+    left: "11mm",
+    fontSize: 7.5,
+    fontFamily: "Helvetica",
+    color: "#475569",
+  },
   pageNo: {
     position: "absolute",
-    bottom: "4mm",
+    bottom: "4.5mm",
     right: "11mm",
     fontSize: 8,
     color: "#444",
   },
   stampWrap: {
     position: "absolute",
-    bottom: "25mm",
-    right: "15mm",
-    width: "45mm",
+    bottom: `${REPORT_STAMP_SPEC.bottomMm}mm`,
+    right: `${REPORT_STAMP_SPEC.rightMm}mm`,
+    width: `${REPORT_STAMP_SPEC.widthMm}mm`,
+    height: `${REPORT_STAMP_SPEC.heightMm}mm`,
     alignItems: "center",
     justifyContent: "center",
-    transform: "rotate(-12deg)",
+    transform: `rotate(${REPORT_STAMP_SPEC.rotateDeg}deg)`,
   },
   stampImage: {
-    width: "45mm",
-    height: "45mm",
+    width: `${REPORT_STAMP_SPEC.widthMm}mm`,
+    height: `${REPORT_STAMP_SPEC.heightMm}mm`,
     objectFit: "contain",
-    opacity: 0.85,
+    opacity: REPORT_STAMP_SPEC.opacity,
   },
   verifyRow: {
     marginTop: "2.5mm",
@@ -343,183 +361,183 @@ export function SurveyReportPdf({
   finalizedByName?: string | null;
   verification?: { qrDataUrl: string; sig: string } | null;
 }) {
-  const replaces = items.filter((i) => i.action === "replace");
-  const repairs = items.filter((i) => i.action === "repair");
-  
-  const totalItems = Math.max(replaces.length, repairs.length);
-  const pages = Math.max(1, Math.ceil(totalItems / ROWS));
-
-  const recNums = replaces
-    .map((x, i) => (x.isRecovery ? i + 1 : null))
-    .filter(Boolean)
-    .join(", ");
+  const { rows, recoveryNumbers: recNums } = pairReportItems(items);
 
   const isFull = report.coverage === "comprehensive";
   const isThird = report.coverage === "third_party";
   const isFinalized = report.status === "finalized";
+  const hasRevision = (report.revisionNo ?? 0) > 0;
 
   return (
     <Document title={report.reportNo ?? "Draft"} author="Awash Insurance">
-      {Array.from({ length: pages }).map((_, p) => {
-        const isLast = p === pages - 1;
-        const startIndex = p * ROWS;
-        const remainingItems = totalItems - startIndex;
-        const rowsToRender = isLast ? Math.max(1, remainingItems) : ROWS;
+      <Page size="A4" style={S.page} wrap>
+        {/* Fixed overlays rendered on every physical page behind table content */}
+        {isFinalized && <Stamp />}
+        {report.status === "void" && <VoidMark />}
 
-        return (
-          <Page key={p} size="A4" style={S.page}>
-            {isFinalized && <Stamp />}
-            {report.status === "void" && <VoidMark />}
+        {/* eslint-disable-next-line jsx-a11y/alt-text */}
+        {LOGO_DATA_URL && <Image src={LOGO_DATA_URL} style={S.logo} />}
 
-            {/* eslint-disable-next-line jsx-a11y/alt-text */}
-            {LOGO_DATA_URL && <Image src={LOGO_DATA_URL} style={S.logo} />}
+        <Text style={S.title}>
+          በአደጋ የተጎዱ ተሽከርካሪዎች የአካል ጉዳት ዝርዝር መግለጫ
+        </Text>
 
-            <Text style={S.title}>
-              በአደጋ የተጎዱ ተሽከርካሪዎች የአካል ጉዳት ዝርዝር መግለጫ
-            </Text>
+        <View style={S.head}>
+          <View style={S.col}>
+            <View style={S.covRow}>
+              <View style={S.covItem}>
+                <Text style={S.covLabel}>ሙሉ ኢንሹራንስ</Text>
+                <Box checked={isFull} />
+              </View>
+              <View style={[S.covItem, { marginRight: 0 }]}>
+                <Text style={S.covLabel}>ሦስተኛ ወገን</Text>
+                <Box checked={isThird} />
+              </View>
+            </View>
+            <Field label="የተሽከርካሪ ዓይነት" value={report.vehicleType} />
+            <Field label="የሠሌዳ ቁጥር" value={report.plateNo} />
+            <Field
+              label="የተሠራበት ዓ.ም"
+              value={report.manufactureYear?.toString() ?? ""}
+            />
+          </View>
+          <View style={S.col}>
+            <Field label="ቀን" value={formatDate(report.reportDate)} />
+            <Field
+              label="ቅርንጫፍ"
+              value={branchName || String(report.branchId)}
+            />
+            <Field label="የሞተር ቁጥር" value={report.engineNo} />
+            <Field label="የሻንሲ ቁጥር" value={report.chassisNo} />
+            <Field label="ሞዴል" value={report.model} />
+          </View>
+        </View>
 
-            <View style={S.head}>
-              <View style={S.col}>
-                <View style={S.covRow}>
-                  <View style={S.covItem}>
-                    {/* FIX: Corrected typo መለ አንሹራንስ -> ሙሉ ኢንሹራንስ */}
-                    <Text style={S.covLabel}>ሙሉ ኢንሹራንስ</Text>
-                    <Box checked={isFull} />
-                  </View>
-                  <View style={[S.covItem, { marginRight: 0 }]}>
-                    {/* FIX: Corrected typo ሦስተኛ መገን -> ሦስተኛ ወገን */}
-                    <Text style={S.covLabel}>ሦስተኛ ወገን</Text>
-                    <Box checked={isThird} />
-                  </View>
+        <View style={S.table}>
+          <View style={S.thead} fixed>
+            <Text style={[S.th, S.thNo]}>ተ.ቁ</Text>
+            <Text style={[S.th, S.thPartBordered]}>የሚለወጡ እቃዎች ዝርዝር</Text>
+            <Text style={[S.th, S.thNo]}>ተ.ቁ</Text>
+            <Text style={[S.th, S.thPart]}>የሚስተካከሉ እቃዎች ዝርዝር</Text>
+          </View>
+
+          {rows.map((row, idx) => {
+            const a = row.replace;
+            const b = row.repair;
+            const aMeta = formatItemConditionMeta(a);
+            const bMeta = formatItemConditionMeta(b);
+            const isLastRow = idx === rows.length - 1;
+
+            return (
+              <View
+                key={row.serial}
+                style={isLastRow ? [S.tbodyRow, S.tbodyRowLast] : S.tbodyRow}
+                wrap={false}
+              >
+                <View style={S.tdNo}>
+                  <Text>{a ? row.serial : ""}</Text>
                 </View>
-                {/* FIX: Corrected typos in labels */}
-                <Field label="የተሽከርካሪ ዓይነት" value={report.vehicleType} />
-                <Field label="የሠሌዳ ቁጥር" value={report.plateNo} />
-                <Field
-                  label="የተሠራበት ዓ.ም"
-                  value={report.manufactureYear?.toString() ?? ""}
-                />
+                <View style={S.tdPartBordered}>
+                  {a && (
+                    <>
+                      <View style={S.nameRow}>
+                        <Text style={S.tdAm}>{a.names.am}</Text>
+                        <Text style={S.tdEn}> / {a.names.en}</Text>
+                      </View>
+                      {a.remark ? (
+                        <Text style={S.tdRemark}>{a.remark}</Text>
+                      ) : null}
+                      {aMeta ? <Text style={S.tdMeta}>{aMeta}</Text> : null}
+                    </>
+                  )}
+                </View>
+                <View style={S.tdNoMid}>
+                  <Text>{b ? row.serial : ""}</Text>
+                </View>
+                <View style={S.tdPart}>
+                  {b && (
+                    <>
+                      <View style={S.nameRow}>
+                        <Text style={S.tdAm}>{b.names.am}</Text>
+                        <Text style={S.tdEn}> / {b.names.en}</Text>
+                      </View>
+                      {b.remark ? (
+                        <Text style={S.tdRemark}>{b.remark}</Text>
+                      ) : null}
+                      {bMeta ? <Text style={S.tdMeta}>{bMeta}</Text> : null}
+                    </>
+                  )}
+                </View>
               </View>
-              <View style={S.col}>
-                <Field label="ቀን" value={formatDate(report.reportDate)} />
-                {/* FIX: Corrected typo ቅርጣጫር -> ቅርንጫፍ and use branchName */}
-                <Field label="ቅርንጫፍ" value={branchName || String(report.branchId)} />
-                <Field label="የሞተር ቁጥር" value={report.engineNo} />
-                <Field label="የሻንሲ ቁጥር" value={report.chassisNo} />
-                <Field label="ሞዴል" value={report.model} />
-              </View>
+            );
+          })}
+        </View>
+
+        <View wrap={false}>
+          <View style={S.notes}>
+            <Text style={S.notesTtl}>ማሳሰቢያ</Text>
+            <Note n={1}>{messages.notes.n1}</Note>
+            <Note n={2}>{messages.notes.n2}</Note>
+            <Note n={3}>{messages.notes.n3}</Note>
+            <View style={S.noteItem}>
+              <Text style={S.noteNum}>4.</Text>
+              <Text style={S.noteBody}>
+                {messages.notes.n4Prefix}{" "}
+                <Text style={{ textDecoration: "underline" }}>
+                  {recNums || " ".repeat(30)}
+                </Text>{" "}
+                {messages.notes.n4Suffix}
+              </Text>
             </View>
+            <Note n={5}>{messages.notes.n5}</Note>
+          </View>
 
-            <View style={S.table}>
-              <View style={S.thead}>
-                <Text style={[S.th, S.thNo]}>ተ.ቁ</Text>
-                <Text style={[S.th, S.thPartBordered]}>
-                  የሚለወጡ እቃዎች ዝርዝር
-                </Text>
-                <Text style={[S.th, S.thNo]}>ተ.ቁ</Text>
-                <Text style={[S.th, S.thPart]}>
-                  የሚስተካከሉ እቃዎች ዝርዝር
-                </Text>
-              </View>
-
-              {Array.from({ length: rowsToRender }).map((_, r) => {
-                const i = p * ROWS + r;
-                const a = replaces[i];
-                const b = repairs[i];
-                const aMeta = conditionMeta(a);
-                const bMeta = conditionMeta(b);
-                return (
-                  <View key={r} style={S.tbodyRow} wrap={false}>
-                    <View style={S.tdNo}>
-                      <Text>{a ? i + 1 : ""}</Text>
-                    </View>
-                    <View style={S.tdPartBordered}>
-                      {a && (
-                        <>
-                          <View style={S.nameRow}>
-                            <Text style={S.tdAm}>{a.names.am}</Text>
-                            <Text style={S.tdEn}> / {a.names.en}</Text>
-                          </View>
-                          {a.remark && (
-                            <Text style={S.tdRemark}>{a.remark}</Text>
-                          )}
-                          {aMeta ? <Text style={S.tdMeta}>{aMeta}</Text> : null}
-                        </>
-                      )}
-                    </View>
-                    <View style={S.tdNoMid}>
-                      <Text>{b ? i + 1 : ""}</Text>
-                    </View>
-                    <View style={S.tdPart}>
-                      {b && (
-                        <>
-                          <View style={S.nameRow}>
-                            <Text style={S.tdAm}>{b.names.am}</Text>
-                            <Text style={S.tdEn}> / {b.names.en}</Text>
-                          </View>
-                          {b.remark && (
-                            <Text style={S.tdRemark}>{b.remark}</Text>
-                          )}
-                          {bMeta ? <Text style={S.tdMeta}>{bMeta}</Text> : null}
-                        </>
-                      )}
-                    </View>
-                  </View>
-                );
-              })}
-            </View>
-
-            {isLast && (
-              <View style={S.notes} wrap={false}>
-                <Text style={S.notesTtl}>ማሳሰቢያ</Text>
-                {/* FIX: Use exact text from messages instead of hardcoded typos */}
-                <Note n={1}>{messages.notes.n1}</Note>
-                <Note n={2}>{messages.notes.n2}</Note>
-                <Note n={3}>{messages.notes.n3}</Note>
-                <View style={S.noteItem}>
-                  <Text style={S.noteNum}>4.</Text>
-                  <Text style={S.noteBody}>
-                    {messages.notes.n4Prefix}{" "}
-                    <Text style={{ textDecoration: "underline" }}>
-                      {recNums || " ".repeat(30)}
-                    </Text>{" "}
-                    {messages.notes.n4Suffix}
+          {verification?.qrDataUrl && (
+            <View style={S.verifyRow}>
+              <View style={S.verifyLeft}>
+                {/* eslint-disable-next-line jsx-a11y/alt-text */}
+                <Image src={verification.qrDataUrl} style={S.verifyQr} />
+                <View>
+                  <Text style={S.verifyTextTitle}>
+                    Awash Insurance S.C. · Digital Verification
+                  </Text>
+                  <Text style={S.verifyTextSub}>
+                    Scan QR code to verify document authenticity · Ref:{" "}
+                    {report.reportNo ?? report.id.slice(0, 8)} · Sig:{" "}
+                    {verification.sig.slice(0, 12).toUpperCase()}
                   </Text>
                 </View>
-                <Note n={5}>{messages.notes.n5}</Note>
               </View>
-            )}
+            </View>
+          )}
+        </View>
 
-            {isLast && verification?.qrDataUrl && (
-              <View style={S.verifyRow} wrap={false}>
-                <View style={S.verifyLeft}>
-                  {/* eslint-disable-next-line jsx-a11y/alt-text */}
-                  <Image src={verification.qrDataUrl} style={S.verifyQr} />
-                  <View>
-                    <Text style={S.verifyTextTitle}>
-                      Awash Insurance S.C. · Digital Verification
-                    </Text>
-                    <Text style={S.verifyTextSub}>
-                      Scan QR code to verify document authenticity · Ref:{" "}
-                      {report.reportNo ?? report.id.slice(0, 8)} · Sig:{" "}
-                      {verification.sig.slice(0, 12).toUpperCase()}
-                    </Text>
-                  </View>
-                </View>
-              </View>
-            )}
+        <Text
+          fixed
+          style={S.footerLeft}
+          render={({ totalPages }) =>
+            totalPages > 1 || hasRevision
+              ? `Awash Insurance S.C. · ${report.reportNo ?? "Draft"}${
+                  report.plateNo ? ` · ${report.plateNo}` : ""
+                }`
+              : ""
+          }
+        />
 
-            {(pages > 1 || (report.revisionNo ?? 0) > 0) && (
-              <Text style={S.pageNo}>
-                {(report.revisionNo ?? 0) > 0
-                  ? `${report.reportNo ?? "Draft"} · Rev. #${report.revisionNo}   `
-                  : ""}
-                {pages > 1 ? `ገጽ ${p + 1} / ${pages}` : ""}
-              </Text>
-            )}
-          </Page>
-        );
-      })}
+        <Text
+          fixed
+          style={S.pageNo}
+          render={({ pageNumber, totalPages }) => {
+            const rev = hasRevision
+              ? `${report.reportNo ?? "Draft"} · Rev. #${report.revisionNo}`
+              : "";
+            const pg =
+              totalPages > 1 ? `ገጽ ${pageNumber} / ${totalPages}` : "";
+            if (rev && pg) return `${rev}   ${pg}`;
+            return rev || pg;
+          }}
+        />
+      </Page>
     </Document>
   );
 }
@@ -552,19 +570,6 @@ function VoidMark() {
       <Text style={{ fontFamily: "Ethiopic", fontWeight: 700, fontSize: 40, color: "#dc2626" }}>ተሰርዟል</Text>
     </View>
   );
-}
-
-function conditionMeta(item: ReportItem | undefined): string {
-  if (!item) return "";
-  const parts: string[] = [];
-
-  if (item.condition === "new") parts.push("አዲስ / New");
-  else if (item.condition === "used") parts.push("ያገለገለ / Used");
-
-  if (item.origin === "genuine") parts.push("ኦሪጅናል / Genuine");
-  else if (item.origin === "local") parts.push("ሎካል / Local");
-
-  return parts.join("  ·  ");
 }
 
 function Field({

@@ -2,8 +2,12 @@ import { Check } from "lucide-react";
 import type { Messages } from "@/lib/i18n";
 import type { ReportItem, SurveyReport } from "~db/schema";
 import { formatDate } from "@/lib/format";
-
-const ROWS = 22;
+import {
+  REPORT_STAMP_SPEC,
+  formatItemConditionMeta,
+  paginatePrintRows,
+  pairReportItems,
+} from "@/lib/report-pagination";
 
 export function PrintSheet({
   locale,
@@ -21,17 +25,13 @@ export function PrintSheet({
   finalizedByName?: string | null;
   verification?: { qrDataUrl: string; verifyUrl: string; sig: string } | null;
 }) {
-  const replaces = items.filter((i) => i.action === "replace");
-  const repairs = items.filter((i) => i.action === "repair");
+  const { replaces, repairs, rows, recoveryNumbers: recNums } =
+    pairReportItems(items);
   const salvageCount = replaces.filter((i) => i.isRecovery).length;
-  const pages = Math.max(
-    1,
-    Math.ceil(Math.max(replaces.length, repairs.length) / ROWS),
-  );
-  const recNums = replaces
-    .map((x, i) => (x.isRecovery ? i + 1 : null))
-    .filter(Boolean)
-    .join(", ");
+  const pageSlices = paginatePrintRows(rows, {
+    hasVerification: Boolean(verification?.qrDataUrl),
+  });
+  const totalPages = pageSlices.length;
 
   const isFull = report.coverage === "comprehensive";
   const isThird = report.coverage === "third_party";
@@ -53,18 +53,19 @@ export function PrintSheet({
 
   return (
     <div className="space-y-4 print:space-y-0">
-      {Array.from({ length: pages }).map((_, p) => {
-        const isLast = p === pages - 1;
+      {pageSlices.map((slice) => {
+        const p = slice.pageIndex;
+        const isFirst = slice.isFirst;
+        const isLast = slice.isLast;
         return (
           <section
             key={p}
             className="page relative mx-auto mb-4 flex flex-col bg-white text-[#0f172a] shadow-[var(--shadow-sm)] print:mb-0 print:shadow-none"
             style={{
               width: "210mm",
-              height: "296mm",
+              minHeight: "296mm",
               padding: "9mm 10mm 8mm",
-              pageBreakAfter: "always",
-              overflow: "hidden",
+              pageBreakAfter: isLast ? "auto" : "always",
             }}
           >
             {isFinalized && <Stamp />}
@@ -82,160 +83,190 @@ export function PrintSheet({
               </div>
             )}
 
-            {/* 3-Zone Corporate Grid Header */}
-            <header className="grid grid-cols-[26mm_1fr_48mm] items-center gap-[3mm] border-b-[0.5mm] border-[#233e90] pb-[2.5mm]">
-              <div className="flex h-[17mm] items-center justify-start">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src="/logo.jpg"
-                  alt="Awash Insurance S.C."
-                  className="h-full w-auto object-contain"
-                />
-              </div>
+            {isFirst ? (
+              <>
+                {/* 3-Zone Corporate Grid Header */}
+                <header className="grid grid-cols-[26mm_1fr_48mm] items-center gap-[3mm] border-b-[0.5mm] border-[#233e90] pb-[2.5mm]">
+                  <div className="flex h-[17mm] items-center justify-start">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src="/logo.jpg"
+                      alt="Awash Insurance S.C."
+                      className="h-full w-auto object-contain"
+                    />
+                  </div>
 
-              <div className="text-center">
-                <div className="text-[10pt] font-bold tracking-tight text-[#233e90]">
-                  አዋሽ ኢንሹራንስ አ.ማ. · Awash Insurance S.C.
+                  <div className="text-center">
+                    <div className="text-[10pt] font-bold tracking-tight text-[#233e90]">
+                      አዋሽ ኢንሹራንስ አ.ማ. · Awash Insurance S.C.
+                    </div>
+                    <h1 className="mt-[0.5mm] text-[12pt] font-bold leading-tight text-[#0f172a]">
+                      በአደጋ የተጎዱ ተሽከርካሪዎች የአካል ጉዳት ዝርዝር መግለጫ
+                    </h1>
+                    <div className="text-[7.8pt] font-medium text-[#475569]">
+                      Motor Vehicle Accident Damage Assessment Sheet
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-[auto_1fr] gap-x-[2mm] gap-y-[0.8mm] rounded-[1.2mm] border border-[#cbd5e1] bg-[#f8fafc] px-[2.5mm] py-[1.6mm] text-[7.5pt]">
+                    <span className="font-semibold text-[#64748b]">Report No.</span>
+                    <span className="text-right font-mono font-bold tabular-nums text-[#233e90]">
+                      {report.reportNo ?? "DRAFT"}
+                      {(report.revisionNo ?? 0) > 0 ? ` · Rev.${report.revisionNo}` : ""}
+                    </span>
+                    <span className="font-semibold text-[#64748b]">Date</span>
+                    <span className="text-right font-mono font-medium tabular-nums text-[#0f172a]">
+                      {formatDate(report.reportDate)}
+                    </span>
+                    <span className="font-semibold text-[#64748b]">Status</span>
+                    <span
+                      className={`text-right font-semibold ${
+                        report.status === "finalized"
+                          ? "text-[#15803d]"
+                          : report.status === "void"
+                            ? "text-[#dc2626]"
+                            : "text-[#b45309]"
+                      }`}
+                    >
+                      {statusText}
+                    </span>
+                  </div>
+                </header>
+
+                {/* Structured Vehicle & Policy Metadata Grid */}
+                <div className="mt-[2.5mm] grid grid-cols-12 overflow-hidden rounded-[1.2mm] border border-[#cbd5e1] text-[8.4pt]">
+                  {/* Row 1 */}
+                  <div className="col-span-2 flex items-center border-b border-r border-[#e2e8f0] bg-[#f8fafc] px-[2mm] py-[1.2mm] font-semibold text-[#334155]">
+                    የሽፋን ዓይነት
+                  </div>
+                  <div className="col-span-4 flex items-center gap-[3.5mm] border-b border-r border-[#cbd5e1] bg-white px-[2mm] py-[1.2mm]">
+                    <span className="inline-flex items-center gap-1.5 font-medium text-[#0f172a]">
+                      <Box checked={isFull} />
+                      <span className="whitespace-nowrap">ሙሉ ኢንሹራንስ</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 font-medium text-[#0f172a]">
+                      <Box checked={isThird} />
+                      <span className="whitespace-nowrap">ሦስተኛ ወገን</span>
+                    </span>
+                  </div>
+                  <div className="col-span-2 flex items-center border-b border-r border-[#e2e8f0] bg-[#f8fafc] px-[2mm] py-[1.2mm] font-semibold text-[#334155]">
+                    ቀን · Date
+                  </div>
+                  <div className="col-span-4 flex items-center border-b border-[#e2e8f0] bg-white px-[2mm] py-[1.2mm] font-mono tabular-nums text-[#0f172a]">
+                    {formatDate(report.reportDate) || "—"}
+                  </div>
+
+                  {/* Row 2 */}
+                  <div className="col-span-2 flex items-center border-b border-r border-[#e2e8f0] bg-[#f8fafc] px-[2mm] py-[1.2mm] font-semibold text-[#334155]">
+                    የተሽከርካሪ ዓይነት
+                  </div>
+                  <div className="col-span-4 flex items-center border-b border-r border-[#cbd5e1] bg-white px-[2mm] py-[1.2mm] font-medium text-[#0f172a]">
+                    {report.vehicleType || "—"}
+                  </div>
+                  <div className="col-span-2 flex items-center border-b border-r border-[#e2e8f0] bg-[#f8fafc] px-[2mm] py-[1.2mm] font-semibold text-[#334155]">
+                    ቅርንጫፍ · Branch
+                  </div>
+                  <div className="col-span-4 flex items-center border-b border-[#e2e8f0] bg-white px-[2mm] py-[1.2mm] font-medium text-[#0f172a]">
+                    {branchName || String(report.branchId)}
+                  </div>
+
+                  {/* Row 3 */}
+                  <div className="col-span-2 flex items-center border-b border-r border-[#e2e8f0] bg-[#f8fafc] px-[2mm] py-[1.2mm] font-semibold text-[#334155]">
+                    የሠሌዳ ቁጥር
+                  </div>
+                  <div className="col-span-4 flex items-center border-b border-r border-[#cbd5e1] bg-white px-[2mm] py-[1.2mm] font-mono font-bold text-[#0f172a]">
+                    {report.plateNo || "—"}
+                  </div>
+                  <div className="col-span-2 flex items-center border-b border-r border-[#e2e8f0] bg-[#f8fafc] px-[2mm] py-[1.2mm] font-semibold text-[#334155]">
+                    የሻንሲ ቁጥር
+                  </div>
+                  <div className="col-span-4 flex items-center border-b border-[#e2e8f0] bg-white px-[2mm] py-[1.2mm] font-mono text-[8pt] text-[#0f172a]">
+                    {report.chassisNo || "—"}
+                  </div>
+
+                  {/* Row 4 */}
+                  <div className="col-span-2 flex items-center border-r border-[#e2e8f0] bg-[#f8fafc] px-[2mm] py-[1.2mm] font-semibold text-[#334155]">
+                    ሞዴል / ዓ.ም
+                  </div>
+                  <div className="col-span-4 flex items-center gap-2 border-r border-[#cbd5e1] bg-white px-[2mm] py-[1.2mm] text-[#0f172a]">
+                    <span className="font-medium">{report.model || "—"}</span>
+                    {report.manufactureYear && (
+                      <span className="font-mono text-[#475569] tabular-nums">
+                        · {report.manufactureYear}
+                      </span>
+                    )}
+                  </div>
+                  <div className="col-span-2 flex items-center border-r border-[#e2e8f0] bg-[#f8fafc] px-[2mm] py-[1.2mm] font-semibold text-[#334155]">
+                    የሞተር ቁጥር
+                  </div>
+                  <div className="col-span-4 flex items-center bg-white px-[2mm] py-[1.2mm] font-mono text-[8pt] text-[#0f172a]">
+                    {report.engineNo || "—"}
+                  </div>
                 </div>
-                <h1 className="mt-[0.5mm] text-[12pt] font-bold leading-tight text-[#0f172a]">
-                  በአደጋ የተጎዱ ተሽከርካሪዎች የአካል ጉዳት ዝርዝር መግለጫ
-                </h1>
-                <div className="text-[7.8pt] font-medium text-[#475569]">
-                  Motor Vehicle Accident Damage Assessment Sheet
+
+                {/* Color-Coded Summary Metrics Grid */}
+                <div className="mt-[2mm] grid grid-cols-4 divide-x divide-[#cbd5e1] overflow-hidden rounded-[1.2mm] border border-[#cbd5e1] text-[7.8pt]">
+                  <div className="flex items-center justify-between bg-[#fef2f2]/70 px-[2.5mm] py-[1.1mm]">
+                    <span className="font-semibold text-[#991b1b]">
+                      የሚለወጡ · Replaced
+                    </span>
+                    <span className="font-mono text-[9pt] font-bold tabular-nums text-[#dc2626]">
+                      {replaces.length}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between bg-[#eef4fc]/80 px-[2.5mm] py-[1.1mm]">
+                    <span className="font-semibold text-[#05379a]">
+                      የሚስተካከሉ · Repaired
+                    </span>
+                    <span className="font-mono text-[9pt] font-bold tabular-nums text-[#233e90]">
+                      {repairs.length}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between bg-[#fffbeb]/80 px-[2.5mm] py-[1.1mm]">
+                    <span className="font-semibold text-[#92400e]">
+                      ቅሪት · Salvage
+                    </span>
+                    <span className="font-mono text-[9pt] font-bold tabular-nums text-[#b45309]">
+                      {salvageCount}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between bg-[#f8fafc] px-[2.5mm] py-[1.1mm]">
+                    <span className="font-semibold text-[#334155]">
+                      ጠቅላላ · Total Parts
+                    </span>
+                    <span className="font-mono text-[9pt] font-bold tabular-nums text-[#0f172a]">
+                      {replaces.length + repairs.length}
+                    </span>
+                  </div>
                 </div>
-              </div>
-
-              <div className="grid grid-cols-[auto_1fr] gap-x-[2mm] gap-y-[0.8mm] rounded-[1.2mm] border border-[#cbd5e1] bg-[#f8fafc] px-[2.5mm] py-[1.6mm] text-[7.5pt]">
-                <span className="font-semibold text-[#64748b]">Report No.</span>
-                <span className="text-right font-mono font-bold tabular-nums text-[#233e90]">
-                  {report.reportNo ?? "DRAFT"}
-                  {(report.revisionNo ?? 0) > 0 ? ` · Rev.${report.revisionNo}` : ""}
-                </span>
-                <span className="font-semibold text-[#64748b]">Date</span>
-                <span className="text-right font-mono font-medium tabular-nums text-[#0f172a]">
-                  {formatDate(report.reportDate)}
-                </span>
-                <span className="font-semibold text-[#64748b]">Status</span>
-                <span
-                  className={`text-right font-semibold ${
-                    report.status === "finalized"
-                      ? "text-[#15803d]"
-                      : report.status === "void"
-                        ? "text-[#dc2626]"
-                        : "text-[#b45309]"
-                  }`}
-                >
-                  {statusText}
-                </span>
-              </div>
-            </header>
-
-            {/* Structured Vehicle & Policy Metadata Grid */}
-            <div className="mt-[2.5mm] grid grid-cols-12 overflow-hidden rounded-[1.2mm] border border-[#cbd5e1] text-[8.4pt]">
-              {/* Row 1 */}
-              <div className="col-span-2 flex items-center border-b border-r border-[#e2e8f0] bg-[#f8fafc] px-[2mm] py-[1.2mm] font-semibold text-[#334155]">
-                የሽፋን ዓይነት
-              </div>
-              <div className="col-span-4 flex items-center gap-[3.5mm] border-b border-r border-[#cbd5e1] bg-white px-[2mm] py-[1.2mm]">
-                <span className="inline-flex items-center gap-1.5 font-medium text-[#0f172a]">
-                  <Box checked={isFull} />
-                  <span className="whitespace-nowrap">ሙሉ ኢንሹራንስ</span>
-                </span>
-                <span className="inline-flex items-center gap-1.5 font-medium text-[#0f172a]">
-                  <Box checked={isThird} />
-                  <span className="whitespace-nowrap">ሦስተኛ ወገን</span>
-                </span>
-              </div>
-              <div className="col-span-2 flex items-center border-b border-r border-[#e2e8f0] bg-[#f8fafc] px-[2mm] py-[1.2mm] font-semibold text-[#334155]">
-                ቀን · Date
-              </div>
-              <div className="col-span-4 flex items-center border-b border-[#e2e8f0] bg-white px-[2mm] py-[1.2mm] font-mono tabular-nums text-[#0f172a]">
-                {formatDate(report.reportDate) || "—"}
-              </div>
-
-              {/* Row 2 */}
-              <div className="col-span-2 flex items-center border-b border-r border-[#e2e8f0] bg-[#f8fafc] px-[2mm] py-[1.2mm] font-semibold text-[#334155]">
-                የተሽከርካሪ ዓይነት
-              </div>
-              <div className="col-span-4 flex items-center border-b border-r border-[#cbd5e1] bg-white px-[2mm] py-[1.2mm] font-medium text-[#0f172a]">
-                {report.vehicleType || "—"}
-              </div>
-              <div className="col-span-2 flex items-center border-b border-r border-[#e2e8f0] bg-[#f8fafc] px-[2mm] py-[1.2mm] font-semibold text-[#334155]">
-                ቅርንጫፍ · Branch
-              </div>
-              <div className="col-span-4 flex items-center border-b border-[#e2e8f0] bg-white px-[2mm] py-[1.2mm] font-medium text-[#0f172a]">
-                {branchName || String(report.branchId)}
-              </div>
-
-              {/* Row 3 */}
-              <div className="col-span-2 flex items-center border-b border-r border-[#e2e8f0] bg-[#f8fafc] px-[2mm] py-[1.2mm] font-semibold text-[#334155]">
-                የሠሌዳ ቁጥር
-              </div>
-              <div className="col-span-4 flex items-center border-b border-r border-[#cbd5e1] bg-white px-[2mm] py-[1.2mm] font-mono font-bold text-[#0f172a]">
-                {report.plateNo || "—"}
-              </div>
-              <div className="col-span-2 flex items-center border-b border-r border-[#e2e8f0] bg-[#f8fafc] px-[2mm] py-[1.2mm] font-semibold text-[#334155]">
-                የሻንሲ ቁጥር
-              </div>
-              <div className="col-span-4 flex items-center border-b border-[#e2e8f0] bg-white px-[2mm] py-[1.2mm] font-mono text-[8pt] text-[#0f172a]">
-                {report.chassisNo || "—"}
-              </div>
-
-              {/* Row 4 */}
-              <div className="col-span-2 flex items-center border-r border-[#e2e8f0] bg-[#f8fafc] px-[2mm] py-[1.2mm] font-semibold text-[#334155]">
-                ሞዴል / ዓ.ም
-              </div>
-              <div className="col-span-4 flex items-center gap-2 border-r border-[#cbd5e1] bg-white px-[2mm] py-[1.2mm] text-[#0f172a]">
-                <span className="font-medium">{report.model || "—"}</span>
-                {report.manufactureYear && (
-                  <span className="font-mono text-[#475569] tabular-nums">
-                    · {report.manufactureYear}
+              </>
+            ) : (
+              <header className="flex items-center justify-between border-b-[0.45mm] border-[#233e90] pb-[1.8mm] text-[7.8pt]">
+                <div className="flex items-center gap-2">
+                  <span className="font-bold text-[#233e90]">
+                    Awash Insurance S.C.
                   </span>
-                )}
-              </div>
-              <div className="col-span-2 flex items-center border-r border-[#e2e8f0] bg-[#f8fafc] px-[2mm] py-[1.2mm] font-semibold text-[#334155]">
-                የሞተር ቁጥር
-              </div>
-              <div className="col-span-4 flex items-center bg-white px-[2mm] py-[1.2mm] font-mono text-[8pt] text-[#0f172a]">
-                {report.engineNo || "—"}
-              </div>
-            </div>
-
-            {/* Color-Coded Summary Metrics Grid */}
-            <div className="mt-[2mm] grid grid-cols-4 divide-x divide-[#cbd5e1] overflow-hidden rounded-[1.2mm] border border-[#cbd5e1] text-[7.8pt]">
-              <div className="flex items-center justify-between bg-[#fef2f2]/70 px-[2.5mm] py-[1.1mm]">
-                <span className="font-semibold text-[#991b1b]">
-                  የሚለወጡ · Replaced
-                </span>
-                <span className="font-mono text-[9pt] font-bold tabular-nums text-[#dc2626]">
-                  {replaces.length}
-                </span>
-              </div>
-              <div className="flex items-center justify-between bg-[#eef4fc]/80 px-[2.5mm] py-[1.1mm]">
-                <span className="font-semibold text-[#05379a]">
-                  የሚስተካከሉ · Repaired
-                </span>
-                <span className="font-mono text-[9pt] font-bold tabular-nums text-[#233e90]">
-                  {repairs.length}
-                </span>
-              </div>
-              <div className="flex items-center justify-between bg-[#fffbeb]/80 px-[2.5mm] py-[1.1mm]">
-                <span className="font-semibold text-[#92400e]">
-                  ቅሪት · Salvage
-                </span>
-                <span className="font-mono text-[9pt] font-bold tabular-nums text-[#b45309]">
-                  {salvageCount}
-                </span>
-              </div>
-              <div className="flex items-center justify-between bg-[#f8fafc] px-[2.5mm] py-[1.1mm]">
-                <span className="font-semibold text-[#334155]">
-                  ጠቅላላ · Total Parts
-                </span>
-                <span className="font-mono text-[9pt] font-bold tabular-nums text-[#0f172a]">
-                  {replaces.length + repairs.length}
-                </span>
-              </div>
-            </div>
+                  <span className="text-[#94a3b8]">·</span>
+                  <span className="font-mono font-bold text-[#0f172a]">
+                    {report.reportNo ?? "DRAFT"}
+                  </span>
+                  <span className="text-[#94a3b8]">·</span>
+                  <span className="font-mono font-semibold text-[#334155]">
+                    {report.plateNo || "—"}
+                  </span>
+                  {report.vehicleType && (
+                    <>
+                      <span className="text-[#94a3b8]">·</span>
+                      <span className="text-[#475569]">{report.vehicleType}</span>
+                    </>
+                  )}
+                </div>
+                <div className="font-mono text-[7.5pt] text-[#475569]">
+                  {branchName || String(report.branchId)} · ገጽ {p + 1} /{" "}
+                  {totalPages}
+                </div>
+              </header>
+            )}
 
             {/* Dual-Category Parts Grid (Replaced vs Repaired) */}
             <div className="mt-[2mm] flex-1 overflow-hidden rounded-[1.2mm] border border-[#94a3b8]">
@@ -263,17 +294,16 @@ export function PrintSheet({
 
               {/* Grid Body Rows */}
               <div className="divide-y divide-[#cbd5e1]">
-                {Array.from({ length: ROWS }).map((_, r) => {
-                  const i = p * ROWS + r;
-                  const a = replaces[i];
-                  const b = repairs[i];
-                  const aMeta = conditionMeta(a);
-                  const bMeta = conditionMeta(b);
+                {slice.rows.map((row, r) => {
+                  const a = row.replace;
+                  const b = row.repair;
+                  const aMeta = formatItemConditionMeta(a);
+                  const bMeta = formatItemConditionMeta(b);
                   const isEven = r % 2 === 1;
 
                   return (
                     <div
-                      key={r}
+                      key={row.serial}
                       className="grid min-h-[6.65mm] grid-cols-[9mm_minmax(0,1fr)_9mm_minmax(0,1fr)] items-stretch"
                     >
                       {/* Replaced Index */}
@@ -286,7 +316,7 @@ export function PrintSheet({
                               : "bg-white text-[#94a3b8]"
                         }`}
                       >
-                        {a ? i + 1 : ""}
+                        {a ? row.serial : ""}
                       </div>
 
                       {/* Replaced Item Cell */}
@@ -344,7 +374,7 @@ export function PrintSheet({
                               : "bg-white text-[#94a3b8]"
                         }`}
                       >
-                        {b ? i + 1 : ""}
+                        {b ? row.serial : ""}
                       </div>
 
                       {/* Repaired Item Cell */}
@@ -450,11 +480,11 @@ export function PrintSheet({
               </div>
             )}
 
-            {pages > 1 && (
+            {totalPages > 1 && (
               <div className="mt-[1.5mm] flex items-center justify-between text-[7.5pt] font-mono tabular-nums text-[#64748b]">
                 <span>Awash Insurance S.C. · {report.reportNo ?? "DRAFT"}</span>
                 <span>
-                  ገጽ {p + 1} / {pages}
+                  ገጽ {p + 1} / {totalPages}
                 </span>
               </div>
             )}
@@ -470,10 +500,11 @@ function Stamp() {
     <div
       className="pointer-events-none absolute z-10"
       style={{
-        bottom: "25mm",
-        right: "15mm",
-        width: "45mm",
-        transform: "rotate(-12deg)",
+        bottom: `${REPORT_STAMP_SPEC.bottomMm}mm`,
+        right: `${REPORT_STAMP_SPEC.rightMm}mm`,
+        width: `${REPORT_STAMP_SPEC.widthMm}mm`,
+        height: `${REPORT_STAMP_SPEC.heightMm}mm`,
+        transform: `rotate(${REPORT_STAMP_SPEC.rotateDeg}deg)`,
       }}
       aria-hidden
     >
@@ -482,27 +513,14 @@ function Stamp() {
         src="/stamp.png"
         alt=""
         style={{
-          width: "45mm",
-          height: "45mm",
+          width: `${REPORT_STAMP_SPEC.widthMm}mm`,
+          height: `${REPORT_STAMP_SPEC.heightMm}mm`,
           objectFit: "contain",
-          opacity: 0.85,
+          opacity: REPORT_STAMP_SPEC.opacity,
         }}
       />
     </div>
   );
-}
-
-function conditionMeta(item: ReportItem | undefined): string {
-  if (!item) return "";
-  const parts: string[] = [];
-
-  if (item.condition === "new") parts.push("አዲስ / New");
-  else if (item.condition === "used") parts.push("ያገለገለ / Used");
-
-  if (item.origin === "genuine") parts.push("ኦሪጅናል / Genuine");
-  else if (item.origin === "local") parts.push("ሎካል / Local");
-
-  return parts.join(" · ");
 }
 
 function Box({ checked }: { checked: boolean }) {
