@@ -314,6 +314,8 @@ if (!url) {
         max: Number(process.env.PG_POOL_MAX ?? 15) || 15,
         idleTimeoutMillis: 30_000,
         connectionTimeoutMillis: 3_000,
+        keepAlive: true,
+        keepAliveInitialDelayMillis: 10_000,
         statement_timeout: statementTimeoutMs,
         idle_in_transaction_session_timeout: 15_000,
         options: "-c lock_timeout=5000",

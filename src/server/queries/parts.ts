@@ -16,10 +16,32 @@ export type PartHit = {
 };
 
 const PARTS_CACHE_TTL_MS = 60_000;
-const topPartsCache = new Map<number, { rows: PartHit[]; expiresAt: number }>();
+
+export type UnmatchedCustomPartRow = {
+  en: string | null;
+  am: string | null;
+  timesUsed: number;
+  dateAdded: string | null;
+  lastUsed: string | null;
+  surveyorName: string | null;
+};
+
+type PartsCacheStore = {
+  topParts: Map<number, { rows: PartHit[]; expiresAt: number }>;
+};
+
+const gParts = globalThis as unknown as { __awashPartsCache?: PartsCacheStore };
+function getPartsCache(): PartsCacheStore {
+  if (!gParts.__awashPartsCache) {
+    gParts.__awashPartsCache = {
+      topParts: new Map(),
+    };
+  }
+  return gParts.__awashPartsCache;
+}
 
 export function invalidatePartsCache() {
-  topPartsCache.clear();
+  getPartsCache().topParts.clear();
 }
 
 export async function searchParts(q: string, limit = 40): Promise<PartHit[]> {
@@ -32,6 +54,7 @@ export async function searchParts(q: string, limit = 40): Promise<PartHit[]> {
 // ADDED: Fetch top used parts for the empty search state (cached for 60s)
 export async function listTopParts(limit: number = 24): Promise<PartHit[]> {
   const now = Date.now();
+  const topPartsCache = getPartsCache().topParts;
   const cached = topPartsCache.get(limit);
   if (cached && cached.expiresAt > now) {
     return cached.rows;
@@ -59,7 +82,7 @@ export async function listTopParts(limit: number = 24): Promise<PartHit[]> {
     names: r.names,
     usageCount: r.usage_count,
   }));
-  topPartsCache.set(limit, { rows: mapped, expiresAt: now + PARTS_CACHE_TTL_MS });
+  getPartsCache().topParts.set(limit, { rows: mapped, expiresAt: now + PARTS_CACHE_TTL_MS });
   return mapped;
 }
 
@@ -81,7 +104,7 @@ export async function listPartsAdmin(limit = 200) {
 }
 
 // Queries unmatched custom parts directly from report_items (safe even when v_custom_items_unmatched view isn't migrated)
-export async function listUnmatchedCustomParts() {
+export async function listUnmatchedCustomParts(): Promise<UnmatchedCustomPartRow[]> {
   type UnmatchedRow = {
     en: string | null;
     am: string | null;
@@ -165,32 +188,35 @@ export async function listPartsPaged(opts: {
     ? sql`where ${sql.join(conds, sql` and `)}`
     : sql``;
 
-  const rows = await db.execute<{
-    id: string;
-    code: string | null;
-    is_active: boolean;
-    usage_count: number;
-    source: string;
-    en: string | null;
-    am: string | null;
-  }>(sql`
-    select
-      p.id, p.code, p.is_active, p.usage_count, p.source,
-      max(case when pt.lang = 'en' then pt.name end) as en,
-      max(case when pt.lang = 'am' then pt.name end) as am
-    from parts p
-    left join part_translations pt on pt.part_id = p.id
-    ${where}
-    group by p.id
-    order by p.usage_count desc, p.created_at desc
-    limit ${pageSize} offset ${offset}
-  `);
+  const [rows, countRes] = await Promise.all([
+    db.execute<{
+      id: string;
+      code: string | null;
+      is_active: boolean;
+      usage_count: number;
+      source: string;
+      en: string | null;
+      am: string | null;
+    }>(sql`
+      select
+        p.id, p.code, p.is_active, p.usage_count, p.source,
+        max(case when pt.lang = 'en' then pt.name end) as en,
+        max(case when pt.lang = 'am' then pt.name end) as am
+      from parts p
+      left join part_translations pt on pt.part_id = p.id
+      ${where}
+      group by p.id
+      order by p.usage_count desc, p.created_at desc
+      limit ${pageSize} offset ${offset}
+    `),
+    db.execute<{ count: number }>(sql`
+      select count(*)::int as count
+      from parts p
+      ${where}
+    `),
+  ]);
 
-  const [{ count }] = (await db.execute<{ count: number }>(sql`
-    select count(*)::int as count
-    from parts p
-    ${where}
-  `)).rows;
+  const count = Number(countRes.rows[0]?.count ?? 0);
 
   return { rows: rows.rows, total: count, page, pageSize };
 }

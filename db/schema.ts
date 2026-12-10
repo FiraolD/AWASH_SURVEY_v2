@@ -72,6 +72,7 @@ export const users = pgTable("users", {
     partLangUq: uniqueIndex("part_translations_part_id_lang_key").on(t.partId, t.lang),
     unq: unique("part_translations_part_id_lang_key").on(t.partId, t.lang),
     langIdx:    index("part_translations_lang_idx").on(t.lang),
+    nameNormIdx: index("part_translations_name_norm_idx").on(t.nameNorm),
   }));
   
   export const parts = pgTable("parts", {
@@ -84,7 +85,13 @@ export const users = pgTable("users", {
     createdBy:  uuid("created_by").references(() => users.id),
     createdAt:  timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt:  timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-  });
+  }, (t) => ({
+    activeUsageIdx: index("parts_active_usage_idx").on(
+      t.isActive,
+      t.usageCount.desc(),
+      t.createdAt.desc(),
+    ),
+  }));
   
   export const reportCounters = pgTable("report_counters", {
     branchId: integer("branch_id").notNull().references(() => branches.id),
@@ -122,6 +129,9 @@ export const users = pgTable("users", {
     surveyorIdx:   index("reports_surveyor_idx").on(t.surveyorId, t.status),
     plateIdx:      index("reports_plate_idx").on(sql`upper(${t.plateNo})`),
     chassisIdx:    index("reports_chassis_idx").on(sql`upper(${t.chassisNo})`),
+    statusCreatedIdx: index("reports_status_created_idx").on(t.status, t.createdAt.desc()),
+    branchStatusDateIdx: index("reports_branch_status_date_idx").on(t.branchId, t.status, t.reportDate),
+    surveyorCreatedIdx: index("reports_surveyor_created_idx").on(t.surveyorId, t.createdAt.desc()),
   }));
   
   export const reportItems = pgTable("report_items", {
@@ -140,6 +150,9 @@ export const users = pgTable("users", {
   }, (t) => ({
     positionUq: uniqueIndex("items_position_uq").on(t.reportId, t.action, t.position),
     partIdx:    index("report_items_part_idx").on(t.partId),
+    unmatchedIdx: index("report_items_unmatched_idx")
+      .on(t.createdAt.desc())
+      .where(sql`${t.partId} is null`),
   }));
   
   export const auditLog = pgTable("audit_log", {
@@ -157,6 +170,7 @@ export const users = pgTable("users", {
   }, (t) => ({
     entityIdx: index("audit_entity_idx").on(t.entity, t.entityId, t.at),
     actorIdx:  index("audit_log_actor_idx").on(t.actorId, t.at),
+    atDescIdx: index("audit_log_at_desc_idx").on(t.at.desc()),
   }));
   
 export const rateLimits = pgTable(

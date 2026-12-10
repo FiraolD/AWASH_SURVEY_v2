@@ -8,6 +8,7 @@ import { safe } from "@/server/action-utils";
 import { getSupervisorBranchRestriction, requireUser } from "@/server/permissions";
 import { withActor, type Tx } from "@/server/audit";
 import { invalidatePartsCache } from "@/server/queries/parts";
+import { invalidateDashboardStatsCache } from "@/server/queries/reports";
 import { maybeAutoPromoteOnItemInsert, normalizePartLabel } from "@/server/parts/autoPromote";
 import { newItemSchema } from "@/lib/zod";
 
@@ -127,11 +128,14 @@ export async function addItem(input: unknown) {
       },
     );
 
-    if (autoPromoted) {
+    if (data.partId === null || autoPromoted) {
       invalidatePartsCache();
+    }
+    if (autoPromoted) {
       revalidatePath("/[locale]/admin/parts", "page");
       revalidatePath("/[locale]/admin/custom-parts", "page");
     }
+    invalidateDashboardStatsCache();
     revalidatePath(`/reports/${data.reportId}`);
     return row;
   });
@@ -158,7 +162,11 @@ export async function removeItem(itemId: string) {
       },
     );
 
-    if (result.reportId) revalidatePath(`/reports/${result.reportId}`);
+    if (result.reportId) {
+      invalidatePartsCache();
+      invalidateDashboardStatsCache();
+      revalidatePath(`/reports/${result.reportId}`);
+    }
     return result;
   });
 }
@@ -331,7 +339,11 @@ export async function bulkDeleteItems(ids: string[]) {
       },
     );
 
-    if (result.reportId) revalidatePath(`/reports/${result.reportId}`);
+    if (result.reportId) {
+      invalidatePartsCache();
+      invalidateDashboardStatsCache();
+      revalidatePath(`/reports/${result.reportId}`);
+    }
     return result;
   });
 }

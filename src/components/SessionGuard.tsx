@@ -1,12 +1,17 @@
 "use client";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { signOut } from "next-auth/react";
 
-/** Checks every 2 minutes (and when the tab becomes visible again) that the user is still signed in and active. */
+const VISIBILITY_COOLDOWN_MS = 30_000;
+
+/** Checks every 2 minutes (and when the tab becomes visible again after cooldown) that the user is still signed in and active. */
 export function SessionGuard() {
+  const lastCheckRef = useRef(Date.now());
+
   useEffect(() => {
     let stopped = false;
     const check = async () => {
+      lastCheckRef.current = Date.now();
       try {
         const r = await fetch("/api/session", { cache: "no-store" });
         if (r.status === 401 && !stopped) {
@@ -28,7 +33,12 @@ export function SessionGuard() {
       }
     };
     const onVisible = () => {
-      if (document.visibilityState === "visible") void check();
+      if (
+        document.visibilityState === "visible" &&
+        Date.now() - lastCheckRef.current >= VISIBILITY_COOLDOWN_MS
+      ) {
+        void check();
+      }
     };
     const t = setInterval(check, 120_000);
     document.addEventListener("visibilitychange", onVisible);

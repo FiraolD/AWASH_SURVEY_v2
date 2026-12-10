@@ -8,6 +8,7 @@ import { UserError } from "@/lib/action-result";
 import { safe } from "@/server/action-utils";
 import { can, getSupervisorBranchRestriction, requireUser } from "@/server/permissions";
 import { withActor } from "@/server/audit";
+import { invalidateDashboardStatsCache } from "@/server/queries/reports";
 import { formatErrorDetails, recordErrorLog } from "@/lib/system/errorLog";
 import {
   draftHeaderSchema,
@@ -16,6 +17,7 @@ import {
 } from "@/lib/zod";
 
 function revalidateReportPaths(reportId: string) {
+  invalidateDashboardStatsCache();
   revalidatePath(`/reports/${reportId}`);
   revalidatePath(`/en/reports/${reportId}`);
   revalidatePath(`/am/reports/${reportId}`);
@@ -47,16 +49,18 @@ export async function createDraftReport() {
         throw new Error("Your account is not assigned to a branch. Contact an administrator.");
       }
 
-      // Housekeeping: drop empty drafts nobody touched for 14 days (a few per call)
-      await tx.execute(sql`
-        delete from survey_reports
-        where id in (
-          select r.id from survey_reports r
-          where r.status = 'draft' and r.created_at < now() - interval '14 days'
-            and r.plate_no is null and r.chassis_no is null and r.vehicle_type is null
-            and r.model is null and r.coverage is null
-            and not exists (select 1 from report_items i where i.report_id = r.id)
-          limit 50)`);
+      // Housekeeping: periodically drop empty drafts nobody touched for 14 days (~10% of calls)
+      if (!isUsingMockDb() && Math.random() < 0.1) {
+        await tx.execute(sql`
+          delete from survey_reports
+          where id in (
+            select r.id from survey_reports r
+            where r.status = 'draft' and r.created_at < now() - interval '14 days'
+              and r.plate_no is null and r.chassis_no is null and r.vehicle_type is null
+              and r.model is null and r.coverage is null
+              and not exists (select 1 from report_items i where i.report_id = r.id)
+            limit 50)`);
+      }
 
       // Reuse this surveyor's untouched draft instead of piling up empty ones
       const reuse = await tx.execute<{ id: string }>(sql`
@@ -91,6 +95,7 @@ export async function createDraftReport() {
     },
   );
 
+  invalidateDashboardStatsCache();
   return id;
 }
 

@@ -18,23 +18,27 @@ export default async function AdminUsersPage({
   }>;
 }) {
   const { locale } = await params;
-  const administrator = await requireRole("admin");
-  const sp = await searchParams;
+  const [administrator, sp] = await Promise.all([
+    requireRole("admin"),
+    searchParams,
+  ]);
 
   const currentLocale: Locale = isLocale(locale) ? locale : "am";
   const messages = getMessages(currentLocale);
 
-  const branches = await listBranches();
-
-  const { rows, total, page, pageSize } = await listUsersPaged({
-    q: sp.q,
-    role:
-      (sp.role as "admin" | "supervisor" | "surveyor" | undefined) ||
-      undefined,
-    branchId: sp.branch ? Number(sp.branch) : undefined,
-    active: (sp.active as "all" | "active" | "inactive") ?? "all",
-    page: sp.page ? Number(sp.page) : 1,
-  });
+  const [branches, paged] = await Promise.all([
+    listBranches(),
+    listUsersPaged({
+      q: sp.q,
+      role:
+        (sp.role as "admin" | "supervisor" | "surveyor" | undefined) ||
+        undefined,
+      branchId: sp.branch ? Number(sp.branch) : undefined,
+      active: (sp.active as "all" | "active" | "inactive") ?? "all",
+      page: sp.page ? Number(sp.page) : 1,
+    }),
+  ]);
+  const { rows, total, page, pageSize } = paged;
 
   return (
     <section className="space-y-6">

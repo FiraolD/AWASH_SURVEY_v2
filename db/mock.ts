@@ -1306,6 +1306,39 @@ function createDbInstance(store: MockStore, actor: ActorContext) {
         return { rows: sorted.slice(0, 500) };
       }
 
+      // 50. monthly_branch_report_stats (single GROUP BY aggregate query)
+      if (qLower.includes("monthly_branch_report_stats")) {
+        const fromDate = String(params[0] ?? "").slice(0, 10);
+        const toDate = String(params[1] ?? "").slice(0, 10);
+        const grouped = new Map<
+          string,
+          { branch_id: number; status: string; all_count: number; month_count: number }
+        >();
+        for (const r of store.survey_reports) {
+          const status = String(r.status ?? "draft");
+          const key = `${r.branchId}::${status}`;
+          let entry = grouped.get(key);
+          if (!entry) {
+            entry = {
+              branch_id: Number(r.branchId),
+              status,
+              all_count: 0,
+              month_count: 0,
+            };
+            grouped.set(key, entry);
+          }
+          entry.all_count += 1;
+          const rDate =
+            r.reportDate instanceof Date
+              ? r.reportDate.toISOString().slice(0, 10)
+              : String(r.reportDate ?? "").slice(0, 10);
+          if ((!fromDate || rDate >= fromDate) && (!toDate || rDate <= toDate)) {
+            entry.month_count += 1;
+          }
+        }
+        return { rows: Array.from(grouped.values()) };
+      }
+
       // 5a. getBranchReportsCountThisMonth (aggregate)
       if (qLower.includes("group by b.id, b.code, b.names")) {
         const fromDate = String(params[0] ?? "");

@@ -29,20 +29,21 @@ export default async function AdminPartsPage({
   const user = await requireCapability("parts.view");
   const canEdit = can(user.role, "parts.edit");
   const sp = await searchParams;
-  const [unmatched, autoPromoteSettings] = canEdit
-    ? await Promise.all([listUnmatchedCustomParts(), getAutoPromoteSettings()])
-    : [[], null];
+  const [unmatched, autoPromoteSettings, paged] = await Promise.all([
+    canEdit ? listUnmatchedCustomParts() : Promise.resolve([]),
+    canEdit ? getAutoPromoteSettings() : Promise.resolve(null),
+    listPartsPaged({
+      q: sp.q,
+      active: (sp.active as "all" | "active" | "inactive") ?? "all",
+      page: sp.page ? Number(sp.page) : 1,
+      pageSize: sp.size ? Number(sp.size) : 25,
+    }),
+  ]);
   const waiting = unmatched.length;
   const qualifyingWaiting = autoPromoteSettings
     ? unmatched.filter((u) => u.timesUsed >= autoPromoteSettings.threshold).length
     : 0;
-
-  const { rows, total, page, pageSize } = await listPartsPaged({
-    q: sp.q,
-    active: (sp.active as "all" | "active" | "inactive") ?? "all",
-    page: sp.page ? Number(sp.page) : 1,
-    pageSize: sp.size ? Number(sp.size) : 25,
-  });
+  const { rows, total, page, pageSize } = paged;
 
   return (
     <section className="space-y-6">

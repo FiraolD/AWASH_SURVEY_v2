@@ -35,12 +35,14 @@ export default async function ReportsPage({
   params: Promise<{ locale: string }>;
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
-  const { locale } = await params;
-  const sp = await searchParams;
+  const [{ locale }, sp, user, branches] = await Promise.all([
+    params,
+    searchParams,
+    getActiveSession(),
+    listBranches(),
+  ]);
   const currentLocale: Locale = isLocale(locale) ? locale : "am";
   const messages = getMessages(currentLocale);
-  const user = await getActiveSession();
-  const branches = await listBranches();
 
   const tr = (am: string, en: string) => (currentLocale === "am" ? am : en);
 
@@ -52,28 +54,25 @@ export default async function ReportsPage({
       : branches;
   const showSurveyor = role === "admin" || role === "supervisor";
   const canSeeStats = role === "admin" || role === "supervisor";
-
-  const [monthlyStats, slaStats] = canSeeStats
-    ? await Promise.all([
-        getMonthlyBranchReportStats(),
-        getSurveySlaStats(restrictedBranchId),
-      ])
-    : [null, null];
-
   const pageSize = sp.size ? Number(sp.size) : 10;
 
-  const { rows, total, page } = await listReportsPaged({
-    plate: sp.plate,
-    chassis: sp.chassis,
-    status: (sp.status as "draft" | "finalized" | "void" | undefined) || undefined,
-    branchId:
-      restrictedBranchId ?? (sp.branch ? Number(sp.branch) : undefined),
-    dateFrom: sp.from,
-    dateTo: sp.to,
-    surveyorId: role === "surveyor" ? user?.id : undefined,
-    page: sp.page ? Number(sp.page) : 1,
-    pageSize,
-  });
+  const [monthlyStats, slaStats, pagedReports] = await Promise.all([
+    canSeeStats ? getMonthlyBranchReportStats() : Promise.resolve(null),
+    canSeeStats ? getSurveySlaStats(restrictedBranchId) : Promise.resolve(null),
+    listReportsPaged({
+      plate: sp.plate,
+      chassis: sp.chassis,
+      status: (sp.status as "draft" | "finalized" | "void" | undefined) || undefined,
+      branchId:
+        restrictedBranchId ?? (sp.branch ? Number(sp.branch) : undefined),
+      dateFrom: sp.from,
+      dateTo: sp.to,
+      surveyorId: role === "surveyor" ? user?.id : undefined,
+      page: sp.page ? Number(sp.page) : 1,
+      pageSize,
+    }),
+  ]);
+  const { rows, total, page } = pagedReports;
 
   const statusMeta: Record<
     string,

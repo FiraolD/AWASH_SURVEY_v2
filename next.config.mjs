@@ -20,14 +20,15 @@ const nextConfig = {
   allowedDevOrigins: ["10.1.12.21"],
 
   // ---------------------------------------------------------------
-  // Experiments (Windows Stability & Proxy Server Actions)
+  // Experiments (Windows Stability, Bundle Optimization & Proxy Server Actions)
   // ---------------------------------------------------------------
   experimental: {
+    optimizePackageImports: ["lucide-react", "recharts"],
     serverActions: {
       bodySizeLimit: "4mb",
       allowedOrigins: [
         ...(isDevelopment
-          ? ["localhost:3099", "127.0.0.1:3099", "localhost:3099", "127.0.0.1:3099", "10.1.12.21:3099"]
+          ? ["localhost:3000", "127.0.0.1:3000", "localhost:3099", "127.0.0.1:3099"]
           : []),
         ...(process.env.K_SERVICE ? ["*.run.app", "*.*.run.app"] : []),
         ...(appHost ? [appHost] : []),
@@ -35,9 +36,8 @@ const nextConfig = {
     },
 
     // Windows: the worker pool used for compilation is unreliable.
-    // Compile in the main process instead. Slower, but stable.
-    workerThreads: false,
-    cpus: 1,
+    // Restrict to single worker only on win32; Linux/Cloud builds use all cores.
+    ...(process.platform === "win32" ? { workerThreads: false, cpus: 1 } : {}),
   },
 
   // ---------------------------------------------------------------
@@ -126,10 +126,39 @@ const nextConfig = {
         ],
       },
 
-  
       {
-        source: "/_next/:path*",
+        source: "/_next/data/:path*",
         headers: [{ key: "Cache-Control", value: "no-cache" }],
+      },
+
+      {
+        source: "/fonts/:path*",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=31536000, immutable",
+          },
+        ],
+      },
+
+      {
+        source: "/logo.jpg",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=86400, stale-while-revalidate=604800",
+          },
+        ],
+      },
+
+      {
+        source: "/stamp.png",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=86400, stale-while-revalidate=604800",
+          },
+        ],
       },
     ];
   },

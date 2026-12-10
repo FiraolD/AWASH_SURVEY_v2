@@ -66,40 +66,41 @@ export async function listUsersPaged(opts: {
     ? sql`where ${sql.join(conds, sql` and `)}`
     : sql``;
 
-  const rows = await db.execute<{
-    id: string;
-    username: string; // <-- ADDED
-    email: string;
-    full_name: string;
-    phone: string | null;
-    role: "admin" | "supervisor" | "surveyor";
-    branch_id: number | null;
-    branch_scope: "all" | "branch" | null;
-    branch_code: string | null;
-    branch_names: Record<string, string> | null;
-    preferred_lang: string;
-    is_active: boolean;
-    last_login_at: string | null;
-    created_at: string;
-  }>(sql`
-    select
-      u.id, u.username, u.email, u.full_name, u.phone, u.role,
-      u.branch_id, u.branch_scope, u.preferred_lang, u.is_active,
-      u.last_login_at, u.created_at,
-      b.code as branch_code,
-      b.names as branch_names
-    from users u
-    left join branches b on b.id = u.branch_id
-    ${where}
-    order by u.is_active desc, u.created_at desc
-    limit ${pageSize} offset ${offset}
-  `);
-
-  const [{ count }] = (
-    await db.execute<{ count: number }>(
+  const [rows, countRes] = await Promise.all([
+    db.execute<{
+      id: string;
+      username: string;
+      email: string;
+      full_name: string;
+      phone: string | null;
+      role: "admin" | "supervisor" | "surveyor";
+      branch_id: number | null;
+      branch_scope: "all" | "branch" | null;
+      branch_code: string | null;
+      branch_names: Record<string, string> | null;
+      preferred_lang: string;
+      is_active: boolean;
+      last_login_at: string | null;
+      created_at: string;
+    }>(sql`
+      select
+        u.id, u.username, u.email, u.full_name, u.phone, u.role,
+        u.branch_id, u.branch_scope, u.preferred_lang, u.is_active,
+        u.last_login_at, u.created_at,
+        b.code as branch_code,
+        b.names as branch_names
+      from users u
+      left join branches b on b.id = u.branch_id
+      ${where}
+      order by u.is_active desc, u.created_at desc
+      limit ${pageSize} offset ${offset}
+    `),
+    db.execute<{ count: number }>(
       sql`select count(*)::int as count from users u ${where}`,
-    )
-  ).rows;
+    ),
+  ]);
+
+  const [{ count }] = countRes.rows;
 
   return {
     rows: rows.rows.map((r) => ({

@@ -60,18 +60,21 @@ export async function listAuditEntries(filters: AuditFilters = {}) {
 
   const where = conds.length ? sql`where ${sql.join(conds, sql` and `)}` : sql``;
 
-  const rows = await db.execute<AuditRow>(sql`
-    select id, at, actor_id, actor_email, entity, entity_id, action,
-           changes, diff, row_pk
-    from audit_log
-    ${where}
-    order by at desc
-    limit ${pageSize} offset ${offset}
-  `);
+  const [rows, countRes] = await Promise.all([
+    db.execute<AuditRow>(sql`
+      select id, at, actor_id, actor_email, entity, entity_id, action,
+             changes, diff, row_pk
+      from audit_log
+      ${where}
+      order by at desc
+      limit ${pageSize} offset ${offset}
+    `),
+    db.execute<{ count: number }>(
+      sql`select count(*)::int as count from audit_log ${where}`,
+    ),
+  ]);
 
-  const [{ count }] = (
-    await db.execute<{ count: number }>(sql`select count(*)::int as count from audit_log ${where}`)
-  ).rows;
+  const [{ count }] = countRes.rows;
 
   return { rows: await enrich(rows.rows), total: count, page, pageSize };
 }
@@ -91,20 +94,22 @@ async function enrich(rows: AuditRow[]): Promise<AuditRow[]> {
     if (r.entity === "parts" && UUID.test(r.entity_id)) partIds.add(r.entity_id);
   }
 
-  const reports: { id: string; reportNo: string | null; plateNo: string | null }[] = reportIds.size
-    ? await db
-        .select({ id: surveyReports.id, reportNo: surveyReports.reportNo, plateNo: surveyReports.plateNo })
-        .from(surveyReports)
-        .where(inArray(surveyReports.id, [...reportIds]))
-    : [];
-  const byReport = new Map(reports.map((x) => [x.id, x]));
+  const [reports, names] = await Promise.all([
+    reportIds.size
+      ? db
+          .select({ id: surveyReports.id, reportNo: surveyReports.reportNo, plateNo: surveyReports.plateNo })
+          .from(surveyReports)
+          .where(inArray(surveyReports.id, [...reportIds]))
+      : Promise.resolve([]),
+    partIds.size
+      ? db
+          .select({ partId: partTranslations.partId, lang: partTranslations.lang, name: partTranslations.name })
+          .from(partTranslations)
+          .where(inArray(partTranslations.partId, [...partIds]))
+      : Promise.resolve([]),
+  ]);
 
-  const names: { partId: string; lang: string; name: string }[] = partIds.size
-    ? await db
-        .select({ partId: partTranslations.partId, lang: partTranslations.lang, name: partTranslations.name })
-        .from(partTranslations)
-        .where(inArray(partTranslations.partId, [...partIds]))
-    : [];
+  const byReport = new Map(reports.map((x) => [x.id, x]));
   const byPart = new Map<string, string>();
   for (const n of names) if (!byPart.has(n.partId) || n.lang === "en") byPart.set(n.partId, n.name);
 

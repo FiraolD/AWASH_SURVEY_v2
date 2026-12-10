@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import { db } from "~db/index";
 import {
   branches,
@@ -9,6 +9,30 @@ import {
   surveyReports,
   users,
 } from "~db/schema";
+
+const DASHBOARD_CACHE_TTL_MS = 15_000;
+
+type DashboardCacheStore = {
+  monthlyStats: Map<string, { value: DashboardBranchStatsData; expiresAt: number }>;
+  slaStats: Map<string, { value: SurveySlaStats; expiresAt: number }>;
+};
+
+const gDash = globalThis as unknown as { __awashDashboardCache?: DashboardCacheStore };
+function getDashboardCache(): DashboardCacheStore {
+  if (!gDash.__awashDashboardCache) {
+    gDash.__awashDashboardCache = {
+      monthlyStats: new Map(),
+      slaStats: new Map(),
+    };
+  }
+  return gDash.__awashDashboardCache;
+}
+
+export function invalidateDashboardStatsCache() {
+  const c = getDashboardCache();
+  c.monthlyStats.clear();
+  c.slaStats.clear();
+}
 
 export async function listReportsPaged(opts: {
   plate?: string;
@@ -38,36 +62,37 @@ export async function listReportsPaged(opts: {
 
   const where = conds.length ? sql`where ${sql.join(conds, sql` and `)}` : sql``;
 
-  const rows = await db.execute<{
-    id: string;
-    report_no: string | null;
-    report_date: string;
-    plate_no: string | null;
-    chassis_no: string | null;
-    status: "draft" | "finalized" | "void";
-    coverage: "comprehensive" | "third_party" | null;
-    branch_code: string;
-    surveyor_name: string | null;
-  }>(sql`
-    select 
-      r.id, r.report_no, r.report_date, r.plate_no, r.chassis_no, r.status, r.coverage,
-      b.code as branch_code,
-      u.full_name as surveyor_name
-    from survey_reports r
-    join branches b on b.id = r.branch_id
-    left join users u on u.id = r.surveyor_id
-    ${where}
-    order by r.created_at desc
-    limit ${pageSize} offset ${offset}
-  `);
-
-  const [{ count }] = (
-    await db.execute<{ count: number }>(sql`
+  const [rows, countResult] = await Promise.all([
+    db.execute<{
+      id: string;
+      report_no: string | null;
+      report_date: string;
+      plate_no: string | null;
+      chassis_no: string | null;
+      status: "draft" | "finalized" | "void";
+      coverage: "comprehensive" | "third_party" | null;
+      branch_code: string;
+      surveyor_name: string | null;
+    }>(sql`
+      select 
+        r.id, r.report_no, r.report_date, r.plate_no, r.chassis_no, r.status, r.coverage,
+        b.code as branch_code,
+        u.full_name as surveyor_name
+      from survey_reports r
+      join branches b on b.id = r.branch_id
+      left join users u on u.id = r.surveyor_id
+      ${where}
+      order by r.created_at desc
+      limit ${pageSize} offset ${offset}
+    `),
+    db.execute<{ count: number }>(sql`
       select count(*)::int as count
       from survey_reports r
       ${where}
-    `)
-  ).rows;
+    `),
+  ]);
+
+  const count = Number(countResult.rows[0]?.count ?? 0);
 
   return { rows: rows.rows, total: count, page, pageSize };
 }
@@ -96,15 +121,13 @@ export async function getReport(id: string) {
 
   if (!result) return null;
 
-  const items = await db
-    .select()
-    .from(reportItems)
-    .where(eq(reportItems.reportId, id))
-    .orderBy(reportItems.action, reportItems.position);
-
-  let revisions: ReportRevisionEntry[] = [];
-  try {
-    const revRows = await db
+  const [items, revisions, photos] = await Promise.all([
+    db
+      .select()
+      .from(reportItems)
+      .where(eq(reportItems.reportId, id))
+      .orderBy(reportItems.action, reportItems.position),
+    db
       .select({
         revision: reportRevisions,
         reopenedByName: users.fullName,
@@ -112,48 +135,36 @@ export async function getReport(id: string) {
       .from(reportRevisions)
       .leftJoin(users, eq(reportRevisions.reopenedBy, users.id))
       .where(eq(reportRevisions.reportId, id))
-      .orderBy(desc(reportRevisions.revisionNo));
-
-    revisions = revRows.map(({ revision, reopenedByName }) => {
-      const snap = (revision.snapshot ?? {}) as Record<string, any>;
-      const counts = snap.itemCounts as
-        | { replace?: number; repair?: number; salvage?: number }
-        | undefined;
-      return {
-        id: revision.id,
-        revisionNo: Number(revision.revisionNo ?? 0),
-        reportNo: revision.reportNo ?? null,
-        reason: revision.reason ?? null,
-        reopenedBy: revision.reopenedBy ?? null,
-        reopenedByName: reopenedByName ?? null,
-        reopenedAt:
-          revision.reopenedAt instanceof Date
-            ? revision.reopenedAt.toISOString()
-            : String(revision.reopenedAt ?? ""),
-        itemCounts: counts
-          ? {
-              replace: Number(counts.replace ?? 0),
-              repair: Number(counts.repair ?? 0),
-              salvage: Number(counts.salvage ?? 0),
-            }
-          : null,
-      };
-    });
-  } catch {
-    revisions = [];
-  }
-
-  let photos: Array<{
-    id: string;
-    category: string;
-    caption: string | null;
-    mimeType: string;
-    fileName: string;
-    sizeBytes: number;
-    createdAt: string;
-  }> = [];
-  try {
-    const photoRows = await db
+      .orderBy(desc(reportRevisions.revisionNo))
+      .then((revRows): ReportRevisionEntry[] =>
+        revRows.map(({ revision, reopenedByName }) => {
+          const snap = (revision.snapshot ?? {}) as Record<string, any>;
+          const counts = snap.itemCounts as
+            | { replace?: number; repair?: number; salvage?: number }
+            | undefined;
+          return {
+            id: revision.id,
+            revisionNo: Number(revision.revisionNo ?? 0),
+            reportNo: revision.reportNo ?? null,
+            reason: revision.reason ?? null,
+            reopenedBy: revision.reopenedBy ?? null,
+            reopenedByName: reopenedByName ?? null,
+            reopenedAt:
+              revision.reopenedAt instanceof Date
+                ? revision.reopenedAt.toISOString()
+                : String(revision.reopenedAt ?? ""),
+            itemCounts: counts
+              ? {
+                  replace: Number(counts.replace ?? 0),
+                  repair: Number(counts.repair ?? 0),
+                  salvage: Number(counts.salvage ?? 0),
+                }
+              : null,
+          };
+        }),
+      )
+      .catch((): ReportRevisionEntry[] => []),
+    db
       .select({
         id: reportPhotos.id,
         category: reportPhotos.category,
@@ -165,21 +176,21 @@ export async function getReport(id: string) {
       })
       .from(reportPhotos)
       .where(eq(reportPhotos.reportId, id))
-      .orderBy(asc(reportPhotos.createdAt));
-
-    photos = photoRows.map((p) => ({
-      id: p.id,
-      category: p.category,
-      caption: p.caption ?? null,
-      mimeType: p.mimeType,
-      fileName: p.fileName,
-      sizeBytes: Number(p.sizeBytes ?? 0),
-      createdAt:
-        p.createdAt instanceof Date ? p.createdAt.toISOString() : String(p.createdAt ?? ""),
-    }));
-  } catch {
-    photos = [];
-  }
+      .orderBy(asc(reportPhotos.createdAt))
+      .then((photoRows) =>
+        photoRows.map((p) => ({
+          id: p.id,
+          category: p.category,
+          caption: p.caption ?? null,
+          mimeType: p.mimeType,
+          fileName: p.fileName,
+          sizeBytes: Number(p.sizeBytes ?? 0),
+          createdAt:
+            p.createdAt instanceof Date ? p.createdAt.toISOString() : String(p.createdAt ?? ""),
+        })),
+      )
+      .catch(() => []),
+  ]);
 
   return {
     report: result.report,
@@ -285,6 +296,14 @@ export type SurveySlaStats = {
 };
 
 export async function getSurveySlaStats(branchId?: number): Promise<SurveySlaStats> {
+  const cache = getDashboardCache().slaStats;
+  const cacheKey = branchId != null ? String(branchId) : "all";
+  const now = Date.now();
+  const hit = cache.get(cacheKey);
+  if (hit && hit.expiresAt > now) {
+    return hit.value;
+  }
+
   try {
     const rows = await db.execute<{
       total_reports: number;
@@ -337,24 +356,26 @@ export async function getSurveySlaStats(branchId?: number): Promise<SurveySlaSta
       FROM agg a, top_parts tp
     `);
     const r = rows.rows[0];
-    if (!r) {
-      return {
-        totalReports: 0,
-        finalizedCount: 0,
-        avgTurnaroundHours: 0,
-        reopenedCount: 0,
-        reopenRatePct: 0,
-        topParts: [],
-      };
-    }
-    return {
-      totalReports: Number(r.total_reports ?? 0),
-      finalizedCount: Number(r.finalized_count ?? 0),
-      avgTurnaroundHours: Number(r.avg_turnaround_hours ?? 0),
-      reopenedCount: Number(r.reopened_count ?? 0),
-      reopenRatePct: Number(r.reopen_rate_pct ?? 0),
-      topParts: Array.isArray(r.top_parts) ? r.top_parts : [],
-    };
+    const value: SurveySlaStats = !r
+      ? {
+          totalReports: 0,
+          finalizedCount: 0,
+          avgTurnaroundHours: 0,
+          reopenedCount: 0,
+          reopenRatePct: 0,
+          topParts: [],
+        }
+      : {
+          totalReports: Number(r.total_reports ?? 0),
+          finalizedCount: Number(r.finalized_count ?? 0),
+          avgTurnaroundHours: Number(r.avg_turnaround_hours ?? 0),
+          reopenedCount: Number(r.reopened_count ?? 0),
+          reopenRatePct: Number(r.reopen_rate_pct ?? 0),
+          topParts: Array.isArray(r.top_parts) ? r.top_parts : [],
+        };
+
+    cache.set(cacheKey, { value, expiresAt: now + DASHBOARD_CACHE_TTL_MS });
+    return value;
   } catch {
     return {
       totalReports: 0,
@@ -400,22 +421,19 @@ export type DashboardBranchStatsData = {
   allTime: PeriodBranchSummary;
 };
 
-function normalizeDateKey(v: unknown): string {
-  if (!v) return "";
-  if (v instanceof Date) {
-    return `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, "0")}-${String(
-      v.getDate(),
-    ).padStart(2, "0")}`;
-  }
-  const s = String(v);
-  return s.length >= 10 ? s.slice(0, 10) : s;
-}
-
 export async function getMonthlyBranchReportStats(
   targetDate: Date = new Date(),
 ): Promise<DashboardBranchStatsData> {
   const year = targetDate.getFullYear();
   const month = targetDate.getMonth() + 1; // 1-12
+  const cacheKey = `${year}-${String(month).padStart(2, "0")}`;
+  const cache = getDashboardCache().monthlyStats;
+  const now = Date.now();
+  const hit = cache.get(cacheKey);
+  if (hit && hit.expiresAt > now) {
+    return hit.value;
+  }
+
   const fromDate = `${year}-${String(month).padStart(2, "0")}-01`;
   const lastDay = new Date(year, month, 0).getDate();
   const toDate = `${year}-${String(month).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`;
@@ -425,7 +443,7 @@ export async function getMonthlyBranchReportStats(
     year: "numeric",
   });
 
-  const [allBranches, allReports] = await Promise.all([
+  const [allBranches, aggRes] = await Promise.all([
     db
       .select({
         id: branches.id,
@@ -435,52 +453,104 @@ export async function getMonthlyBranchReportStats(
       })
       .from(branches)
       .orderBy(asc(branches.code)),
-    db
-      .select({
-        id: surveyReports.id,
-        branchId: surveyReports.branchId,
-        status: surveyReports.status,
-        reportDate: surveyReports.reportDate,
-      })
-      .from(surveyReports),
+    db.execute<{
+      branch_id: number;
+      status: string;
+      all_count: number;
+      month_count: number;
+    }>(sql`
+      /* monthly_branch_report_stats */
+      SELECT
+        branch_id,
+        status::text AS status,
+        count(*)::int AS all_count,
+        count(*) FILTER (
+          WHERE report_date >= ${fromDate}::date
+            AND report_date <= ${toDate}::date
+        )::int AS month_count
+      FROM survey_reports
+      GROUP BY branch_id, status
+    `),
   ]);
 
   const activeBranchCount = allBranches.filter((b) => Boolean(b.isActive)).length;
+  const allCounts = new Map<
+    number,
+    { total: number; draft: number; finalized: number; void: number }
+  >();
+  const monthCounts = new Map<
+    number,
+    { total: number; draft: number; finalized: number; void: number }
+  >();
 
-  function buildSummary(
-    scopedReports: Array<{ branchId: number; status: string }>,
-  ): PeriodBranchSummary {
-    const counts = new Map<
-      number,
-      { total: number; draft: number; finalized: number; void: number }
-    >();
+  let allTotal = 0;
+  let allFinalized = 0;
+  let allDraft = 0;
+  let allVoid = 0;
 
-    let finalizedCount = 0;
-    let draftCount = 0;
-    let voidCount = 0;
+  let monthTotal = 0;
+  let monthFinalized = 0;
+  let monthDraft = 0;
+  let monthVoid = 0;
 
-    for (const r of scopedReports) {
-      const entry = counts.get(r.branchId) ?? {
+  for (const row of aggRes.rows) {
+    const branchId = Number(row.branch_id);
+    const status = String(row.status);
+    const aCount = Number(row.all_count ?? 0);
+    const mCount = Number(row.month_count ?? 0);
+
+    if (aCount > 0) {
+      const aEntry = allCounts.get(branchId) ?? {
         total: 0,
         draft: 0,
         finalized: 0,
         void: 0,
       };
-      entry.total += 1;
-      if (r.status === "finalized") {
-        entry.finalized += 1;
-        finalizedCount += 1;
-      } else if (r.status === "draft") {
-        entry.draft += 1;
-        draftCount += 1;
-      } else if (r.status === "void") {
-        entry.void += 1;
-        voidCount += 1;
+      aEntry.total += aCount;
+      allTotal += aCount;
+      if (status === "finalized") {
+        aEntry.finalized += aCount;
+        allFinalized += aCount;
+      } else if (status === "draft") {
+        aEntry.draft += aCount;
+        allDraft += aCount;
+      } else if (status === "void") {
+        aEntry.void += aCount;
+        allVoid += aCount;
       }
-      counts.set(r.branchId, entry);
+      allCounts.set(branchId, aEntry);
     }
 
-    // Keep all active branches plus any inactive branch that has reports so totals always reconcile 100%
+    if (mCount > 0) {
+      const mEntry = monthCounts.get(branchId) ?? {
+        total: 0,
+        draft: 0,
+        finalized: 0,
+        void: 0,
+      };
+      mEntry.total += mCount;
+      monthTotal += mCount;
+      if (status === "finalized") {
+        mEntry.finalized += mCount;
+        monthFinalized += mCount;
+      } else if (status === "draft") {
+        mEntry.draft += mCount;
+        monthDraft += mCount;
+      } else if (status === "void") {
+        mEntry.void += mCount;
+        monthVoid += mCount;
+      }
+      monthCounts.set(branchId, mEntry);
+    }
+  }
+
+  function buildSummaryFromCounts(
+    counts: Map<number, { total: number; draft: number; finalized: number; void: number }>,
+    totalReports: number,
+    finalizedCount: number,
+    draftCount: number,
+    voidCount: number,
+  ): PeriodBranchSummary {
     const stats: BranchReportStat[] = allBranches
       .filter((b) => Boolean(b.isActive) || (counts.get(b.id)?.total ?? 0) > 0)
       .map((b) => {
@@ -513,7 +583,7 @@ export async function getMonthlyBranchReportStats(
     }
 
     return {
-      totalReports: scopedReports.length,
+      totalReports,
       finalizedCount,
       draftCount,
       voidCount,
@@ -523,15 +593,22 @@ export async function getMonthlyBranchReportStats(
     };
   }
 
-  const monthReports = allReports.filter((r) => {
-    const d = normalizeDateKey(r.reportDate);
-    return d >= fromDate && d <= toDate;
-  });
+  const currentMonth = buildSummaryFromCounts(
+    monthCounts,
+    monthTotal,
+    monthFinalized,
+    monthDraft,
+    monthVoid,
+  );
+  const allTime = buildSummaryFromCounts(
+    allCounts,
+    allTotal,
+    allFinalized,
+    allDraft,
+    allVoid,
+  );
 
-  const currentMonth = buildSummary(monthReports);
-  const allTime = buildSummary(allReports);
-
-  return {
+  const result: DashboardBranchStatsData = {
     year,
     month,
     monthLabel,
@@ -542,6 +619,9 @@ export async function getMonthlyBranchReportStats(
     currentMonth,
     allTime,
   };
+
+  cache.set(cacheKey, { value: result, expiresAt: now + DASHBOARD_CACHE_TTL_MS });
+  return result;
 }
 
 export type ExportReportType =
@@ -693,10 +773,28 @@ function toIsoOrNull(v: unknown): string | null {
 export async function listFinalizedReportsForExport(
   filters: ExportFilters,
 ): Promise<ExportResult> {
+  const dateFrom = filters.dateFrom?.trim() ?? "";
+  const dateTo = filters.dateTo?.trim() ?? "";
+  const yearFrom =
+    typeof filters.yearFrom === "number" && !Number.isNaN(filters.yearFrom)
+      ? filters.yearFrom
+      : null;
+  const yearTo =
+    typeof filters.yearTo === "number" && !Number.isNaN(filters.yearTo)
+      ? filters.yearTo
+      : null;
+
   const baseConds = [eq(surveyReports.status, "finalized")];
   if (filters.branchId) baseConds.push(eq(surveyReports.branchId, filters.branchId));
   if (filters.surveyorId) baseConds.push(eq(surveyReports.surveyorId, filters.surveyorId));
   if (filters.coverage) baseConds.push(eq(surveyReports.coverage, filters.coverage));
+  if (dateFrom) baseConds.push(gte(surveyReports.reportDate, dateFrom));
+  if (dateTo) baseConds.push(lte(surveyReports.reportDate, dateTo));
+  if (yearFrom !== null) baseConds.push(gte(surveyReports.manufactureYear, yearFrom));
+  if (yearTo !== null) baseConds.push(lte(surveyReports.manufactureYear, yearTo));
+  if (filters.reportIds && filters.reportIds.length > 0 && filters.reportIds.length <= 500) {
+    baseConds.push(inArray(surveyReports.id, filters.reportIds));
+  }
 
   const rawReports = await db
     .select({
@@ -718,16 +816,6 @@ export async function listFinalizedReportsForExport(
   const chassisQ = filters.chassis?.trim().toLowerCase() ?? "";
   const vehicleTypeQ = filters.vehicleType?.trim().toLowerCase() ?? "";
   const modelQ = filters.model?.trim().toLowerCase() ?? "";
-  const dateFrom = filters.dateFrom?.trim() ?? "";
-  const dateTo = filters.dateTo?.trim() ?? "";
-  const yearFrom =
-    typeof filters.yearFrom === "number" && !Number.isNaN(filters.yearFrom)
-      ? filters.yearFrom
-      : null;
-  const yearTo =
-    typeof filters.yearTo === "number" && !Number.isNaN(filters.yearTo)
-      ? filters.yearTo
-      : null;
   const selectedIdSet =
     filters.reportIds && filters.reportIds.length > 0
       ? new Set(filters.reportIds)
@@ -782,15 +870,22 @@ export async function listFinalizedReportsForExport(
   const itemsByReport = new Map<string, ExportReportItem[]>();
 
   if (reportIds.length > 0) {
-    // Query in chunks of 200 ids to stay well within SQL parameter limits
+    // Query in parallel chunks of 200 ids to stay well within SQL parameter limits
+    const chunks: string[][] = [];
     for (let i = 0; i < reportIds.length; i += 200) {
-      const chunk = reportIds.slice(i, i + 200);
-      const itemRows = await db
-        .select()
-        .from(reportItems)
-        .where(inArray(reportItems.reportId, chunk))
-        .orderBy(asc(reportItems.action), asc(reportItems.position));
+      chunks.push(reportIds.slice(i, i + 200));
+    }
+    const chunkResults = await Promise.all(
+      chunks.map((chunk) =>
+        db
+          .select()
+          .from(reportItems)
+          .where(inArray(reportItems.reportId, chunk))
+          .orderBy(asc(reportItems.action), asc(reportItems.position)),
+      ),
+    );
 
+    for (const itemRows of chunkResults) {
       for (const it of itemRows) {
         const list = itemsByReport.get(it.reportId) ?? [];
         const names = (it.names ?? {}) as Record<string, string>;
