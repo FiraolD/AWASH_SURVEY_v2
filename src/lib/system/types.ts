@@ -79,6 +79,10 @@ export const BackupTablesSchema = z.object({
   survey_reports: z.array(z.record(z.string(), z.any())),
   report_items: z.array(z.record(z.string(), z.any())),
   audit_log: z.array(z.record(z.string(), z.any())),
+  // optional so that older backup files still parse
+  report_photos: z.array(z.record(z.string(), z.any())).optional(),
+  report_revisions: z.array(z.record(z.string(), z.any())).optional(),
+  app_settings: z.array(z.record(z.string(), z.any())).optional(),
 });
 
 export const AwashBackupSchema = z.object({
