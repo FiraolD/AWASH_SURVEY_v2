@@ -47,6 +47,11 @@ const nextConfig = {
   // break their internal file paths (fixes the Helvetica font crash).
   serverExternalPackages: ["@react-pdf/renderer", "pdfkit", "bcryptjs"],
 
+  // pdfkit loads its fonts by computed path, which the standalone tracer misses
+  outputFileTracingIncludes: {
+    "/**": ["./node_modules/pdfkit/js/**/*"],
+  },
+
   // ---------------------------------------------------------------
   // Images
   // ---------------------------------------------------------------

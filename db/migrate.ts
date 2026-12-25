@@ -45,6 +45,7 @@ async function main() {
   const client = await pool.connect();
 
   try {
+    await client.query("SELECT pg_advisory_lock(hashtext('awash_migrate'))");
     await client.query(`
       CREATE TABLE IF NOT EXISTS _migrations (
         name       text PRIMARY KEY,

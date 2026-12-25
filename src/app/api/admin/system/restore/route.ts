@@ -6,10 +6,11 @@ import {
   readLimitedBody,
   RequestBodyTooLargeError,
 } from "@/lib/http/read-limited-body";
+import { MAX_BACKUP_UPLOAD_MB } from "@/lib/system/types";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
-const MAX_BACKUP_BYTES = 50 * 1024 * 1024;
+const MAX_BACKUP_BYTES = MAX_BACKUP_UPLOAD_MB * 1024 * 1024;
 
 export async function POST(req: NextRequest) {
   let admin;

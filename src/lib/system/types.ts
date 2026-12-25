@@ -69,6 +69,9 @@ export interface SystemOverviewResponse {
   errors: ErrorLogEntry[];
 }
 
+/** Largest in-app backup file the restore page accepts. */
+export const MAX_BACKUP_UPLOAD_MB = 200;
+
 export const BackupTablesSchema = z.object({
   languages: z.array(z.record(z.string(), z.any())),
   branches: z.array(z.record(z.string(), z.any())),
