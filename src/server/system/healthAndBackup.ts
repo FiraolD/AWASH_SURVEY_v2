@@ -271,6 +271,9 @@ export async function createDatabaseBackup(actor: {
       survey_reports,
       report_items,
       audit_log,
+      report_photos,
+      report_revisions,
+      app_settings,
     ] = await Promise.all([
       db.select().from(schema.languages),
       db.select().from(schema.branches),
@@ -281,6 +284,9 @@ export async function createDatabaseBackup(actor: {
       db.select().from(schema.surveyReports),
       db.select().from(schema.reportItems),
       db.select().from(schema.auditLog),
+      db.select().from(schema.reportPhotos),
+      db.select().from(schema.reportRevisions),
+      db.select().from(schema.appSettings),
     ]);
 
     tables = JSON.parse(
@@ -294,6 +300,12 @@ export async function createDatabaseBackup(actor: {
         survey_reports,
         report_items,
         audit_log,
+        report_photos: report_photos.map(({ dataBytes, ...photo }) => ({
+          ...photo,
+          dataBase64: dataBytes ? Buffer.from(dataBytes).toString("base64") : null,
+        })),
+        report_revisions,
+        app_settings,
       }),
     );
   }
@@ -420,6 +432,19 @@ export async function restoreDatabaseBackup(
       "SELECT set_config('app.user_id', $1, true), set_config('app.user_email', $2, true)",
       [actor.id, actor.email],
     );
+    // lets the item guard accept rows that belong to finalized reports
+    await client.query("SELECT set_config('app.restoring', 'on', true)");
+
+    // TRUNCATE ... CASCADE empties these too: refuse a file that cannot refill them
+    for (const name of ["report_photos", "report_revisions", "app_settings"] as const) {
+      if (tables[name]) continue;
+      const { rows } = await client.query(`SELECT 1 FROM ${name} LIMIT 1`);
+      if (rows.length > 0) {
+        throw new Error(
+          `Backup rejected: the file has no ${name} section and restoring it would erase that data.`,
+        );
+      }
+    }
 
     await client.query(
       `TRUNCATE TABLE
@@ -468,8 +493,9 @@ export async function restoreDatabaseBackup(
       await client.query(
         `INSERT INTO users (
           id, username, email, password_hash, full_name, phone, role,
-          branch_id, preferred_lang, is_active, must_change_password, last_login_at, created_at
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+          branch_id, preferred_lang, is_active, must_change_password, last_login_at, created_at,
+          branch_scope, token_version
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
         [
           String(r.id),
           String(r.username),
@@ -484,6 +510,9 @@ export async function restoreDatabaseBackup(
           r.mustChangePassword ?? r.must_change_password ?? false,
           parseDateOrNull(r.lastLoginAt ?? r.last_login_at),
           parseDateOrNow(r.createdAt ?? r.created_at),
+          String(r.branchScope ?? r.branch_scope ?? "all"),
+          // bumped so that sessions issued before the restore stop working
+          Number(r.tokenVersion ?? r.token_version ?? 0) + 1,
         ],
       );
     }
@@ -538,11 +567,12 @@ export async function restoreDatabaseBackup(
         `INSERT INTO survey_reports (
           id, report_no, claim_ref, status, branch_id, surveyor_id, coverage, report_date,
           vehicle_type, plate_no, manufacture_year, engine_no, chassis_no, model, print_lang,
-          remarks, revision_of, revision_no, finalized_at, finalized_by, void_reason, created_at, updated_at
+          remarks, revision_of, revision_no, finalized_at, finalized_by, void_reason, created_at, updated_at,
+          version
         ) VALUES (
           $1, $2, $3, $4, $5, $6, $7, $8,
           $9, $10, $11, $12, $13, $14, $15,
-          $16, $17, $18, $19, $20, $21, $22, $23
+          $16, $17, $18, $19, $20, $21, $22, $23, $24
         )`,
         [
           String(r.id),
@@ -568,11 +598,16 @@ export async function restoreDatabaseBackup(
           r.voidReason ?? r.void_reason ?? null,
           parseDateOrNow(r.createdAt ?? r.created_at),
           parseDateOrNow(r.updatedAt ?? r.updated_at),
+          Number(r.version ?? 1),
         ],
       );
     }
 
+    // Hand-built databases had no foreign key here, so items of discarded drafts
+    // can be in the file. They belong to no report and cannot be inserted.
+    const reportIds = new Set(tables.survey_reports.map((r) => String(r.id)));
     for (const r of tables.report_items) {
+      if (!reportIds.has(String(r.reportId ?? r.report_id))) continue;
       await client.query(
         `INSERT INTO report_items (
           id, report_id, action, position, part_id, names, is_recovery,
@@ -594,6 +629,57 @@ export async function restoreDatabaseBackup(
         ],
       );
     }
+
+    for (const r of tables.report_photos ?? []) {
+      await client.query(
+        `INSERT INTO report_photos (
+          id, report_id, category, caption, mime_type, file_name, size_bytes,
+          data_bytes, uploaded_by, created_at
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+        [
+          String(r.id),
+          String(r.reportId),
+          String(r.category),
+          r.caption ?? null,
+          String(r.mimeType),
+          String(r.fileName),
+          Number(r.sizeBytes),
+          r.dataBase64 ? Buffer.from(String(r.dataBase64), "base64") : null,
+          r.uploadedBy ?? null,
+          parseDateOrNow(r.createdAt),
+        ],
+      );
+    }
+
+    for (const r of tables.report_revisions ?? []) {
+      await client.query(
+        `INSERT INTO report_revisions (
+          id, report_id, revision_no, report_no, reason, reopened_by, reopened_at, snapshot
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)`,
+        [
+          String(r.id),
+          String(r.reportId),
+          Number(r.revisionNo),
+          r.reportNo ?? null,
+          r.reason ?? null,
+          r.reopenedBy ?? null,
+          parseDateOrNow(r.reopenedAt),
+          JSON.stringify(r.snapshot ?? {}),
+        ],
+      );
+    }
+
+    for (const r of tables.app_settings ?? []) {
+      await client.query(
+        `INSERT INTO app_settings (key, value, updated_by, updated_at)
+         VALUES ($1, $2::jsonb, $3, $4)`,
+        [String(r.key), JSON.stringify(r.value ?? {}), r.updatedBy ?? null, parseDateOrNow(r.updatedAt)],
+      );
+    }
+
+    // the inserts above fired the audit triggers; drop those rows so the
+    // backed-up history can be loaded with its original ids
+    await client.query("DELETE FROM audit_log");
 
     for (const r of tables.audit_log) {
       await client.query(

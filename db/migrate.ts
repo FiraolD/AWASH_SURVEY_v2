@@ -45,12 +45,24 @@ async function main() {
   const client = await pool.connect();
 
   try {
+    await client.query("SELECT pg_advisory_lock(hashtext('awash_migrate'))");
     await client.query(`
       CREATE TABLE IF NOT EXISTS _migrations (
         name       text PRIMARY KEY,
         applied_at timestamptz NOT NULL DEFAULT now()
       )
     `);
+
+    // A database built by hand already has the initial tables: record that
+    // migration as applied instead of failing on "already exists".
+    const { rows } = await client.query(
+      "SELECT to_regclass('public.survey_reports') IS NOT NULL AS built",
+    );
+    if (rows[0]?.built) {
+      await client.query(
+        "INSERT INTO _migrations(name) VALUES ('0000_orange_chamber.sql') ON CONFLICT DO NOTHING",
+      );
+    }
 
     for (const f of files) {
       const { rowCount } = await client.query(

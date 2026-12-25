@@ -25,6 +25,7 @@ import type { Locale } from "@/lib/i18n";
 import type { ErrorLogEntry, ErrorLogSummary } from "@/lib/system/errorLog";
 import {
   AwashBackupSchema,
+  MAX_BACKUP_UPLOAD_MB,
   type AwashBackupPayload,
   type SystemHealthSnapshot,
   type SystemOverviewResponse,
@@ -217,8 +218,8 @@ export function SystemConsoleClient({
     setSelectedFileName(file ? file.name : null);
     if (!file) return;
 
-    if (file.size > 50 * 1024 * 1024) {
-      setFileError(tr("ፋይሉ ከ50MB በላይ ነው", "Backup file exceeds 50 MB limit."));
+    if (file.size > MAX_BACKUP_UPLOAD_MB * 1024 * 1024) {
+      setFileError(tr(`ፋይሉ ከ${MAX_BACKUP_UPLOAD_MB}MB በላይ ነው`, `Backup file exceeds ${MAX_BACKUP_UPLOAD_MB} MB limit.`));
       return;
     }
 

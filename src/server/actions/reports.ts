@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { isUsingMockDb } from "~db/index";
 import { reportItems, reportRevisions, surveyReports, users } from "~db/schema";
 import { UserError } from "@/lib/action-result";
@@ -9,7 +9,6 @@ import { safe } from "@/server/action-utils";
 import { can, getSupervisorBranchRestriction, requireUser } from "@/server/permissions";
 import { withActor } from "@/server/audit";
 import { invalidateDashboardStatsCache } from "@/server/queries/reports";
-import { formatErrorDetails, recordErrorLog } from "@/lib/system/errorLog";
 import {
   draftHeaderSchema,
   HEADER_LABELS,
@@ -152,10 +151,19 @@ export async function saveReportHeader(reportId: string, input: unknown) {
         );
         if (Object.keys(set).length > 0) {
           const nextVersion = currentVersion + 1;
-          await tx
+          // matching on the version makes check and write one step
+          const updated = await tx
             .update(surveyReports)
             .set({ ...set, version: nextVersion })
-            .where(eq(surveyReports.id, reportId));
+            .where(
+              and(eq(surveyReports.id, reportId), eq(surveyReports.version, currentVersion)),
+            )
+            .returning({ id: surveyReports.id });
+          if (updated.length === 0) {
+            throw new UserError(
+              "This report was updated elsewhere. Refresh to load the latest draft.",
+            );
+          }
           return nextVersion;
         }
         return currentVersion;
@@ -369,34 +377,15 @@ export async function reopenReport(reportId: string, reason?: string) {
           })),
         };
 
-        if (!isUsingMockDb()) {
-          await tx.execute(sql`SAVEPOINT awash_rev_snapshot`);
-        }
-        try {
-          await tx.insert(reportRevisions).values({
-            reportId,
-            revisionNo: nextRevisionNo,
-            reportNo: r.reportNo,
-            reason: cleanReason,
-            reopenedBy: user.id,
-            snapshot: snapshotPayload,
-          });
-          if (!isUsingMockDb()) {
-            await tx.execute(sql`RELEASE SAVEPOINT awash_rev_snapshot`);
-          }
-        } catch (err) {
-          if (!isUsingMockDb()) {
-            await tx.execute(sql`ROLLBACK TO SAVEPOINT awash_rev_snapshot`);
-          }
-          const details = formatErrorDetails(err);
-          recordErrorLog({
-            level: "warn",
-            source: "reopen-report",
-            message: `Skipped revision snapshot insert (run migration 0008): ${details.message}`,
-            userId: user.id,
-            userEmail: user.email,
-          });
-        }
+        // no snapshot, no reopen: the transaction rolls back if this fails
+        await tx.insert(reportRevisions).values({
+          reportId,
+          revisionNo: nextRevisionNo,
+          reportNo: r.reportNo,
+          reason: cleanReason,
+          reopenedBy: user.id,
+          snapshot: snapshotPayload,
+        });
 
         await tx
           .update(surveyReports)

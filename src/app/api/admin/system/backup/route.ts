@@ -24,7 +24,7 @@ export async function GET() {
       email: admin.email ?? "admin",
     });
 
-    const jsonText = JSON.stringify(payload, null, 2);
+    const jsonText = JSON.stringify(payload);
     return new NextResponse(jsonText, {
       status: 200,
       headers: {

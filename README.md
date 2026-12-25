@@ -104,7 +104,7 @@ npm run build
 
 ## Backups and restore
 
-Use `npm run db:backup` for a database backup. Store backups outside the application host when possible and test restores regularly. The administrative restore endpoint accepts JSON or multipart uploads up to 50 MiB; larger backups must be handled through a controlled database restore procedure.
+`npm run db:backup` and `npm run db:restore`. See [DEPLOYMENT.md](./DEPLOYMENT.md).
 
 ## Production deployment checklist
 
