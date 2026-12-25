@@ -63,11 +63,18 @@ test("finalize, lock, back up and restore on PostgreSQL", { skip: !url }, async 
   await assert.rejects(restoreDatabaseBackup(old, actor), /would erase/);
 
   await q("DELETE FROM app_settings");
+  // an item left behind by a discarded draft must not block the restore
+  file.tables.report_items.push({
+    ...file.tables.report_items[0],
+    id: "00000000-0000-4000-8000-000000000001",
+    reportId: "00000000-0000-4000-8000-000000000002",
+  });
   await restoreDatabaseBackup(file, actor);
 
   const [photo] = await q("SELECT data_bytes FROM report_photos");
   assert.deepEqual([...photo.data_bytes], [1, 2, 3, 4]);
   assert.equal((await q("SELECT * FROM report_revisions")).length, 1);
+  assert.equal((await q("SELECT * FROM report_items")).length, 1);
   assert.equal((await q("SELECT * FROM app_settings")).length, 1);
   assert.equal((await q("SELECT status FROM survey_reports"))[0].status, "finalized");
   assert.equal((await q("SELECT branch_scope FROM users"))[0].branch_scope, "branch");

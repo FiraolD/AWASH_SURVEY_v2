@@ -603,7 +603,11 @@ export async function restoreDatabaseBackup(
       );
     }
 
+    // Hand-built databases had no foreign key here, so items of discarded drafts
+    // can be in the file. They belong to no report and cannot be inserted.
+    const reportIds = new Set(tables.survey_reports.map((r) => String(r.id)));
     for (const r of tables.report_items) {
+      if (!reportIds.has(String(r.reportId ?? r.report_id))) continue;
       await client.query(
         `INSERT INTO report_items (
           id, report_id, action, position, part_id, names, is_recovery,
