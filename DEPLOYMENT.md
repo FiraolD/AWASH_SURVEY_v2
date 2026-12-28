@@ -65,3 +65,26 @@ need its upload limit raised (nginx: `client_max_body_size 200m`).
 - [ ] A backup file appears and a test restore works
 - [ ] Administrator passwords changed
 - [ ] Backup copies leave the server
+
+## Demo on Vercel (sample data only)
+
+Do not load real customer data here. Ethiopia's Proclamation 1321/2024 (Art. 22)
+requires data collected in Ethiopia to be stored in Ethiopia.
+
+1. Create an empty PostgreSQL database with a hosting provider and copy its pooled connection string.
+2. From your PC (PowerShell), create the tables and a first admin:
+
+       $env:DATABASE_URL="<connection string>"
+       $env:DATABASE_SSL="require"
+       $env:INITIAL_ADMIN_PASSWORD="<at least 16 characters>"
+       npm run db:migrate
+       npm run db:seed
+
+3. Import the GitHub repository into Vercel (framework: Next.js).
+4. Set environment variables: DATABASE_URL, DATABASE_SSL=require, AUTH_SECRET
+   (32+ random characters), APP_URL (the https address of the deployment).
+5. Deploy. Redeploy after changing APP_URL.
+
+Limits on Vercel: restoring a large backup through the web page fails (request size
+limit; use db:restore), and login and export rate limits apply per server instance.
+The Hobby plan is for non-commercial use only.

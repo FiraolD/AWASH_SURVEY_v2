@@ -48,6 +48,10 @@ const nextConfig = {
   serverExternalPackages: ["@react-pdf/renderer", "pdfkit", "bcryptjs"],
 
   // pdfkit loads its fonts by computed path, which the standalone tracer misses
+  // seed spreadsheets are not needed at runtime (and Excel locks them on Windows)
+  outputFileTracingExcludes: {
+    "/**": ["./db/seed/*.xlsx"],
+  },
   outputFileTracingIncludes: {
     "/**": ["./node_modules/pdfkit/js/**/*"],
   },

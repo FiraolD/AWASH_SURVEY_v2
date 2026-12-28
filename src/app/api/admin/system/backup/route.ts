@@ -24,8 +24,8 @@ export async function GET() {
       email: admin.email ?? "admin",
     });
 
-    const jsonText = JSON.stringify(payload);
-    return new NextResponse(jsonText, {
+    // streamed: serverless hosts cap buffered responses at a few MB
+    return new NextResponse(new Blob([JSON.stringify(payload)]).stream(), {
       status: 200,
       headers: {
         "Content-Type": "application/json; charset=utf-8",

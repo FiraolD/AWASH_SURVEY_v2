@@ -1,5 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
+import { after } from "next/server";
 import { renderToBuffer } from "@react-pdf/renderer";
 import { isUsingMockDb, pool } from "~db/index";
 import { buildFinalizedReportsWorkbook, type ExcelExportMeta } from "@/lib/export/reportsExcel";
@@ -107,6 +108,15 @@ async function updatePersistedJob(job: ExportJobRecord): Promise<void> {
   }
 }
 
+function runAfterResponse(task: () => Promise<void>): void {
+  try {
+    after(task);
+  } catch {
+    // no request scope (tests, scripts)
+    setTimeout(task, 15);
+  }
+}
+
 export async function createExportJob(params: {
   userId: string;
   format: "xlsx" | "pdf";
@@ -143,8 +153,8 @@ export async function createExportJob(params: {
   store.set(id, job);
   const persistedInDb = await persistInitialJob(job, expiresAt);
 
-  // Schedule generation asynchronously on next tick so POST returns 202 promptly
-  setTimeout(async () => {
+  // Generate after the 202 is sent; after() keeps serverless functions alive until done
+  runAfterResponse(async () => {
     job.status = "running";
     if (persistedInDb) await updatePersistedJob(job);
 
@@ -187,7 +197,7 @@ export async function createExportJob(params: {
         userId: params.userId,
       });
     }
-  }, 15);
+  });
 
   return job;
 }
