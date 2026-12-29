@@ -154,7 +154,6 @@ export function ReportForm({
   const [custom, setCustom] = useState({ en: "", am: "" });
   const [topHits, setTopHits] = useState<PartHit[]>([]);
   const [searching, setSearching] = useState(false);
-  const [askDetails, setAskDetails] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const [headerOpen, setHeaderOpen] = useState(
     () =>
@@ -222,23 +221,6 @@ export function ReportForm({
     return () => ctl.abort();
   }, [readonly]);
 
-  useEffect(() => {
-    try {
-      setAskDetails(localStorage.getItem("awash.askDetails") === "1");
-    } catch {
-      /* storage unavailable */
-    }
-  }, []);
-
-  const updateAskDetails = (v: boolean) => {
-    setAskDetails(v);
-    try {
-      localStorage.setItem("awash.askDetails", v ? "1" : "0");
-    } catch {
-      /* ignore */
-    }
-  };
-
   const showingTop = !q.trim();
   const shown = showingTop ? topHits : hits;
 
@@ -260,7 +242,7 @@ export function ReportForm({
 
   const [conditionFor, setConditionFor] = useState<
     | { kind: "search"; hit: PartHit; action: "replace" | "repair"; preset?: ItemCondition }
-    | { kind: "custom"; action: "replace" | "repair" }
+    | { kind: "custom"; action: "replace" | "repair"; preset?: ItemCondition }
     | {
         kind: "edit";
         item: ReportItem;
@@ -409,15 +391,9 @@ export function ReportForm({
     [items, report.id, readonly, snapshot, tr],
   );
 
-  // One click adds the part. Replace needs an explicit New/Used choice (one of two buttons);
-  // origin / salvage / remark can be edited on the row afterwards (or asked up-front via the checkbox).
+  // Every add asks for details first; a Ctrl/Enter or New/Used choice is pre-selected.
   const quickAdd = (hit: PartHit, action: "replace" | "repair", condition: ItemCondition | null = null) => {
-    if (askDetails) {
-      setConditionFor({ kind: "search", hit, action, preset: condition ?? undefined });
-      return;
-    }
-    if (action === "repair") addPart(hit, "repair");
-    else addPart(hit, "replace", { condition: condition ?? "new" });
+    setConditionFor({ kind: "search", hit, action, preset: condition ?? undefined });
   };
 
   const quickAddCustom = (action: "replace" | "repair", condition: ItemCondition | null = null) => {
@@ -425,16 +401,7 @@ export function ReportForm({
       toast.error(tr("ስም ያስገቡ", "Enter a name first"));
       return;
     }
-    if (askDetails) {
-      setConditionFor({ kind: "custom", action });
-      return;
-    }
-    addPart(
-      { names: cleanNames(custom), partId: null },
-      action,
-      action === "replace" ? { condition: condition ?? "new" } : undefined,
-    );
-    setCustom({ en: "", am: "" });
+    setConditionFor({ kind: "custom", action, preset: condition ?? undefined });
   };
 
   const handleToggleSelect = (id: string, e: React.MouseEvent) => {
@@ -1490,15 +1457,6 @@ export function ReportForm({
               <h3 className="text-xs font-medium uppercase tracking-wider text-[color:var(--mut)]">
                 {messages.form.searchParts}
               </h3>
-              <label className="flex cursor-pointer items-center gap-1.5 text-xs text-[color:var(--mut)]">
-                <input
-                  type="checkbox"
-                  checked={askDetails}
-                  onChange={(e) => updateAskDetails(e.target.checked)}
-                  className="h-3.5 w-3.5"
-                />
-                {tr("ሲጨመር ዝርዝር ጠይቅ", "Ask for details when adding")}
-              </label>
             </div>
             <Input
               autoFocus
@@ -1801,7 +1759,7 @@ export function ReportForm({
                 isSalvage: conditionFor.item.isRecovery,
                 remark: conditionFor.item.remark,
               }
-            : conditionFor?.kind === "search" && conditionFor.preset
+            : (conditionFor?.kind === "search" || conditionFor?.kind === "custom") && conditionFor.preset
               ? { condition: conditionFor.preset, origin: null, isSalvage: false, remark: "" }
               : undefined
         }
