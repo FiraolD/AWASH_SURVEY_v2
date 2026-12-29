@@ -315,35 +315,6 @@ const S = StyleSheet.create({
     objectFit: "contain",
     opacity: REPORT_STAMP_SPEC.opacity,
   },
-  verifyRow: {
-    marginTop: "2.5mm",
-    paddingTop: "1.5mm",
-    borderTopWidth: 0.4,
-    borderTopColor: "#cbd5e1",
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  verifyLeft: {
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  verifyQr: {
-    width: "14mm",
-    height: "14mm",
-    marginRight: "2.5mm",
-  },
-  verifyTextTitle: {
-    fontSize: 7.5,
-    fontWeight: 700,
-    color: "#05379a",
-  },
-  verifyTextSub: {
-    fontSize: 6.5,
-    color: "#475569",
-    fontFamily: "Helvetica",
-    marginTop: 1,
-  },
 });
 
 export function SurveyReportPdf({
@@ -351,7 +322,6 @@ export function SurveyReportPdf({
   report,
   branchName,
   items,
-  verification,
 }: {
   locale: string;
   messages: Messages;
@@ -359,7 +329,6 @@ export function SurveyReportPdf({
   branchName?: string | null;
   items: ReportItem[];
   finalizedByName?: string | null;
-  verification?: { qrDataUrl: string; sig: string } | null;
 }) {
   const { rows, recoveryNumbers: recNums } = pairReportItems(items);
 
@@ -491,25 +460,6 @@ export function SurveyReportPdf({
             </View>
             <Note n={5}>{messages.notes.n5}</Note>
           </View>
-
-          {verification?.qrDataUrl && (
-            <View style={S.verifyRow}>
-              <View style={S.verifyLeft}>
-                {/* eslint-disable-next-line jsx-a11y/alt-text */}
-                <Image src={verification.qrDataUrl} style={S.verifyQr} />
-                <View>
-                  <Text style={S.verifyTextTitle}>
-                    Awash Insurance S.C. · Digital Verification
-                  </Text>
-                  <Text style={S.verifyTextSub}>
-                    Scan QR code to verify document authenticity · Ref:{" "}
-                    {report.reportNo ?? report.id.slice(0, 8)} · Sig:{" "}
-                    {verification.sig.slice(0, 12).toUpperCase()}
-                  </Text>
-                </View>
-              </View>
-            </View>
-          )}
         </View>
 
         <Text

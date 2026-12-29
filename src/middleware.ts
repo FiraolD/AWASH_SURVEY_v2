@@ -33,7 +33,6 @@ export default auth((req) => {
   const isApiRoute = pathname.startsWith("/api");
   const isPublicFile = PUBLIC_FILE.test(pathname) || pathname.includes("/favicon.ico");
   const isLoginRoute = pathname === `/${locale}/login` || pathname === "/login";
-  const isVerifyRoute = pathname === `/${locale}/verify` || pathname === "/verify";
   const isChangePasswordRoute = pathname.includes("/change-password");
 
   const passThrough = () =>
@@ -86,10 +85,6 @@ export default auth((req) => {
   }
 
   if (req.headers.get("next-action")) {
-    return passThrough();
-  }
-
-  if (isVerifyRoute) {
     return passThrough();
   }
 

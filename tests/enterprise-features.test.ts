@@ -7,12 +7,6 @@ import {
   restoreMockStoreSnapshot,
 } from "../db/mock";
 import { isAllowedWebhookUrl } from "../src/lib/system/errorLog";
-import {
-  buildReportVerifyUrl,
-  generateQrDataUrl,
-  signReportVerificationPayload,
-  verifyReportSignature,
-} from "../src/lib/security/reportVerification";
 import { getSupervisorBranchRestriction } from "../src/lib/permissions";
 import { listBranchesAdmin } from "../src/server/queries/branches";
 import {
@@ -38,46 +32,6 @@ test("isAllowedWebhookUrl blocks internal/loopback hosts and allows public HTTPS
   assert.equal(isAllowedWebhookUrl("https://printer.local/hook"), false);
   assert.equal(isAllowedWebhookUrl("ftp://hooks.example.com/file"), false);
   assert.equal(isAllowedWebhookUrl("not-a-url"), false);
-});
-
-test("Report HMAC verification signs cleanly, rejects tampering, and produces QR PNG", async () => {
-  const payload = {
-    id: "11111111-1111-4111-8111-111111111111",
-    reportNo: "HQ-2026-0042",
-    revisionNo: 2,
-    finalizedAt: "2026-07-01T12:30:00.000Z",
-  };
-
-  const sig = signReportVerificationPayload(payload);
-  assert.match(sig, /^[a-f0-9]{24}$/);
-  assert.equal(verifyReportSignature(payload, sig), true);
-
-  // Tampering with any signed attribute must invalidate signature
-  assert.equal(
-    verifyReportSignature({ ...payload, reportNo: "HQ-2026-0043" }, sig),
-    false,
-  );
-  assert.equal(
-    verifyReportSignature({ ...payload, revisionNo: 3 }, sig),
-    false,
-  );
-  assert.equal(
-    verifyReportSignature({ ...payload, id: "22222222-2222-4222-8222-222222222222" }, sig),
-    false,
-  );
-  assert.equal(verifyReportSignature(payload, "000000000000000000000000"), false);
-  assert.equal(verifyReportSignature(payload, "bad"), false);
-
-  const verifyUrl = buildReportVerifyUrl({
-    origin: "https://survey.awash.example",
-    locale: "en",
-    id: payload.id,
-    sig,
-  });
-  assert.ok(verifyUrl.startsWith("https://survey.awash.example/en/verify?id="));
-
-  const qr = await generateQrDataUrl(verifyUrl);
-  assert.ok(qr.startsWith("data:image/png;base64,"));
 });
 
 test("getSupervisorBranchRestriction scopes branch-restricted supervisors only", () => {

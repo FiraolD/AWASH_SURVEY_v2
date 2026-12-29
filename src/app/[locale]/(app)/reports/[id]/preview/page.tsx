@@ -1,16 +1,9 @@
 import Link from "next/link";
-import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Download } from "lucide-react";
 import { getReport } from "@/server/queries/reports";
 import { getMessages, isLocale, type Locale } from "@/lib/i18n";
 import { PrintSheet } from "@/components/PrintSheet";
-import { env } from "@/lib/env";
-import {
-  buildReportVerifyUrl,
-  generateQrDataUrl,
-  signReportVerificationPayload,
-} from "@/lib/security/reportVerification";
 import {
   getActiveSession,
   getSupervisorBranchRestriction,
@@ -39,32 +32,6 @@ export default async function PreviewPage({
   const currentLocale: Locale = isLocale(locale) ? locale : "am";
   const messages = getMessages(currentLocale);
   const tr = (am: string, en: string) => (currentLocale === "am" ? am : en);
-
-  let verification: { qrDataUrl: string; verifyUrl: string; sig: string } | null = null;
-  if (data.report.status === "finalized" && data.report.reportNo) {
-    const sig = signReportVerificationPayload({
-      id: data.report.id,
-      reportNo: data.report.reportNo,
-      revisionNo: data.report.revisionNo,
-      finalizedAt: data.report.finalizedAt,
-    });
-    const hdrs = await headers();
-    const host = hdrs.get("x-forwarded-host") || hdrs.get("host");
-    const proto = hdrs.get("x-forwarded-proto") || "https";
-    const origin = env.APP_URL || (host ? `${proto}://${host}` : "");
-    const verifyUrl = buildReportVerifyUrl({
-      origin,
-      locale: currentLocale,
-      id: data.report.id,
-      sig,
-    });
-    const qrDataUrl = await generateQrDataUrl(verifyUrl);
-    verification = {
-      qrDataUrl,
-      verifyUrl: `/${currentLocale}/verify?id=${encodeURIComponent(data.report.id)}&sig=${encodeURIComponent(sig)}`,
-      sig,
-    };
-  }
 
   return (
     <div className="space-y-6">
@@ -104,7 +71,6 @@ export default async function PreviewPage({
           report={data.report}
           branchName={data.branchName}
           items={data.items}
-          verification={verification}
         />
       </div>
     </div>

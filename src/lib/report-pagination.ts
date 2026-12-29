@@ -118,7 +118,6 @@ const FIRST_PAGE_OVERHEAD_MM = 74; // Corporate header + metadata grid + summary
 const CONTINUATION_PAGE_OVERHEAD_MM = 22; // Compact continuation header + table thead + margins
 const PAGE_FOOTER_MM = 7; // Multi-page footer line
 const NOTES_BLOCK_MM = 44; // Official clauses box
-const VERIFY_BLOCK_MM = 18; // QR verification footer
 
 const USABLE_PAGE_HEIGHT_MM = 279;
 
@@ -128,14 +127,12 @@ const USABLE_PAGE_HEIGHT_MM = 279;
  */
 export function paginatePrintRows(
   rows: PairedReportRow[],
-  options: { hasVerification: boolean; hasNotes?: boolean },
+  options: { hasNotes?: boolean } = {},
 ): PrintPageSlice[] {
   const safeRows = rows.length > 0 ? rows : [{ serial: 1 }];
   const rowHeights = safeRows.map((r) => estimatePrintRowHeightMm(r));
 
-  const lastPageExtraMm =
-    (options.hasNotes !== false ? NOTES_BLOCK_MM : 0) +
-    (options.hasVerification ? VERIFY_BLOCK_MM : 0);
+  const lastPageExtraMm = options.hasNotes !== false ? NOTES_BLOCK_MM : 0;
 
   const firstPageMaxBodyMm = USABLE_PAGE_HEIGHT_MM - FIRST_PAGE_OVERHEAD_MM - PAGE_FOOTER_MM;
   const contPageMaxBodyMm = USABLE_PAGE_HEIGHT_MM - CONTINUATION_PAGE_OVERHEAD_MM - PAGE_FOOTER_MM;

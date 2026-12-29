@@ -14,7 +14,7 @@
 | `TRUST_PROXY_HEADERS` | `true` only if the proxy overwrites `X-Forwarded-For`. With `false`, repeated wrong passwords lock a username for every address |
 | `ALLOW_SQL_CONSOLE` | leave `false` |
 
-Keep the same `AUTH_SECRET` for the life of the system: printed QR codes are signed with it.
+Keep the same `AUTH_SECRET` for the life of the system: changing it signs everyone out.
 
 ## First start with existing data
 ```sh

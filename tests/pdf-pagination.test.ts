@@ -112,7 +112,7 @@ test("pairReportItems produces deterministic 1-based rows and recovery list", ()
 
 test("paginatePrintRows splits tall 27-item report cleanly into 2 pages without 22-row clipping", () => {
   const { rows } = pairReportItems([...WLF_22_REPLACES, ...WLF_22_REPAIRS]);
-  const slices = paginatePrintRows(rows, { hasVerification: true });
+  const slices = paginatePrintRows(rows);
 
   assert.equal(slices.length, 2);
   assert.equal(slices[0]?.isFirst, true);
@@ -136,7 +136,7 @@ test("paginatePrintRows pushes trailing rows to page 2 when Notes + QR would ove
   const { rows } = pairReportItems(tallItems);
   assert.ok(estimatePrintRowHeightMm(rows[6]!) > 10);
 
-  const slices = paginatePrintRows(rows, { hasVerification: true });
+  const slices = paginatePrintRows(rows);
   assert.equal(slices.length, 2);
   assert.ok((slices[1]?.rows.length ?? 0) >= 1);
   assert.equal(
@@ -147,7 +147,7 @@ test("paginatePrintRows pushes trailing rows to page 2 when Notes + QR would ove
 
 test("paginatePrintRows keeps short reports on 1 page and handles 55-item multi-page reports", () => {
   const shortRows = pairReportItems(WLF_22_REPLACES.slice(0, 8)).rows;
-  const shortSlices = paginatePrintRows(shortRows, { hasVerification: true });
+  const shortSlices = paginatePrintRows(shortRows);
   assert.equal(shortSlices.length, 1);
   assert.equal(shortSlices[0]?.isFirst, true);
   assert.equal(shortSlices[0]?.isLast, true);
@@ -158,7 +158,7 @@ test("paginatePrintRows keeps short reports on 1 page and handles 55-item multi-
     position: i + 1,
   }));
   const bigRows = pairReportItems(bigItems).rows;
-  const bigSlices = paginatePrintRows(bigRows, { hasVerification: true });
+  const bigSlices = paginatePrintRows(bigRows);
   assert.ok(bigSlices.length >= 3);
   assert.equal(
     bigSlices.reduce((sum, s) => sum + s.rows.length, 0),
