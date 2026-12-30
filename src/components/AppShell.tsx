@@ -17,9 +17,7 @@ import {
   Wrench,
   X,
 } from "lucide-react";
-import { LangSwitch } from "@/components/LangSwitch";
-import { SignOutButton } from "@/components/SignOutButton";
-import { ThemeToggle } from "@/components/ThemeToggle";
+import { ProfileMenu } from "@/components/ProfileMenu";
 import type { Locale } from "@/lib/i18n";
 
 type NavItem = {
@@ -447,34 +445,14 @@ export function AppShell({
               </div>
             </div>
 
-            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
-              <ThemeToggle locale={locale} />
-              <LangSwitch current={locale} />
-
-              <span
-                aria-hidden="true"
-                className="hidden h-7 w-px bg-[color:var(--line)] sm:block"
+            <div className="flex shrink-0 items-center">
+              <ProfileMenu
+                locale={locale}
+                userName={userName}
+                initials={initials}
+                roleLabel={roleLabel}
+                signOutLabel={signOutLabel}
               />
-
-              <div
-                role="group"
-                aria-label={`${userName}, ${roleLabel}`}
-                className="hidden items-center gap-2 rounded-full border border-[color:var(--line)] bg-[color:var(--surface-subtle)] py-1 pl-1 pr-3 sm:flex"
-              >
-                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[color:var(--acc-2)] text-xs font-bold text-[color:var(--acc-ink)] ring-2 ring-[color:var(--card)]">
-                  {initials}
-                </span>
-                <div className="hidden leading-tight xl:block">
-                  <div className="max-w-[150px] truncate text-xs font-semibold text-[color:var(--ink)]">
-                    {userName}
-                  </div>
-                  <div className="text-[11px] text-[color:var(--mut)]">
-                    {roleLabel}
-                  </div>
-                </div>
-              </div>
-
-              <SignOutButton label={signOutLabel} locale={locale} />
             </div>
           </div>
         </header>
